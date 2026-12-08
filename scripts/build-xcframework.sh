@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0 (open source in snapbug-ai/snapbug-mobile)
 # Builds the SnapbugSDK XCFramework and copies it to SPM, Flutter, and React Native.
 #
 # Usage:
