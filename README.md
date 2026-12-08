@@ -1,7 +1,11 @@
 # Snapbug — mobile SDK
 
-[![Maven Central](https://img.shields.io/maven-central/v/ai.snapbug/snapbug.svg)](https://central.sonatype.com/artifact/ai.snapbug/snapbug)
+[![CI](https://github.com/snapbug-ai/snapbug-mobile/actions/workflows/ci.yml/badge.svg)](https://github.com/snapbug-ai/snapbug-mobile/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Maven Central](https://img.shields.io/maven-central/v/ai.snapbug/snapbug.svg?label=maven%20central)](https://central.sonatype.com/artifact/ai.snapbug/snapbug)
+[![CocoaPods](https://img.shields.io/cocoapods/v/Snapbug.svg)](https://cocoapods.org/pods/Snapbug)
+[![pub.dev](https://img.shields.io/pub/v/snapbug_flutter.svg)](https://pub.dev/packages/snapbug_flutter)
+[![npm](https://img.shields.io/npm/v/snapbug-react-native.svg)](https://www.npmjs.com/package/snapbug-react-native)
 
 Snapbug is a debugging and bug-reporting tool for mobile teams. The SDK lives inside your
 debug build: shake the phone (or hold the bubble) to capture a screenshot or a screen recording,
