@@ -97,7 +97,7 @@ class LobbyConnectorTest {
         assertEquals(listOf("bound:111111", "waiting", "bound:111111"), events)
     }
 
-    @Test fun `presence - offline only after a full unanswered round, then waiting and bound`() = runTest {
+    @Test fun `presence - offline only after a full unanswered round - then waiting and bound`() = runTest {
         val urls = mutableListOf<String>()
         val sessions = ArrayDeque<List<String>?>(listOf(
             emptyList(), emptyList(), // prod and dev both silent: one full round

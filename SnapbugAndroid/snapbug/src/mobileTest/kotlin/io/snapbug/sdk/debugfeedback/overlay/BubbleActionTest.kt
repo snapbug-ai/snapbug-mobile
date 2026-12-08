@@ -65,7 +65,7 @@ class BubbleActionTest {
     }
 
     @Test
-    fun `режим меню — тап открывает меню, удержание по-прежнему снимок`() {
+    fun `режим меню — тап открывает меню и удержание по-прежнему снимок`() {
         gesture.onDown(100f, 100f, longPressEnabled = true)
         assertEquals(
             BubbleAction.TOGGLE_MENU,
