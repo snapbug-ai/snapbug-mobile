@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 class VoiceLevelsTest {
 
     @Test
-    fun `history is always full width, silence on the left until it fills`() {
+    fun `history is always full width - silence on the left until it fills`() {
         val h = VoiceLevelHistory(4)
         assertEquals(listOf(0f, 0f, 0f, 0f), h.levels())
         h.push(0.5f)
@@ -47,7 +47,7 @@ class VoiceLevelsTest {
     }
 
     @Test
-    fun `amplitude maps on a log scale - full scale is 1, silence and the floor are 0`() {
+    fun `amplitude maps on a log scale - full scale is 1 and silence and the floor are 0`() {
         assertEquals(1f, voiceLevelFromAmplitude(32767), 1e-4f)
         assertEquals(0f, voiceLevelFromAmplitude(0))
         assertEquals(0f, voiceLevelFromAmplitude(-5))
