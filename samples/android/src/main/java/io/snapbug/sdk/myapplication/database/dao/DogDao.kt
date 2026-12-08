@@ -1,0 +1,26 @@
+package io.snapbug.sdk.myapplication.database.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import io.snapbug.sdk.myapplication.database.model.DogEntity
+import io.snapbug.sdk.myapplication.database.model.HumanEntity
+import io.snapbug.sdk.myapplication.database.model.HumanWithDogEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DogDao {
+    @Query("SELECT * FROM DogEntity")
+    fun getAllDogs(): Flow<List<DogEntity>>
+
+    @Upsert
+    suspend fun insertDog(dog: DogEntity)
+
+    @Upsert
+    suspend fun insertHuman(human: HumanEntity)
+
+    @Upsert
+    suspend fun insertHumanWithDogEntity(humanWithDog: HumanWithDogEntity)
+}

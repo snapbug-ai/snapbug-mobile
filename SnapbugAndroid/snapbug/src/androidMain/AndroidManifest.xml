@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:tools="http://schemas.android.com/tools"
+    xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Screen recording captures the mic: on Android 14+ a mediaProjection FGS must ALSO
+         declare `microphone`, otherwise RECORD_AUDIO (a while-in-use permission) is muted
+         the moment the host app goes to the background — which is exactly when recording happens. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+
+    <application
+        android:networkSecurityConfig="@xml/network_security_config">
+
+        <receiver
+            android:name="io.snapbug.sdk.SnapbugBroadcastReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.overlay.AnnotationActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Snapbug.Sdk.Sheet"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.video.RecorderActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Snapbug.Sdk.Sheet"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+
+        <service
+            android:name="io.snapbug.sdk.debugfeedback.video.RecordingForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.builds.BuildsActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Snapbug.Sdk" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.issues.IssuesActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Snapbug.Sdk" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.issues.TaskDetailActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Snapbug.Sdk" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.qr.QrScannerActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.internal.askai.AskAiActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Snapbug.Sdk" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.overlay.RoomCodeActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.SnapbugShortcutActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- «Поделиться» отчётом/скриншотом. Свой подкласс FileProvider, а не androidx-класс:
+             провайдер хоста с тем же android:name конфликтовал бы при слиянии манифестов.
+             Отдаёт только cacheDir/snapbug_share/ (res/xml/snapbug_share_paths.xml). -->
+        <provider
+            android:name="io.snapbug.sdk.debugfeedback.platform.SnapbugShareFileProvider"
+            android:authorities="${applicationId}.snapbug.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/snapbug_share_paths" />
+        </provider>
+
+        <service
+            android:name="io.snapbug.sdk.debugfeedback.overlay.FloatingBubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse" />
+    </application>
+
+</manifest>

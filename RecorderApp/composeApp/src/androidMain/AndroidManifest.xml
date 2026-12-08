@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Overlay permission for FAB bubble -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Foreground service for overlay + recording -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- The recording mixes in the mic; on Android 14+ a mediaProjection FGS must also declare
+         `microphone` or the while-in-use RECORD_AUDIO permission is muted while the recorded
+         app is in the foreground and we are not. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Audio recording for video -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Camera for QR code scanning -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <application>
+
+        <activity
+            android:name=".platform.QrScannerActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
+        <service
+            android:name=".overlay.RecorderBubbleService"
+            android:foregroundServiceType="mediaProjection|microphone"
+            android:exported="false" />
+
+        <service
+            android:name=".video.RecordingForegroundService"
+            android:foregroundServiceType="mediaProjection|microphone"
+            android:exported="false" />
+        <!-- Своего FileProvider нет: «Поделиться» (отчёт, скриншот, видео) идёт через ShareManager
+             SDK и провайдер debug-feedback (authority <applicationId>.snapbug.fileprovider). -->
+    </application>
+</manifest>

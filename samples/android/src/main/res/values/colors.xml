@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Snapbug Brand Colors -->
+    <color name="primary">#FF006E2F</color>
+    <color name="primary_container">#FF22C55E</color>
+    <color name="secondary">#FF4B41E1</color>
+    <color name="secondary_container">#FF645EFB</color>
+    <color name="tertiary">#FF732EE4</color>
+    <color name="surface">#FFF8F9FF</color>
+    <color name="on_surface">#FF0D1C2E</color>
+    <color name="error">#FFBA1A1A</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+</resources>

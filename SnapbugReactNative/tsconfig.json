@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "node",
+    "strict": true,
+    "esModuleInterop": true,
+    "jsx": "react-native",
+    "baseUrl": ".",
+    "outDir": "lib",
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "skipLibCheck": true,
+    "lib": ["ES2020", "DOM"]
+    // No typeRoots/paths redirect into samples/react-native/node_modules: the package installs its
+    // own react and react-native as devDependencies, and CI (`npm ci` in
+    // .github/workflows/publish_rn.yml) never installs the example at all.
+  },
+  "include": ["src/"],
+  "exclude": ["node_modules", "lib"]
+}

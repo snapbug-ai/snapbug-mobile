@@ -1,0 +1,59 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+android {
+    namespace = "io.snapbug.sdk.snapbug_flutter_example"
+    compileSdk = 36
+    ndkVersion = "27.0.12077973"
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+        freeCompilerArgs += ["-Xskip-metadata-version-check"]
+    }
+
+    defaultConfig {
+        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        applicationId = "io.snapbug.sdk.snapbug_flutter_example"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = 23
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    buildTypes {
+        release {
+            // TODO: Add your own signing config for the release build.
+            // Signing with the debug keys for now, so `flutter run --release` works.
+            signingConfig = signingConfigs.debug
+        }
+    }
+}
+
+dependencies {
+    // Snapbug SDK — this pair is the whole integration. The all-in-one artifact and its
+    // no-op twin api-expose every plugin (analytics, network, crashreporter, device,
+    // debug-feedback, …), so listing those separately is redundant — and harmful: they
+    // resolve to the real artifacts in release, land next to the no-op twins that
+    // snapbug-no-op pulls in, and assembleRelease dies on "Duplicate class".
+    // Пример — наша локальная площадка, поэтому здесь `version`, а не `published`:
+    // он должен собираться с тем, что мы сейчас разрабатываем и положили в mavenLocal.
+    // Значение ведёт scripts/sync-versions.mjs из корневого versions.json.
+    def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.9'
+    debugImplementation("ai.snapbug:snapbug:$snapbugSdk")
+    releaseImplementation("ai.snapbug:snapbug-no-op:$snapbugSdk")
+}
+
+flutter {
+    source = "../.."
+}

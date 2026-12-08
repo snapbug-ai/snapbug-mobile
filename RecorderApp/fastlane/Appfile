@@ -1,0 +1,12 @@
+package_name("io.snapbug.recorder")
+
+for_platform :android do
+  for_lane :deploy do
+    json_key_file(ENV["PLAY_STORE_JSON_KEY_PATH"])
+  end
+end
+
+# Uncomment when iOS is ready:
+# app_identifier("io.snapbug.recorder")
+# apple_id(ENV["APPLE_ID"])
+# team_id(ENV["APPLE_TEAM_ID"])

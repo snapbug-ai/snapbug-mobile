@@ -1,0 +1,25 @@
+name: snapbug_flutter_example
+description: "Demonstrates how to use the snapbug_flutter plugin."
+publish_to: 'none'
+
+environment:
+  sdk: ^3.5.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  snapbug_flutter:
+    path: ../
+  dio: ^5.0.0
+  cached_network_image: ^3.3.0
+  cupertino_icons: ^1.0.8
+  shared_preferences: ^2.3.0
+  path_provider: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

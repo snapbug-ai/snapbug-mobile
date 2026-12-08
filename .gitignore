@@ -1,0 +1,55 @@
+
+.DS_Store
+
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+/.idea/artifacts/
+.DS_Store
+/build
+**/build/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Kotlin Multiplatform
+.kotlin/
+kotlin-js-store/
+
+SnapbugAndroid/.idea/
+RecorderApp/.idea/
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+**/.build/
+
+# XCFrameworks (built artifacts, not committed)
+SnapbugDebugFeedbackSwift/*.xcframework
+SnapbugDebugFeedbackSwift/lite/
+SnapbugFlutter/ios/Frameworks/
+SnapbugReactNative/ios/Frameworks/
+
+# CocoaPods (generated)
+**/ios/Pods/
+**/Podfile.lock
+**/ios/.symlinks/
+
+# Flutter
+**/ios/Flutter/Generated.xcconfig
+**/.dart_tool/
+samples/react-native/ios/SnapbugRnExample.xcworkspace/
+
+# Local tooling / generated test artifacts
+SnapbugReactNative/lib/
+# package-lock.json is committed on purpose — the npm release runs `npm ci`.
+SnapbugReactNative/node_modules/
+

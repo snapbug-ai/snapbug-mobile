@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Snapbug</string>
+    <!--
+      System-surface strings (notifications, toasts) live in Android resources
+      rather than composeResources: they are read from Services and callbacks
+      where the suspend `getString(Res.string.…)` is not available, and the
+      platform already resolves the locale for us.
+    -->
+    <string name="recording_notification_channel">Screen recording</string>
+    <string name="recording_notification_title">Recording screen…</string>
+    <string name="qr_camera_permission_required">Camera permission is required to scan a QR code</string>
+    <string name="qr_camera_failed">Camera failed to start</string>
+    <string name="overlay_hidden_hint">Button hidden. Open Snapbug and tap Start to bring it back.</string>
+    <string name="overlay_projection_unavailable">Screen capture is unavailable. Restart the overlay.</string>
+    <string name="report_saved_sending">Report saved, sending to the inspector</string>
+    <string name="report_saved_offline">Report saved. It will be sent when the inspector connects</string>
+    <string name="report_save_failed">Couldn\'t save the report</string>
+    <string name="share_video_caption">Recorded with Snapbug — snapbug.ai/get</string>
+</resources>

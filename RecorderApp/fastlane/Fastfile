@@ -1,0 +1,79 @@
+default_platform(:android)
+
+platform :android do
+  desc "Build and distribute beta via Firebase App Distribution"
+  lane :beta do
+    gradle(
+      task: "assembleRelease",
+      project_dir: "..",
+      properties: {
+        "android.injected.signing.store.file" => ENV["SNAPBUG_KEYSTORE_PATH"],
+        "android.injected.signing.store.password" => ENV["SNAPBUG_KEYSTORE_PASSWORD"],
+        "android.injected.signing.key.alias" => ENV["SNAPBUG_KEY_ALIAS"],
+        "android.injected.signing.key.password" => ENV["SNAPBUG_KEY_PASSWORD"],
+      }
+    )
+    firebase_app_distribution(
+      app: ENV["FIREBASE_APP_ID_ANDROID"],
+      groups: "testers",
+      release_notes: changelog_from_git_commits(commits_count: 5),
+    )
+  end
+
+  desc "Deploy to Google Play internal track"
+  lane :deploy do
+    gradle(
+      task: "bundleRelease",
+      project_dir: "..",
+      properties: {
+        "android.injected.signing.store.file" => ENV["SNAPBUG_KEYSTORE_PATH"],
+        "android.injected.signing.store.password" => ENV["SNAPBUG_KEYSTORE_PASSWORD"],
+        "android.injected.signing.key.alias" => ENV["SNAPBUG_KEY_ALIAS"],
+        "android.injected.signing.key.password" => ENV["SNAPBUG_KEY_PASSWORD"],
+      }
+    )
+    upload_to_play_store(
+      track: "internal",
+      aab: "../composeApp/build/outputs/bundle/release/composeApp-release.aab",
+      skip_upload_metadata: true,
+      skip_upload_changelogs: false,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+end
+
+# Uncomment when iOS Xcode project is ready:
+#
+# platform :ios do
+#   desc "Build and distribute iOS beta via Firebase"
+#   lane :beta do
+#     setup_ci if is_ci
+#     match(type: "adhoc", readonly: is_ci)
+#     build_app(
+#       workspace: "../iosApp/iosApp.xcworkspace",
+#       scheme: "iosApp",
+#       export_method: "ad-hoc",
+#     )
+#     firebase_app_distribution(
+#       app: ENV["FIREBASE_APP_ID_IOS"],
+#       groups: "testers",
+#     )
+#   end
+#
+#   desc "Deploy to App Store Connect (TestFlight)"
+#   lane :deploy do
+#     setup_ci if is_ci
+#     match(type: "appstore", readonly: is_ci)
+#     build_app(
+#       workspace: "../iosApp/iosApp.xcworkspace",
+#       scheme: "iosApp",
+#       export_method: "app-store",
+#     )
+#     upload_to_app_store(
+#       skip_metadata: true,
+#       skip_screenshots: true,
+#       precheck_include_in_app_purchases: false,
+#     )
+#   end
+# end

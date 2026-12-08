@@ -1,0 +1,225 @@
+<resources>
+    <!-- Welcome -->
+    <string name="onboarding_welcome_headline">Bug reports that are understood\nthe first time</string>
+    <string name="onboarding_welcome_subheadline">Screenshot → annotate → share in 10 seconds</string>
+    <string name="onboarding_welcome_tool_preview">Screenshot → Annotate → Share</string>
+    <string name="onboarding_welcome_cta">Get Started</string>
+
+    <!-- Role -->
+    <string name="onboarding_role_headline">What's your role?</string>
+    <string name="onboarding_role_subheadline">We'll tailor the experience to your role</string>
+    <string name="onboarding_role_qa">QA Engineer</string>
+    <string name="onboarding_role_pm">Product Manager</string>
+    <string name="onboarding_role_designer">Designer</string>
+    <string name="onboarding_role_developer">Developer</string>
+    <string name="onboarding_role_lead">Team Lead</string>
+    <string name="onboarding_role_other">Other</string>
+
+    <!-- Goal -->
+    <string name="onboarding_goal_headline">What do you want to simplify?</string>
+    <string name="onboarding_goal_bugs">File bug reports quickly</string>
+    <string name="onboarding_goal_visual">Show bugs visually</string>
+    <string name="onboarding_goal_fix">Fix bugs without developers</string>
+    <string name="onboarding_goal_speed">Speed up the testing cycle</string>
+    <string name="onboarding_goal_understand">Understand how the app works</string>
+    <string name="onboarding_goal_track">Track all found bugs</string>
+
+    <!-- Pain Points -->
+    <string name="onboarding_pain_headline">What frustrates you the most?</string>
+    <string name="onboarding_pain_subheadline">Select all that apply</string>
+    <string name="onboarding_pain_describe">I describe a bug for 10 min, and still get "where exactly?"</string>
+    <string name="onboarding_pain_wait">I wait for a sprint to fix a tiny issue</string>
+    <string name="onboarding_pain_tools">No proper tool — I screenshot and draw in Paint</string>
+    <string name="onboarding_pain_unclear">Can't tell if it's a bug or a feature</string>
+    <string name="onboarding_pain_lost">Bug reports get lost in chats</string>
+
+    <!-- Social Proof -->
+    <string name="onboarding_proof_headline">Thousands of QA engineers\nhave already switched to Snapbug Recorder</string>
+    <string name="onboarding_proof_name1">Alexey</string>
+    <string name="onboarding_proof_role1">QA Lead</string>
+    <string name="onboarding_proof_text1">I used to spend 10 min describing a bug. Now — screenshot, arrow, caption. 30 seconds and the dev gets it.</string>
+    <string name="onboarding_proof_name2">Maria</string>
+    <string name="onboarding_proof_role2">Product Manager</string>
+    <string name="onboarding_proof_text2">Finally I don't hear "where is that?" in response to a bug report. Annotated video speaks for itself.</string>
+    <string name="onboarding_proof_name3">Dmitry</string>
+    <string name="onboarding_proof_role3">QA</string>
+    <string name="onboarding_proof_text3">AI fix is magic. I close minor UI bugs myself, no need to wait for a sprint.</string>
+
+    <!-- Solution -->
+    <string name="onboarding_solution_headline">Your new bug report\nworkflow</string>
+    <string name="onboarding_solution_pain1">I spend 10 min describing a bug</string>
+    <string name="onboarding_solution_fix1">Screenshot + arrow + caption = 10 seconds</string>
+    <string name="onboarding_solution_pain2">The dev doesn't understand</string>
+    <string name="onboarding_solution_fix2">Annotated video with key moment markers</string>
+    <string name="onboarding_solution_pain3">I wait for a sprint for a small fix</string>
+    <string name="onboarding_solution_fix3">AI analyzes and suggests a fix</string>
+    <string name="onboarding_solution_pain4">I draw in Paint</string>
+    <string name="onboarding_solution_fix4">Arrows, blur, text, rectangles — all built in</string>
+    <string name="onboarding_solution_cta">Sounds great</string>
+
+    <!-- Tinder Cards -->
+    <string name="onboarding_tinder_headline">Sound familiar?</string>
+    <string name="onboarding_tinder_subheadline">Swipe right — yes, left — no</string>
+    <string name="onboarding_tinder_card1">I send a screenshot and get "where is that?" in reply</string>
+    <string name="onboarding_tinder_card2">Half the bugs get lost because they were filed in a chat, not a tracker</string>
+    <string name="onboarding_tinder_card3">It's easier to fix it myself than wait for a developer</string>
+    <string name="onboarding_tinder_card4">I spend more time describing a bug than finding it</string>
+    <string name="onboarding_tinder_no">No</string>
+    <string name="onboarding_tinder_yes">Yes</string>
+
+    <!-- Processing -->
+    <string name="onboarding_processing_step1">Setting up Snapbug Recorder for your role…</string>
+    <string name="onboarding_processing_step2">Picking the right tools…</string>
+    <string name="onboarding_processing_step3">Done!</string>
+
+    <!-- Demo -->
+    <string name="onboarding_demo_headline">Try it right now</string>
+    <string name="onboarding_demo_hint">Found a bug? Draw an arrow to it</string>
+    <string name="onboarding_demo_done">Great! It's that simple ✔</string>
+    <string name="onboarding_demo_cta">Continue</string>
+    <string name="onboarding_demo_cta_disabled">Draw an arrow</string>
+
+    <!-- Share Screen -->
+    <string name="share_screen_title">Report ready</string>
+    <string name="share_saved_on_device">✓ Saved on device</string>
+    <string name="share_connected_to_inspector">Connected to Inspector</string>
+    <string name="share_conn_type_p2p">P2P (WebRTC)</string>
+    <string name="share_conn_type_relay">via relay</string>
+    <string name="share_screen_share">Share</string>
+    <string name="share_screen_send_to_desktop">Send to Inspector</string>
+    <string name="share_screen_sending">Sending…</string>
+    <string name="share_screen_sent">Sent!</string>
+    <string name="share_screen_send_error">Failed to send. Try sharing instead.</string>
+    <string name="share_screen_not_connected">Not connected to Inspector</string>
+    <string name="share_screen_back">Back</string>
+
+    <!-- CTA Banner -->
+    <string name="cta_desktop_title">Get the bug fixed, not just reported</string>
+    <string name="cta_desktop_subtitle">Install Snapbug next to your project — your reports land there:</string>
+    <string name="cta_desktop_feature_str">Precise steps to reproduce, based on your code</string>
+    <string name="cta_desktop_feature_qa">QA notes: expected vs actual behavior</string>
+    <string name="cta_desktop_feature_fix">A ready fix — your developer only reviews it</string>
+    <string name="cta_desktop_button">Get Snapbug for desktop</string>
+    <string name="cta_desktop_link">snapbug.ai/get</string>
+
+    <!-- Annotation Screen -->
+    <string name="annotation_edit_comment_title">Edit comment</string>
+    <string name="annotation_comment_placeholder">Comment</string>
+    <string name="annotation_save">Save</string>
+    <string name="annotation_cancel">Cancel</string>
+    <string name="annotation_arrow_comment_title">Arrow comment</string>
+    <string name="annotation_add_comment_placeholder">Add a comment (optional)</string>
+    <string name="annotation_add">Add</string>
+    <string name="annotation_skip">Skip</string>
+    <string name="annotation_dont_ask_again">Don't ask again</string>
+    <string name="annotation_add_text_title">Add text</string>
+    <string name="annotation_enter_text_placeholder">Enter text</string>
+    <string name="annotation_share">Next</string>
+    <string name="annotation_list_title">Annotations (%1$d)</string>
+    <string name="annotation_type_arrow">Arrow</string>
+    <string name="annotation_type_rectangle">Rectangle</string>
+    <string name="annotation_type_blur">Blur</string>
+    <string name="annotation_type_text">Text</string>
+    <string name="annotation_add_label">Add label</string>
+    <string name="annotation_edit">Edit</string>
+    <string name="annotation_done">Done</string>
+    <string name="annotation_hint_title">Draw an arrow</string>
+    <string name="annotation_hint_subtitle">Drag across the screenshot to point at the problem</string>
+    <string name="annotation_comment_optional_placeholder">Comment (optional)</string>
+    <string name="annotation_hint_dismiss">Tap anywhere to start</string>
+
+    <!-- Recording Screen -->
+    <string name="recording_status">Recording...</string>
+    <string name="recording_hint">Switch to the app you want to record</string>
+    <string name="recording_stop">Stop</string>
+    <string name="recording_cancel">Cancel</string>
+
+    <!-- Home Screen -->
+    <string name="home_subtitle">Capture, annotate, and share bug reports</string>
+    <string name="home_start">Start</string>
+    <string name="home_hint_overlay_ready">A floating 🟠 button will appear over any app.\nTap it to capture a screenshot instantly.</string>
+    <string name="home_hint_overlay_permission">Launches a floating button over any app.\nTap it to capture a screenshot, annotate, and share — without leaving the app you're testing.</string>
+    <string name="home_hint_gallery">Pick a screenshot from your gallery to annotate and share.</string>
+
+    <!-- Splash -->
+    <string name="splash_snapbug">Snapbug</string>
+    <string name="splash_recorder">Snapbug Recorder</string>
+
+    <!-- Update Banner -->
+    <string name="update_banner_title">Snapbug %1$s available</string>
+    <string name="update_banner_button">Update</string>
+
+    <!-- Room Code -->
+    <string name="room_code_title">Enter room code from Inspector</string>
+    <string name="room_code_connect">Connect</string>
+    <string name="room_code_connecting">Connecting…</string>
+    <string name="room_code_connected">Connected via relay</string>
+    <string name="room_code_connected_p2p">Connected — P2P (WebRTC)</string>
+    <string name="room_code_connected_relay">Connected via relay</string>
+    <string name="room_code_disconnect">Disconnect</string>
+    <string name="room_code_environment">Environment</string>
+    <string name="room_code_not_found">Room not found — check the code on your computer</string>
+
+    <!-- Daemon connection indicator -->
+    <string name="connection_offline">Offline — Inspector asleep</string>
+    <string name="connection_error">Connection error</string>
+
+    <!-- MeshGradientButton -->
+    <string name="mesh_button_error">Error</string>
+    <string name="mesh_button_done">Done!</string>
+
+    <!-- Toast -->
+    <string name="toast_overlay_launched">Bubble launched! Switch to your app</string>
+
+    <!-- Common -->
+    <string name="onboarding_continue">Continue</string>
+
+    <!-- Video Review -->
+    <string name="video_review_cancel">Cancel</string>
+    <string name="video_review_title">Review frames</string>
+    <string name="video_review_description_placeholder">What is broken? What did you expect?</string>
+    <string name="video_review_next">Next</string>
+    <string name="video_review_frame_at">Frame at %1$dms</string>
+
+    <!-- Video Frame Selection -->
+    <string name="video_frames_cancel">Cancel</string>
+    <string name="video_frames_title">Frames</string>
+    <string name="video_frames_description_placeholder">What broke? What did you expect?</string>
+    <string name="video_frames_next">Next</string>
+
+    <!-- Video Share -->
+    <string name="video_share_title">Your bug report is ready</string>
+    <string name="video_share_frames_badge">%1$d frames + video</string>
+
+    <!-- Editor (audio status) -->
+    <string name="editor_audio_recording">Recording…</string>
+    <string name="editor_audio_attached">Audio attached</string>
+
+    <!-- Video Preview -->
+    <string name="video_preview_cancel">Cancel</string>
+    <string name="video_preview_title">Mark key moments</string>
+    <string name="video_preview_prepare">Prepare</string>
+    <string name="video_preview_mark_count">Mark + (%1$d/%2$d)</string>
+
+    <!-- Video Flow -->
+    <string name="video_extracting_frames">Extracting frames...</string>
+
+    <!-- Onboarding Demo (mock app) -->
+    <string name="onboarding_demo_mock_appname">My App</string>
+    <string name="onboarding_demo_mock_profile">User Profile</string>
+    <string name="onboarding_demo_mock_status">Status: Active</string>
+    <string name="onboarding_demo_mock_save">Save</string>
+    <string name="onboarding_demo_mock_cancel">Cancel Changes</string>
+    <string name="onboarding_demo_mock_bug_label">Bug!</string>
+
+    <!-- Auth -->
+    <string name="login_title">Sign in to Snapbug</string>
+    <string name="login_subtitle">Connect securely to your team's inspector</string>
+    <string name="login_optional_subtitle">Optional. Sign in with your Google account. Recording and sharing bug reports works fully without an account.</string>
+    <string name="login_back">Back</string>
+    <string name="home_sign_in">Sign in</string>
+    <string name="login_google">Sign in with Google</string>
+    <string name="login_signed_in_as">Signed in as %1$s</string>
+    <string name="login_sign_out">Sign out</string>
+    <string name="login_offline_hint">You're offline. Previous session will be used when available.</string>
+</resources>

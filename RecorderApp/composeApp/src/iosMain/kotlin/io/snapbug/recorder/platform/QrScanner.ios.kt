@@ -1,0 +1,222 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+
+package io.snapbug.recorder.platform
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import io.snapbug.sdk.debugfeedback.qr.ConnectionInfo
+import io.snapbug.sdk.debugfeedback.qr.parseConnectionUrl
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCAction
+import kotlinx.cinterop.useContents
+import platform.AVFoundation.AVAuthorizationStatusAuthorized
+import platform.AVFoundation.AVAuthorizationStatusDenied
+import platform.AVFoundation.AVAuthorizationStatusNotDetermined
+import platform.AVFoundation.AVAuthorizationStatusRestricted
+import platform.AVFoundation.AVCaptureDevice
+import platform.AVFoundation.AVCaptureDeviceInput
+import platform.AVFoundation.AVCaptureMetadataOutput
+import platform.AVFoundation.AVCaptureMetadataOutputObjectsDelegateProtocol
+import platform.AVFoundation.AVCaptureSession
+import platform.AVFoundation.AVCaptureSessionPresetHigh
+import platform.AVFoundation.AVCaptureVideoPreviewLayer
+import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
+import platform.AVFoundation.AVMediaTypeVideo
+import platform.AVFoundation.AVMetadataMachineReadableCodeObject
+import platform.AVFoundation.AVMetadataObjectTypeQRCode
+import platform.AVFoundation.authorizationStatusForMediaType
+import platform.AVFoundation.requestAccessForMediaType
+import platform.CoreGraphics.CGRectMake
+import platform.Foundation.NSSelectorFromString
+import platform.UIKit.UIApplication
+import platform.UIKit.UIButton
+import platform.UIKit.UIButtonTypeSystem
+import platform.UIKit.UIColor
+import platform.UIKit.UIControlEventTouchUpInside
+import platform.UIKit.UIControlStateNormal
+import platform.UIKit.UIFont
+import platform.UIKit.UILabel
+import platform.UIKit.UITextAlignmentCenter
+import platform.UIKit.UIViewController
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+
+@Composable
+actual fun rememberQrScanner(onScanned: (ConnectionInfo) -> Unit): () -> Unit {
+    return remember(onScanned) {
+        {
+            val vc = QrScannerViewController(
+                onResult = { qrString ->
+                    parseConnectionUrl(qrString)?.let(onScanned)
+                },
+                onDismiss = {},
+            )
+            val rootVc = UIApplication.sharedApplication.keyWindow?.rootViewController
+            rootVc?.presentViewController(vc, animated = true, completion = null)
+        }
+    }
+}
+
+private class QrScannerViewController(
+    private val onResult: (String) -> Unit,
+    private val onDismiss: () -> Unit,
+) : UIViewController(nibName = null, bundle = null) {
+
+    private var captureSession: AVCaptureSession? = null
+    private var previewLayer: AVCaptureVideoPreviewLayer? = null
+    private var hasDeliveredResult = false
+
+    override fun viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor.blackColor
+        addCancelButton()
+        checkCameraAuthorization()
+    }
+
+    override fun viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        previewLayer?.setFrame(view.bounds)
+    }
+
+    override fun viewWillDisappear(animated: Boolean) {
+        super.viewWillDisappear(animated)
+        stopSession()
+    }
+
+    private fun addCancelButton() {
+        val btn = UIButton.buttonWithType(UIButtonTypeSystem) as UIButton
+        btn.setFrame(CGRectMake(16.0, 54.0, 80.0, 44.0))
+        btn.setTitle("Cancel", forState = UIControlStateNormal)
+        btn.setTitleColor(UIColor.whiteColor, forState = UIControlStateNormal)
+        btn.titleLabel?.font = UIFont.systemFontOfSize(17.0)
+        btn.addTarget(
+            target = this,
+            action = NSSelectorFromString("cancelTapped"),
+            forControlEvents = UIControlEventTouchUpInside,
+        )
+        view.addSubview(btn)
+        view.bringSubviewToFront(btn)
+    }
+
+    @ObjCAction
+    fun cancelTapped() {
+        stopSession()
+        dismissViewControllerAnimated(true) { onDismiss() }
+    }
+
+    private fun checkCameraAuthorization() {
+        when (AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo)) {
+            AVAuthorizationStatusAuthorized -> setupCaptureSession()
+            AVAuthorizationStatusNotDetermined -> {
+                AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { granted ->
+                    dispatch_async(dispatch_get_main_queue()) {
+                        if (granted) setupCaptureSession()
+                        else showNoCameraMessage("Camera permission is required to scan QR")
+                    }
+                }
+            }
+            AVAuthorizationStatusDenied, AVAuthorizationStatusRestricted -> {
+                showNoCameraMessage("Camera permission is required to scan QR")
+            }
+        }
+    }
+
+    private fun showNoCameraMessage(text: String) {
+        val vw = view.bounds.useContents { size.width }
+        val vh = view.bounds.useContents { size.height }
+        val label = UILabel().apply {
+            setFrame(CGRectMake(20.0, vh / 2.0 - 40.0, vw - 40.0, 80.0))
+            this.text = text
+            textColor = UIColor.whiteColor
+            textAlignment = UITextAlignmentCenter
+            numberOfLines = 0
+            font = UIFont.systemFontOfSize(16.0)
+        }
+        view.addSubview(label)
+    }
+
+    private fun setupCaptureSession() {
+        val session = AVCaptureSession()
+        session.sessionPreset = AVCaptureSessionPresetHigh
+
+        val device = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo) ?: run {
+            showNoCameraMessage("Camera is not available on this device.")
+            return
+        }
+
+        val input = AVCaptureDeviceInput.deviceInputWithDevice(device, error = null)
+        if (input == null || !session.canAddInput(input)) {
+            showNoCameraMessage("Failed to start camera")
+            return
+        }
+        session.addInput(input)
+
+        val metadataOutput = AVCaptureMetadataOutput()
+        if (!session.canAddOutput(metadataOutput)) {
+            showNoCameraMessage("Failed to set up QR scanner.")
+            return
+        }
+        session.addOutput(metadataOutput)
+
+        val delegate = MetadataDelegate { qrString ->
+            if (!hasDeliveredResult) {
+                hasDeliveredResult = true
+                stopSession()
+                dismissViewControllerAnimated(true) { onResult(qrString) }
+            }
+        }
+        this.metadataDelegate = delegate
+
+        metadataOutput.setMetadataObjectsDelegate(delegate, queue = dispatch_get_main_queue())
+        metadataOutput.metadataObjectTypes = listOf(AVMetadataObjectTypeQRCode)
+
+        val preview = AVCaptureVideoPreviewLayer(session = session)
+        preview.videoGravity = AVLayerVideoGravityResizeAspectFill
+        preview.setFrame(view.bounds)
+        view.layer.insertSublayer(preview, atIndex = 0u)
+        previewLayer = preview
+
+        captureSession = session
+
+        dispatch_async(dispatch_get_main_queue()) {
+            session.startRunning()
+        }
+
+        for (subview in view.subviews) {
+            if (subview is UIButton) {
+                view.bringSubviewToFront(subview as UIButton)
+            }
+        }
+    }
+
+    private var metadataDelegate: MetadataDelegate? = null
+
+    private fun stopSession() {
+        val session = captureSession ?: return
+        captureSession = null
+        dispatch_async(dispatch_get_main_queue()) {
+            if (session.isRunning()) {
+                session.stopRunning()
+            }
+        }
+    }
+}
+
+private class MetadataDelegate(
+    private val onQrDetected: (String) -> Unit,
+) : platform.darwin.NSObject(), AVCaptureMetadataOutputObjectsDelegateProtocol {
+
+    override fun captureOutput(
+        output: platform.AVFoundation.AVCaptureOutput,
+        didOutputMetadataObjects: List<*>,
+        fromConnection: platform.AVFoundation.AVCaptureConnection,
+    ) {
+        for (obj in didOutputMetadataObjects) {
+            if (obj is AVMetadataMachineReadableCodeObject && obj.type == AVMetadataObjectTypeQRCode) {
+                val value = obj.stringValue ?: continue
+                onQrDetected(value)
+                return
+            }
+        }
+    }
+}

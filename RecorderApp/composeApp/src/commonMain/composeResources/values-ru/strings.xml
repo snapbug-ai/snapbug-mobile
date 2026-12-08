@@ -1,0 +1,225 @@
+<resources>
+    <!-- Welcome -->
+    <string name="onboarding_welcome_headline">Баг-репорты, которые\nпонимают с первого раза</string>
+    <string name="onboarding_welcome_subheadline">Скриншот → аннотация → отправка за 10 секунд</string>
+    <string name="onboarding_welcome_tool_preview">Скриншот → аннотация → отправка</string>
+    <string name="onboarding_welcome_cta">Начать</string>
+
+    <!-- Role -->
+    <string name="onboarding_role_headline">Кто вы в команде?</string>
+    <string name="onboarding_role_subheadline">Мы подстроим опыт под вашу роль</string>
+    <string name="onboarding_role_qa">QA-инженер</string>
+    <string name="onboarding_role_pm">Product Manager</string>
+    <string name="onboarding_role_designer">Дизайнер</string>
+    <string name="onboarding_role_developer">Разработчик</string>
+    <string name="onboarding_role_lead">Team Lead</string>
+    <string name="onboarding_role_other">Другое</string>
+
+    <!-- Goal -->
+    <string name="onboarding_goal_headline">Что хотите упростить?</string>
+    <string name="onboarding_goal_bugs">Быстро заводить баг-репорты</string>
+    <string name="onboarding_goal_visual">Показывать баги визуально</string>
+    <string name="onboarding_goal_fix">Фиксить баги без разработчиков</string>
+    <string name="onboarding_goal_speed">Ускорить цикл тестирования</string>
+    <string name="onboarding_goal_understand">Понять, как работает приложение</string>
+    <string name="onboarding_goal_track">Отслеживать все найденные баги</string>
+
+    <!-- Pain Points -->
+    <string name="onboarding_pain_headline">Что бесит больше всего?</string>
+    <string name="onboarding_pain_subheadline">Выберите всё, что знакомо</string>
+    <string name="onboarding_pain_describe">Описываю баг 10 минут, а в ответ «а где именно?»</string>
+    <string name="onboarding_pain_wait">Жду спринт, чтобы пофиксили мелочь</string>
+    <string name="onboarding_pain_tools">Нет инструмента — скриншочу и рисую в Paint</string>
+    <string name="onboarding_pain_unclear">Не понимаю, баг это или фича</string>
+    <string name="onboarding_pain_lost">Баг-репорты теряются в чатах</string>
+
+    <!-- Social Proof -->
+    <string name="onboarding_proof_headline">Тысячи QA-инженеров уже\nперешли на Snapbug Recorder</string>
+    <string name="onboarding_proof_name1">Алексей</string>
+    <string name="onboarding_proof_role1">QA Lead</string>
+    <string name="onboarding_proof_text1">Раньше тратил 10 минут на описание бага. Сейчас — скриншот, стрелка, подпись. 30 секунд, и разработчик всё понял.</string>
+    <string name="onboarding_proof_name2">Мария</string>
+    <string name="onboarding_proof_role2">Product Manager</string>
+    <string name="onboarding_proof_text2">Наконец-то не слышу «а где это?» в ответ на баг-репорт. Аннотированное видео говорит само за себя.</string>
+    <string name="onboarding_proof_name3">Дмитрий</string>
+    <string name="onboarding_proof_role3">QA</string>
+    <string name="onboarding_proof_text3">AI-фикс — это магия. Мелкие UI-баги закрываю сам, не жду спринта.</string>
+
+    <!-- Solution -->
+    <string name="onboarding_solution_headline">Ваш новый workflow\nбаг-репортов</string>
+    <string name="onboarding_solution_pain1">Описываю баг 10 минут</string>
+    <string name="onboarding_solution_fix1">Скриншот + стрелка + подпись = 10 секунд</string>
+    <string name="onboarding_solution_pain2">Разработчик не понимает</string>
+    <string name="onboarding_solution_fix2">Аннотированное видео с маркерами ключевых моментов</string>
+    <string name="onboarding_solution_pain3">Жду спринт для мелочи</string>
+    <string name="onboarding_solution_fix3">AI анализирует и предлагает фикс</string>
+    <string name="onboarding_solution_pain4">Рисую в Paint</string>
+    <string name="onboarding_solution_fix4">Стрелки, блюр, текст, прямоугольники — всё встроено</string>
+    <string name="onboarding_solution_cta">Звучит отлично</string>
+
+    <!-- Tinder Cards -->
+    <string name="onboarding_tinder_headline">Знакомо?</string>
+    <string name="onboarding_tinder_subheadline">Свайп вправо — если да, влево — если нет</string>
+    <string name="onboarding_tinder_card1">Отправляю скриншот, а в ответ получаю «а где это?»</string>
+    <string name="onboarding_tinder_card2">Половина багов теряется, потому что их завели в чате, а не в трекере</string>
+    <string name="onboarding_tinder_card3">Мне проще пофиксить самому, чем ждать разработчика</string>
+    <string name="onboarding_tinder_card4">Трачу больше времени на описание бага, чем на его поиск</string>
+    <string name="onboarding_tinder_no">Нет</string>
+    <string name="onboarding_tinder_yes">Да</string>
+
+    <!-- Processing -->
+    <string name="onboarding_processing_step1">Настраиваем Snapbug Recorder под вашу роль…</string>
+    <string name="onboarding_processing_step2">Подбираем инструменты…</string>
+    <string name="onboarding_processing_step3">Готово!</string>
+
+    <!-- Demo -->
+    <string name="onboarding_demo_headline">Попробуйте прямо сейчас</string>
+    <string name="onboarding_demo_hint">Нашли баг? Нарисуйте стрелку к нему</string>
+    <string name="onboarding_demo_done">Отлично! Вот так просто ✔</string>
+    <string name="onboarding_demo_cta">Продолжить</string>
+    <string name="onboarding_demo_cta_disabled">Нарисуйте стрелку</string>
+
+    <!-- Share Screen -->
+    <string name="share_screen_title">Отчёт готов</string>
+    <string name="share_saved_on_device">✓ Сохранён на устройстве</string>
+    <string name="share_connected_to_inspector">Подключено к Inspector</string>
+    <string name="share_conn_type_p2p">P2P (WebRTC)</string>
+    <string name="share_conn_type_relay">via relay</string>
+    <string name="share_screen_share">Поделиться</string>
+    <string name="share_screen_send_to_desktop">Отправить в Inspector</string>
+    <string name="share_screen_sending">Отправка…</string>
+    <string name="share_screen_sent">Отправлено!</string>
+    <string name="share_screen_send_error">Ошибка отправки. Попробуйте поделиться.</string>
+    <string name="share_screen_not_connected">Нет подключения к Inspector</string>
+    <string name="share_screen_back">Назад</string>
+
+    <!-- CTA Banner -->
+    <string name="cta_desktop_title">Баг не только описан, но и исправлен</string>
+    <string name="cta_desktop_subtitle">Установите Snapbug рядом с проектом — отчёты придут туда:</string>
+    <string name="cta_desktop_feature_str">Точные шаги воспроизведения по вашему коду</string>
+    <string name="cta_desktop_feature_qa">QA-заметки: ожидаемое и фактическое поведение</string>
+    <string name="cta_desktop_feature_fix">Готовый фикс — разработчику остаётся ревью</string>
+    <string name="cta_desktop_button">Установить Snapbug на компьютер</string>
+    <string name="cta_desktop_link">snapbug.ai/get</string>
+
+    <!-- Annotation Screen -->
+    <string name="annotation_edit_comment_title">Редактировать комментарий</string>
+    <string name="annotation_comment_placeholder">Комментарий</string>
+    <string name="annotation_save">Сохранить</string>
+    <string name="annotation_cancel">Отмена</string>
+    <string name="annotation_arrow_comment_title">Комментарий к стрелке</string>
+    <string name="annotation_add_comment_placeholder">Добавить комментарий (необязательно)</string>
+    <string name="annotation_add">Добавить</string>
+    <string name="annotation_skip">Пропустить</string>
+    <string name="annotation_dont_ask_again">Больше не спрашивать</string>
+    <string name="annotation_add_text_title">Добавить текст</string>
+    <string name="annotation_enter_text_placeholder">Введите текст</string>
+    <string name="annotation_share">Далее</string>
+    <string name="annotation_list_title">Аннотации (%1$d)</string>
+    <string name="annotation_type_arrow">Стрелка</string>
+    <string name="annotation_type_rectangle">Прямоугольник</string>
+    <string name="annotation_type_blur">Размытие</string>
+    <string name="annotation_type_text">Текст</string>
+    <string name="annotation_add_label">Добавить подпись</string>
+    <string name="annotation_edit">Изменить</string>
+    <string name="annotation_done">Готово</string>
+    <string name="annotation_hint_title">Нарисуйте стрелку</string>
+    <string name="annotation_hint_subtitle">Проведите пальцем по скриншоту, чтобы указать на проблему</string>
+    <string name="annotation_comment_optional_placeholder">Комментарий (необязательно)</string>
+    <string name="annotation_hint_dismiss">Нажмите в любом месте, чтобы начать</string>
+
+    <!-- Recording Screen -->
+    <string name="recording_status">Запись...</string>
+    <string name="recording_hint">Переключитесь на приложение, которое хотите записать</string>
+    <string name="recording_stop">Стоп</string>
+    <string name="recording_cancel">Отмена</string>
+
+    <!-- Home Screen -->
+    <string name="home_subtitle">Скриншот, аннотация и отправка баг-репортов</string>
+    <string name="home_start">Начать</string>
+    <string name="home_hint_overlay_ready">Плавающая 🟠 кнопка появится поверх любого приложения.\nНажмите, чтобы сделать скриншот.</string>
+    <string name="home_hint_overlay_permission">Запустит плавающую кнопку поверх приложения.\nНажмите, чтобы сделать скриншот, добавить аннотации и отправить — не выходя из тестируемого приложения.</string>
+    <string name="home_hint_gallery">Выберите скриншот из галереи, чтобы добавить аннотации и отправить.</string>
+
+    <!-- Splash -->
+    <string name="splash_snapbug">Snapbug</string>
+    <string name="splash_recorder">Snapbug Recorder</string>
+
+    <!-- Update Banner -->
+    <string name="update_banner_title">Snapbug %1$s доступен</string>
+    <string name="update_banner_button">Обновить</string>
+
+    <!-- Room Code -->
+    <string name="room_code_title">Введите код комнаты из Inspector</string>
+    <string name="room_code_connect">Подключиться</string>
+    <string name="room_code_connecting">Подключение…</string>
+    <string name="room_code_connected">Подключено через relay</string>
+    <string name="room_code_connected_p2p">Подключено — P2P (WebRTC)</string>
+    <string name="room_code_connected_relay">Подключено через relay</string>
+    <string name="room_code_disconnect">Отключиться</string>
+    <string name="room_code_environment">Окружение</string>
+    <string name="room_code_not_found">Комната не найдена — проверьте код на компьютере</string>
+
+    <!-- Daemon connection indicator -->
+    <string name="connection_offline">Офлайн — Inspector спит</string>
+    <string name="connection_error">Ошибка подключения</string>
+
+    <!-- MeshGradientButton -->
+    <string name="mesh_button_error">Ошибка</string>
+    <string name="mesh_button_done">Готово!</string>
+
+    <!-- Toast -->
+    <string name="toast_overlay_launched">Кнопка запущена! Переключитесь на приложение</string>
+
+    <!-- Common -->
+    <string name="onboarding_continue">Продолжить</string>
+
+    <!-- Video Review -->
+    <string name="video_review_cancel">Отмена</string>
+    <string name="video_review_title">Просмотр кадров</string>
+    <string name="video_review_description_placeholder">Что сломано? Что ожидалось?</string>
+    <string name="video_review_next">Далее</string>
+    <string name="video_review_frame_at">Кадр на %1$d мс</string>
+
+    <!-- Video Frame Selection -->
+    <string name="video_frames_cancel">Отмена</string>
+    <string name="video_frames_title">Кадры</string>
+    <string name="video_frames_description_placeholder">Что сломалось? Что вы ожидали?</string>
+    <string name="video_frames_next">Далее</string>
+
+    <!-- Video Share -->
+    <string name="video_share_title">Ваш баг-репорт готов</string>
+    <string name="video_share_frames_badge">%1$d кадров + видео</string>
+
+    <!-- Editor (audio status) -->
+    <string name="editor_audio_recording">Запись…</string>
+    <string name="editor_audio_attached">Аудио прикреплено</string>
+
+    <!-- Video Preview -->
+    <string name="video_preview_cancel">Отмена</string>
+    <string name="video_preview_title">Отметьте ключевые моменты</string>
+    <string name="video_preview_prepare">Подготовить</string>
+    <string name="video_preview_mark_count">Метка + (%1$d/%2$d)</string>
+
+    <!-- Video Flow -->
+    <string name="video_extracting_frames">Извлечение кадров...</string>
+
+    <!-- Onboarding Demo (mock app) -->
+    <string name="onboarding_demo_mock_appname">Моё приложение</string>
+    <string name="onboarding_demo_mock_profile">Профиль</string>
+    <string name="onboarding_demo_mock_status">Статус: Активен</string>
+    <string name="onboarding_demo_mock_save">Сохранить</string>
+    <string name="onboarding_demo_mock_cancel">Отменить изменения</string>
+    <string name="onboarding_demo_mock_bug_label">Баг!</string>
+
+    <!-- Auth -->
+    <string name="login_title">Вход в Snapbug</string>
+    <string name="login_subtitle">Безопасное подключение к инспектору вашей команды</string>
+    <string name="login_optional_subtitle">Необязательно. Войдите через аккаунт Google. Запись и отправка баг-репортов полностью работают и без аккаунта.</string>
+    <string name="login_back">Назад</string>
+    <string name="login_google">Войти через Google</string>
+    <string name="login_signed_in_as">Вы вошли как %1$s</string>
+    <string name="login_sign_out">Выйти</string>
+    <string name="login_offline_hint">Вы офлайн. Будет использована предыдущая сессия, если доступна.</string>
+    <string name="home_sign_in">Войти</string>
+</resources>

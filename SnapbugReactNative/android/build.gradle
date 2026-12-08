@@ -1,0 +1,49 @@
+apply plugin: "com.android.library"
+apply plugin: "kotlin-android"
+
+android {
+    namespace = "io.snapbug.sdk.reactnative"
+
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 24
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+        freeCompilerArgs += ["-Xskip-metadata-version-check"]
+    }
+
+    sourceSets {
+        main.java.srcDirs += "src/main/java"
+    }
+
+    dependencies {
+        // Split by variant, like the rest of the SDK. It used to be a plain implementation
+        // of the real artifact for both variants, which meant every consumer's release APK
+        // carried the full SDK — 42.7 MB of libjingle_peerconnection_so.so across four ABIs
+        // — and made releaseImplementation(snapbug-no-op) in the app fail on "Duplicate
+        // class". Floor is 0.1.1: snapbug-no-op:0.1.0 lacks the bridge API this module
+        // compiles against (addBridgeMessageListener and friends).
+        //
+        // Version comes from the repo's versions.json via scripts/sync-versions.mjs, but
+        // stays a literal here on purpose: the package published to npm ships this
+        // directory alone, without the repo root, so reading the file at build time would
+        // work for us and fail for everyone else. It tracks `published`, not `version` —
+        // a module can only depend on an SDK that actually exists on Maven Central.
+        // To try an unpublished SDK locally: -PsnapbugSdkVersion=<version>
+        def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.8'
+        debugImplementation("ai.snapbug:snapbug:$snapbugSdk")
+        releaseImplementation("ai.snapbug:snapbug-no-op:$snapbugSdk")
+        // No transport-webrtc: both all-in-one artifacts already wire the right transport
+        // for their variant. Declaring it here put the real one and the no-op twin on the
+        // same release classpath.
+        implementation("com.facebook.react:react-android:+")
+    }
+}

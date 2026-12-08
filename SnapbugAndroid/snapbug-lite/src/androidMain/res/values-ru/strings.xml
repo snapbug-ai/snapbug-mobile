@@ -1,0 +1,35 @@
+<resources>
+    <string name="snapbug_lite_describe">Что пошло не так?</string>
+    <string name="snapbug_lite_send">Отправить</string>
+    <string name="snapbug_lite_sent">Спасибо, отправлено</string>
+    <string name="snapbug_lite_send_failed">Не удалось отправить, попробуйте ещё раз</string>
+    <string name="snapbug_lite_sheet_title">Сообщить о проблеме</string>
+    <string name="snapbug_lite_mark_up">Отметить</string>
+    <string name="snapbug_lite_done">Готово</string>
+    <string name="snapbug_lite_prompt_title">Сообщить о проблеме?</string>
+    <string name="snapbug_lite_prompt_yes">Сообщить</string>
+    <string name="snapbug_lite_prompt_no">Не сейчас</string>
+
+    <string name="snapbug_lite_annotation_edit_comment_title">Редактировать комментарий</string>
+    <string name="snapbug_lite_annotation_comment_placeholder">Комментарий</string>
+    <string name="snapbug_lite_annotation_save">Сохранить</string>
+    <string name="snapbug_lite_annotation_cancel">Отмена</string>
+    <string name="snapbug_lite_annotation_arrow_comment_title">Комментарий к стрелке</string>
+    <string name="snapbug_lite_annotation_add_comment_placeholder">Добавьте комментарий (необязательно)</string>
+    <string name="snapbug_lite_annotation_add">Добавить</string>
+    <string name="snapbug_lite_annotation_skip">Пропустить</string>
+    <string name="snapbug_lite_annotation_dont_ask_again">Больше не спрашивать</string>
+    <string name="snapbug_lite_annotation_add_text_title">Добавить текст</string>
+    <string name="snapbug_lite_annotation_enter_text_placeholder">Введите текст</string>
+    <string name="snapbug_lite_annotation_type_arrow">Стрелка</string>
+    <string name="snapbug_lite_annotation_type_rectangle">Прямоугольник</string>
+    <string name="snapbug_lite_annotation_type_blur">Размытие</string>
+    <string name="snapbug_lite_annotation_type_text">Текст</string>
+    <string name="snapbug_lite_annotation_add_label">Добавить подпись</string>
+    <string name="snapbug_lite_annotation_edit">Изменить</string>
+    <string name="snapbug_lite_annotation_list_title">Аннотации (%1$d)</string>
+    <string name="snapbug_lite_annotation_hint_title">Нарисуйте стрелку</string>
+    <string name="snapbug_lite_annotation_hint_subtitle">Проведите пальцем по скриншоту, чтобы указать на проблему</string>
+    <string name="snapbug_lite_annotation_comment_optional_placeholder">Комментарий (необязательно)</string>
+    <string name="snapbug_lite_annotation_hint_dismiss">Нажмите в любом месте, чтобы начать</string>
+</resources>

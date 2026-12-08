@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Провайдер SDK отдаёт наружу только копии для «Поделиться»: cacheDir/snapbug_share/.
+     Хранилище отчётов и прочие каталоги приложения через него недоступны. -->
+<paths>
+    <cache-path name="snapbug_share" path="snapbug_share/" />
+</paths>

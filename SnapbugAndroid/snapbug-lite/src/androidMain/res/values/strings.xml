@@ -1,0 +1,41 @@
+<resources>
+    <!-- LiteReportActivity's own bottom bar (description + Send) and the API 34+ screenshot
+         prompt dialog. See task-7-brief.md for the exact wording. -->
+    <string name="snapbug_lite_describe">What went wrong?</string>
+    <string name="snapbug_lite_send">Send</string>
+    <string name="snapbug_lite_sent">Thanks, sent</string>
+    <string name="snapbug_lite_send_failed">Couldn\'t send, try again</string>
+    <string name="snapbug_lite_sheet_title">Report a problem</string>
+    <string name="snapbug_lite_mark_up">Mark up</string>
+    <string name="snapbug_lite_done">Done</string>
+    <string name="snapbug_lite_prompt_title">Report a problem?</string>
+    <string name="snapbug_lite_prompt_yes">Report</string>
+    <string name="snapbug_lite_prompt_no">Not now</string>
+
+    <!-- Every field of io.snapbug.annotation.AnnotationScreenStrings, filled from resources in
+         both locales — see AGENTS.md "i18n-обёртки заполняй целиком" and
+         io.snapbug.sdk.debugfeedback.annotation.DebugFeedbackAnnotationStrings for the same
+         wordings used by the full debug-feedback module. -->
+    <string name="snapbug_lite_annotation_edit_comment_title">Edit comment</string>
+    <string name="snapbug_lite_annotation_comment_placeholder">Comment</string>
+    <string name="snapbug_lite_annotation_save">Save</string>
+    <string name="snapbug_lite_annotation_cancel">Cancel</string>
+    <string name="snapbug_lite_annotation_arrow_comment_title">Arrow comment</string>
+    <string name="snapbug_lite_annotation_add_comment_placeholder">Add a comment (optional)</string>
+    <string name="snapbug_lite_annotation_add">Add</string>
+    <string name="snapbug_lite_annotation_skip">Skip</string>
+    <string name="snapbug_lite_annotation_dont_ask_again">Don\'t ask again</string>
+    <string name="snapbug_lite_annotation_add_text_title">Add text</string>
+    <string name="snapbug_lite_annotation_enter_text_placeholder">Enter text</string>
+    <string name="snapbug_lite_annotation_type_arrow">Arrow</string>
+    <string name="snapbug_lite_annotation_type_rectangle">Rectangle</string>
+    <string name="snapbug_lite_annotation_type_blur">Blur</string>
+    <string name="snapbug_lite_annotation_type_text">Text</string>
+    <string name="snapbug_lite_annotation_add_label">Add label</string>
+    <string name="snapbug_lite_annotation_edit">Edit</string>
+    <string name="snapbug_lite_annotation_list_title">Annotations (%1$d)</string>
+    <string name="snapbug_lite_annotation_hint_title">Draw an arrow</string>
+    <string name="snapbug_lite_annotation_hint_subtitle">Swipe across the screenshot to point at the problem</string>
+    <string name="snapbug_lite_annotation_comment_optional_placeholder">Comment (optional)</string>
+    <string name="snapbug_lite_annotation_hint_dismiss">Tap anywhere to start</string>
+</resources>

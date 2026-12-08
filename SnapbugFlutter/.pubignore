@@ -1,0 +1,15 @@
+# ios/Frameworks holds the locally built SnapbugSDK.xcframework (~390 MB) used only
+# when building against a local SDK (SNAPBUG_SDK_SOURCE=local). The published plugin
+# pulls the SDK from the Snapbug pod instead, and pub.dev caps a package at 100 MB.
+ios/Frameworks/
+
+# Build output and local state — never part of the package.
+.dart_tool/
+build/
+example/build/
+example/.dart_tool/
+example/ios/Pods/
+example/ios/.symlinks/
+example/android/.gradle/
+*.iml
+.DS_Store

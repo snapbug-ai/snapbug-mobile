@@ -1,0 +1,38 @@
+name: snapbug_flutter
+description: "Snapbug SDK for Flutter — debug inspection tool for mobile apps. Inspect network requests, analytics events, crashes and more in the Snapbug Desktop app."
+version: 1.0.9
+# Source lives in the public mirror snapbug-ai/snapbug-mobile (exported from the private
+# monorepo by scripts/export-mobile-oss.sh); publish only after that repo exists.
+homepage: https://snapbug.ai
+repository: https://github.com/snapbug-ai/snapbug-mobile/tree/main/SnapbugFlutter
+documentation: https://snapbug.ai/docs
+issue_tracker: https://github.com/snapbug-ai/snapbug-mobile/issues
+# No publish_to: pub.dev rejects it being set to its own URL, and the default
+# target already is pub.dev. Set it to `none` only to block publishing.
+
+environment:
+  sdk: ^3.5.4
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # lib/snapbug_flutter.dart exports src/plugins/network/dio_interceptor.dart, which
+  # imports package:dio. As a dev_dependency that resolved locally but left the
+  # published package importing a package it does not depend on: every consumer
+  # without dio would fail to compile the moment they imported snapbug_flutter.
+  dio: ^5.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: io.snapbug.sdk.snapbug_flutter
+        pluginClass: SnapbugFlutterPlugin
+      ios:
+        pluginClass: SnapbugFlutterPlugin

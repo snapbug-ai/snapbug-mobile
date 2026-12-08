@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel">Запись экрана</string>
+    <string name="recording_notification_title">Идёт запись экрана…</string>
+    <string name="qr_camera_permission_required">Для сканирования QR-кода нужен доступ к камере</string>
+    <string name="qr_camera_failed">Не удалось запустить камеру</string>
+    <string name="overlay_hidden_hint">Кнопка скрыта. Чтобы вернуть её, откройте Snapbug и нажмите «Начать».</string>
+    <string name="overlay_projection_unavailable">Захват экрана недоступен. Перезапустите оверлей.</string>
+    <string name="report_saved_sending">Отчёт сохранён, отправляем в инспектор</string>
+    <string name="report_saved_offline">Отчёт сохранён. Отправим, когда подключится инспектор</string>
+    <string name="report_save_failed">Не удалось сохранить отчёт</string>
+    <string name="share_video_caption">Записано в Snapbug — snapbug.ai/get</string>
+</resources>

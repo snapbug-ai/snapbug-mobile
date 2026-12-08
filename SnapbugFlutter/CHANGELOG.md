@@ -1,0 +1,74 @@
+## 1.0.9
+
+- No plugin changes: version follows the shared Snapbug 1.0.9 (desktop + CLI release). Still
+  brings Snapbug SDK 1.0.8.
+
+## 1.0.8
+
+- Version follows the shared Snapbug 1.0.8. Brings Snapbug SDK 1.0.8.
+
+## 1.0.7
+
+- Version follows the shared Snapbug 1.0.7 (Maven Central-only SDK release).
+
+## 1.0.6
+
+- No plugin changes: version follows the shared Snapbug 1.0.6 (desktop release with the Inbox
+  board). Still brings Snapbug SDK 1.0.4.
+
+## 1.0.5
+
+- No plugin changes: version follows the shared Snapbug 1.0.5 (desktop release with the company
+  lobby — «Устройства компании»). Still brings Snapbug SDK 1.0.4.
+
+## 1.0.4
+
+- `Snapbug.start(projectKey: 'sb_pub_…')`: with your company's project key the phone joins the
+  company lobby by itself and connects to whichever desktop takes it — no QR or six-digit code.
+  Without a key nothing changes; a manual QR / code pairing always wins over the lobby.
+- Brings Snapbug SDK 1.0.4.
+
+## 1.0.3
+
+- No plugin changes: version follows the shared Snapbug 1.0.3 (desktop + CLI release with the
+  first-launch onboarding fix). Still brings Snapbug SDK 1.0.2.
+
+## 1.0.2
+
+- Brings Snapbug SDK 1.0.2 (Android `ai.snapbug:snapbug` / `snapbug-no-op`, iOS pod `Snapbug`).
+  Debug builds no longer need a `network_security_config.xml` of your own — SDK 0.1.1 referenced
+  one without shipping it and the Android debug build failed with
+  `resource xml/network_security_config ... not found`. Delete the file if you added it only for that.
+- Analytics events no longer collapse into a single row in the inspector: each send now carries
+  its own id and timestamp.
+- Version jumps from 0.1.1 to 1.0.2: every Snapbug component (SDK, Flutter, React Native, desktop)
+  now shares one version number.
+
+## 0.1.1
+
+- `Snapbug.start()` now boots the native SDK itself. No Kotlin in `MainActivity` and no Swift in
+  `AppDelegate` — the plugin does it. Apps that already start the SDK natively (to declare their
+  own deep links, say) keep working: `Snapbug.start()` sees the running SDK and only attaches the
+  Dart plugins.
+- `Snapbug.start()` takes the native settings directly: `serverHost`, `enabled`, `appVersion`,
+  `overlay`, `collectTimeline`, `timelineMaxEvents`, `timelineMaxAgeSeconds`, `catchFatalErrors`,
+  `registerHomeScreenShortcut`.
+- `overlay` and `registerHomeScreenShortcut` are Android-only and documented as such — iOS has no
+  overlay mode to pick, and its quick action is registered by the native SDK.
+- iOS release builds can now link `Snapbug-no-op`, the inert twin of the `Snapbug` pod. Declare
+  both in your `ios/Podfile` with `:configurations` and App Store builds ship neither the inspector
+  nor the overlay.
+
+## 0.1.0
+
+- Initial release of the Snapbug Flutter SDK.
+- `Snapbug.start()` / `Snapbug.stop()` lifecycle management.
+- `SnapbugNetwork` plugin for HTTP request/response inspection.
+- `SnapbugDioInterceptor` with configurable body logging, max body size truncation, and image detection.
+- `SnapbugNetwork.logRequest()` and `logResponse()` for manual HTTP logging without Dio.
+- `SnapbugCrashReporter` plugin with automatic capture of Flutter framework errors, uncaught platform errors, and isolate errors.
+- `SnapbugAnalytics` plugin with `AnalyticsBuilder` for logging events to named analytics tables.
+- `Snapbug.updateServerHost()` to connect to a custom Desktop host.
+- `Snapbug.getPlugin<T>()` to retrieve registered plugin instances by type.
+- Plugin architecture with `SnapbugFlutterPlugin` base class.
+- Native bridge via method channel (Android and iOS).

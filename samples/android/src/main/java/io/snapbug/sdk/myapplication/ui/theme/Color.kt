@@ -1,0 +1,61 @@
+package io.snapbug.sdk.myapplication.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Snapbug Brand Colors
+val SnapbugGreen = Color(0xFF006E2F)
+val SnapbugGreenLight = Color(0xFF22C55E)
+val SnapbugGreenDark = Color(0xFF004B1E)
+val SnapbugPurple = Color(0xFF4B41E1)
+val SnapbugPurpleLight = Color(0xFF645EFB)
+val SnapbugPurpleDark = Color(0xFF3323CC)
+
+// Surface Container Tiers (Light)
+val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
+val SurfaceContainerLowLight = Color(0xFFEFF4FF)
+val SurfaceContainerLight = Color(0xFFE4EAF5)
+val SurfaceContainerHighLight = Color(0xFFD9DFEB)
+val SurfaceContainerHighestLight = Color(0xFFCDD4E0)
+
+// Surface Container Tiers (Dark)
+val SurfaceContainerLowestDark = Color(0xFF040E1E)
+val SurfaceContainerLowDark = Color(0xFF132236)
+val SurfaceContainerDark = Color(0xFF1A293D)
+val SurfaceContainerHighDark = Color(0xFF233144)
+val SurfaceContainerHighestDark = Color(0xFF2D3B4F)
+
+// Light theme
+val PrimaryLight = Color(0xFF006E2F)
+val OnPrimaryLight = Color(0xFFFFFFFF)
+val PrimaryContainerLight = Color(0xFF22C55E)
+val OnPrimaryContainerLight = Color(0xFF004B1E)
+val SecondaryLight = Color(0xFF4B41E1)
+val OnSecondaryLight = Color(0xFFFFFFFF)
+val SecondaryContainerLight = Color(0xFF645EFB)
+val OnSecondaryContainerLight = Color(0xFFFFFBFF)
+val TertiaryLight = Color(0xFF732EE4)
+val OnTertiaryLight = Color(0xFFFFFFFF)
+val BackgroundLight = Color(0xFFF8F9FF)
+val OnBackgroundLight = Color(0xFF0D1C2E)
+val SurfaceLight = Color(0xFFF8F9FF)
+val OnSurfaceLight = Color(0xFF0D1C2E)
+val ErrorLight = Color(0xFFBA1A1A)
+val OnErrorLight = Color(0xFFFFFFFF)
+
+// Dark theme
+val PrimaryDark = Color(0xFF4AE176)
+val OnPrimaryDark = Color(0xFF003919)
+val PrimaryContainerDark = Color(0xFF005321)
+val OnPrimaryContainerDark = Color(0xFF6BFF8F)
+val SecondaryDark = Color(0xFFC3C0FF)
+val OnSecondaryDark = Color(0xFF1A0099)
+val SecondaryContainerDark = Color(0xFF3323CC)
+val OnSecondaryContainerDark = Color(0xFFE2DFFF)
+val TertiaryDark = Color(0xFFD2BBFF)
+val OnTertiaryDark = Color(0xFF3F0093)
+val BackgroundDark = Color(0xFF0D1C2E)
+val OnBackgroundDark = Color(0xFFEAF1FF)
+val SurfaceDark = Color(0xFF0D1C2E)
+val OnSurfaceDark = Color(0xFFEAF1FF)
+val ErrorDark = Color(0xFFFFB4AB)
+val OnErrorDark = Color(0xFF690005)

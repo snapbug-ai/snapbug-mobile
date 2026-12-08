@@ -1,0 +1,55 @@
+{
+  "name": "snapbug-react-native",
+  "version": "1.0.9",
+  "description": "Snapbug SDK for React Native — debug inspection tool for mobile apps",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "lint": "tsc --noEmit"
+  },
+  "keywords": [
+    "react-native",
+    "debug",
+    "inspection",
+    "network",
+    "analytics"
+  ],
+  "homepage": "https://snapbug.ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/snapbug-ai/snapbug-mobile.git",
+    "directory": "SnapbugReactNative"
+  },
+  "bugs": {
+    "url": "https://github.com/snapbug-ai/snapbug-mobile/issues"
+  },
+  "author": "Snapbug",
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "src",
+    "lib",
+    "android",
+    "ios",
+    "!android/build",
+    "!android/.gradle",
+    "!ios/Frameworks",
+    "snapbug-react-native.podspec",
+    "react-native.config.js",
+    "CHANGELOG.md"
+  ],
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-native": ">=0.73.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.0.0",
+    "react": "^18.0.0",
+    "react-native": "^0.76.0",
+    "typescript": "^5.0.0"
+  },
+  "react-native": "src/index.ts"
+}

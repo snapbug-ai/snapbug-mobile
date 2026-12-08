@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Host-test only: :snapbug's manifest references @xml/network_security_config, but :snapbug does
+     not package Android resources, so the test APK (Robolectric screenshot tests need
+     includeAndroidResources) cannot link without this stand-in. Never shipped in the AAR. -->
+<network-security-config />

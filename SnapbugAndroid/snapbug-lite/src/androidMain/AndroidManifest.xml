@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application>
+        <!-- Theme: a transparent window, the report sheet slides up over the app itself (see
+             res/values/themes.xml). configChanges: the activity handles rotation/screen-size
+             changes itself (Compose recomposes) instead of being destroyed and recreated — the annotations drawn on
+             the shared AnnotationScreen (plain `remember`, not saveable) would otherwise be
+             lost on every rotation. -->
+        <activity android:name="io.snapbug.sdk.lite.LiteReportActivity" android:exported="false"
+            android:theme="@style/SnapbugLite.Sheet"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
+    </application>
+</manifest>

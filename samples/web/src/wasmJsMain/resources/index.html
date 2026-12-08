@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Snapbug Web Sample</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 40px; background: #f8f9ff; color: #0d1c2e; }
+        h1 { font-size: 22px; }
+        h2 { font-size: 16px; margin-top: 32px; }
+        button {
+            padding: 10px 16px; margin-right: 8px; border: none; border-radius: 12px;
+            background: linear-gradient(135deg, #006e2f, #22c55e); color: #fff;
+            font-size: 15px; cursor: pointer;
+        }
+        input {
+            padding: 9px 12px; margin-right: 8px; border: 1px solid #c8d2dd; border-radius: 10px;
+            font-size: 15px; color: #0d1c2e;
+        }
+        p { color: #4a5a6a; max-width: 70ch; }
+        code { background: #eef1f8; padding: 1px 5px; border-radius: 5px; }
+        #status { font-weight: 600; }
+    </style>
+</head>
+<body>
+<h1>Snapbug Web Sample (Kotlin/Wasm)</h1>
+<p>
+    Веб-SDK подключается к инспектору через relay по 6-значному коду комнаты —
+    прямого локального сокета нет. Код показан в инспекторе (Connect / Подключить устройство).
+</p>
+<p>
+    Пейринг можно передать и в адресной строке — это веб-аналог диплинка
+    <code>snapbug://connect</code>: <code>?snapbug_relay=license.snapbug.ai&amp;snapbug_room=123456</code>.
+    Он сохраняется в <code>localStorage</code> и переживает перезагрузку страницы.
+</p>
+
+<h2>Подключение</h2>
+<input id="relay-host" type="text" size="24" placeholder="relay host" value="license.snapbug.ai">
+<input id="room-code" type="text" size="8" inputmode="numeric" placeholder="код комнаты">
+<button id="connect">connect</button>
+<p>Состояние: <span id="status">—</span></p>
+
+<h2>Данные</h2>
+<button id="print-logs">print logs</button>
+<button id="send-analytics">send analytics event</button>
+
+<script src="sample-web.js"></script>
+</body>
+</html>

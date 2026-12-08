@@ -1,0 +1,86 @@
+name: RecorderApp
+options:
+  bundleIdPrefix: io.snapbug
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  RecorderApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+    info:
+      path: RecorderApp-Info.plist
+      properties:
+        CADisableMinimumFrameDurationOnPhone: true
+        CFBundleDisplayName: "Recorder"
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: "Camera is used for QR code scanning and taking photos"
+        NSMicrophoneUsageDescription: "Microphone is used for screen recording with audio"
+        NSPhotoLibraryUsageDescription: "Photo library access is needed to save and pick images"
+        CFBundleURLTypes:
+          - CFBundleURLName: io.snapbug.recorder.auth
+            CFBundleURLSchemes:
+              - snapbug-recorder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.snapbug.recorder
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        # embedAndSignAppleFrameworkForXcode кладёт фреймворк под текущий SDK (симулятор/устройство)
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS:
+          - "-ObjC"
+          - "-framework"
+          - "ComposeApp"
+        CODE_SIGN_ENTITLEMENTS: ""
+      configs:
+        Debug:
+          DEVELOPMENT_TEAM: "${TEAM_ID}"
+    preBuildScripts:
+      - name: "Build Kotlin Framework"
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :composeApp:embedAndSignAppleFrameworkForXcode
+        basedOnDependencyAnalysis: false
+    postCompileScripts:
+      - name: "Sync Compose Resources"
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :composeApp:syncComposeResourcesForIos \
+            -Pcompose.resources.dir="$BUILT_PRODUCTS_DIR/$PRODUCT_NAME.app/compose-resources"
+        basedOnDependencyAnalysis: false
+
+  BroadcastExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: BroadcastExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.snapbug.recorder.broadcast
+        INFOPLIST_FILE: BroadcastExtension/Info.plist
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_ENTITLEMENTS: ""
+    entitlements:
+      path: BroadcastExtension/BroadcastExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "group.io.snapbug.recorder"
