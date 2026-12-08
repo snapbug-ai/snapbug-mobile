@@ -74,17 +74,19 @@ release build ships none of the SDK. Full setup guides: <https://snapbug.ai/docs
 
 ## Where your data goes
 
-- **Same network:** the SDK talks to the desktop app over a local WebSocket. Nothing leaves
-  your network.
-- **Remote session:** the phone and the desktop are paired by a room code and talk over a
-  WebRTC data channel. The relay server only brokers the connection; when a direct path is
-  impossible, traffic goes through a TURN server.
-- **Update check:** the debug SDK reads `https://snapbug.ai/api/versions.json` to tell you
-  when a newer SDK is out. It sends no app data.
-- **`snapbug-lite` in release builds:** the report you send is uploaded over HTTPS to the
-  Snapbug inbox (`https://license.snapbug.ai` unless you set your own `ai.snapbug.SERVER`).
+- **Debug builds:** the phone and the desktop app pair by a room code on the Snapbug relay
+  (`license.snapbug.ai`, TLS). On Android (`ai.snapbug:snapbug`) the data then goes over a
+  direct WebRTC data channel, encrypted end to end (DTLS); the relay only sets up the
+  connection, and Cloudflare TURN carries the encrypted channel when no direct route exists.
+  On iOS and web, and on any platform while the direct channel is down, the data goes through
+  the relay, which forwards it in memory and does not store it.
+- **Release builds:** the `-no-op` artifacts do nothing. `snapbug-lite` uploads a report only
+  when the user taps Send — screenshot, description and device info, no logs or network
+  calls — to the Snapbug inbox (`https://license.snapbug.ai` unless you set your own
+  `ai.snapbug.SERVER`); it is deleted once your desktop app downloads it, or after 30 days.
 
-The code for each path is in [`SnapbugAndroid/snapbug`](SnapbugAndroid/snapbug),
+The full picture, including what the relay sees: <https://snapbug.ai/docs/data-flow>. The code
+for each path is in [`SnapbugAndroid/snapbug`](SnapbugAndroid/snapbug),
 [`SnapbugAndroid/transport-webrtc`](SnapbugAndroid/transport-webrtc) and
 [`SnapbugAndroid/snapbug-lite`](SnapbugAndroid/snapbug-lite).
 

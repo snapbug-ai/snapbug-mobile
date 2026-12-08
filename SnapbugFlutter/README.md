@@ -273,7 +273,7 @@ await Snapbug.updateServerHost('192.168.1.100');
 Flutter App -- native bridge --> Snapbug Android/iOS SDK --> приложение Snapbug на компьютере
 ```
 
-Flutter plugin общается с нативным Snapbug SDK через method channel. Нативный SDK сам выбирает transport и может работать либо напрямую в локальной сети (WebSocket), либо по 6-значному коду / QR через relay + WebRTC.
+Flutter plugin общается с нативным Snapbug SDK через method channel. Нативный SDK подключается к приложению Snapbug на компьютере по 6-значному коду / QR через relay: на Android данные идут по прямому каналу WebRTC, на iOS — через relay. Подробно: https://snapbug.ai/docs/data-flow.
 
 ## Requirements
 

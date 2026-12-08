@@ -306,7 +306,7 @@ pod 'Snapbug-no-op', '~> 1.0.8', :configurations => ['Release']
 
 ## Как это работает
 
-React Native package пересылает данные в нативный Snapbug SDK. Дальше нативный слой подключается к приложению Snapbug на компьютере либо напрямую в локальной сети (WebSocket), либо по 6-значному коду / QR через relay + WebRTC.
+React Native package пересылает данные в нативный Snapbug SDK. Дальше нативный слой подключается к приложению Snapbug на компьютере по 6-значному коду / QR через relay: на Android данные идут по прямому каналу WebRTC, на iOS — через relay. Подробно: https://snapbug.ai/docs/data-flow.
 
 ## License
 
