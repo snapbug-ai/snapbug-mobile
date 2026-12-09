@@ -3,7 +3,6 @@
 [![CI](https://github.com/snapbug-ai/snapbug-mobile/actions/workflows/ci.yml/badge.svg)](https://github.com/snapbug-ai/snapbug-mobile/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Maven Central](https://img.shields.io/maven-central/v/ai.snapbug/snapbug.svg?label=maven%20central)](https://central.sonatype.com/artifact/ai.snapbug/snapbug)
-[![CocoaPods](https://img.shields.io/cocoapods/v/Snapbug.svg)](https://cocoapods.org/pods/Snapbug)
 [![pub.dev](https://img.shields.io/pub/v/snapbug_flutter.svg)](https://pub.dev/packages/snapbug_flutter)
 [![npm](https://img.shields.io/npm/v/snapbug-react-native.svg)](https://www.npmjs.com/package/snapbug-react-native)
 
@@ -22,7 +21,7 @@ SDK collects and where it sends it:
 | [`RecorderApp/`](RecorderApp) | Snapbug Recorder — a standalone Android/iOS app for recording bug reports over any app |
 | [`SnapbugFlutter/`](SnapbugFlutter) | Flutter plugin (`snapbug_flutter`) |
 | [`SnapbugReactNative/`](SnapbugReactNative) | React Native module (`snapbug-react-native`) |
-| [`SnapbugDebugFeedbackSwift/`](SnapbugDebugFeedbackSwift) | Swift Package / CocoaPods wrapper (`import Snapbug`) |
+| [`SnapbugDebugFeedbackSwift/`](SnapbugDebugFeedbackSwift) | Swift Package wrapper (`import Snapbug`) |
 | [`samples/`](samples) | Sample apps: Android, Kotlin/Wasm web, iOS (SwiftUI), React Native |
 | [`scripts/build-xcframework.sh`](scripts/build-xcframework.sh) | Builds the iOS XCFramework for the Swift, Flutter and RN wrappers |
 
@@ -34,8 +33,8 @@ Android (`build.gradle.kts`):
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.8")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.8")
+    debugImplementation("ai.snapbug:snapbug:1.0.9")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.9")
 }
 ```
 
@@ -44,10 +43,10 @@ dependencies {
 Snapbug.start(this)
 ```
 
-iOS (CocoaPods; Swift Package Manager — see [`SnapbugDebugFeedbackSwift`](SnapbugDebugFeedbackSwift)):
+iOS (Swift Package Manager; CocoaPods trunk became read-only on December 2, 2026, so the pods are frozen at 1.0.8):
 
-```ruby
-pod 'Snapbug', '~> 1.0.8'
+```swift
+.package(url: "https://github.com/snapbug-ai/snapbug-ios", from: "1.0.9")
 ```
 
 ```swift

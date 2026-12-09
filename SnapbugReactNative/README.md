@@ -212,8 +212,8 @@ compile-classpath приложения. Чтобы вызвать `Snapbug.start
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.8")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.8")
+    debugImplementation("ai.snapbug:snapbug:1.0.9")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.9")
 }
 ```
 
@@ -237,7 +237,7 @@ class MainActivity : ReactActivity() {
 
 ## Настройка iOS
 
-Нативный SDK приезжает подом `Snapbug` с CocoaPods trunk:
+Нативный SDK приезжает подом `Snapbug` с CocoaPods trunk. Trunk с 02.12.2026 только для чтения, поэтому поды заморожены на 1.0.8 — на iOS обёртка работает с нативным SDK 1.0.8, пока не переедет на SPM. Установка:
 
 ```bash
 cd ios && bundle exec pod install   # или просто pod install, если в проекте нет Gemfile

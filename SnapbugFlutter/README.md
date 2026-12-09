@@ -30,7 +30,7 @@ dependencies:
 ```
 
 Нативный SDK подтягивается сам: Android — `ai.snapbug:snapbug` с Maven Central,
-iOS — под `Snapbug` с CocoaPods trunk (обычный `pod install`). `ai.snapbug:*` в Gradle
+iOS — под `Snapbug` с CocoaPods trunk (обычный `pod install`). Trunk CocoaPods с 02.12.2026 только для чтения, поэтому поды `Snapbug` заморожены на 1.0.8 — на iOS обёртка работает с нативным SDK 1.0.8, пока не переедет на SPM. `ai.snapbug:*` в Gradle
 добавлять не нужно (исключение — [собственный нативный старт](#если-стартуете-sdk-сами)).
 
 `flutter pub get` заодно создаёт `ios/Podfile`, если его ещё не было, — запускайте его до правок
@@ -98,8 +98,8 @@ Info.plist `SnapbugSheetTheme` / `SnapbugAccent`. Обёртка пока соб
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.8")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.8")
+    debugImplementation("ai.snapbug:snapbug:1.0.9")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.9")
 }
 ```
 

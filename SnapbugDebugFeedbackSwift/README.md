@@ -9,13 +9,12 @@ Swift Package wrapper вокруг `SnapbugSDK.xcframework` (KMP iOS-тарге�
 
 Опубликованный SDK ставится:
 
-- через CocoaPods: `Snapbug` для Debug + релизный двойник `Snapbug-no-op` (ничего не делает) или
-  `Snapbug-lite` (шейк / `Snapbug.report()` → шторка отчёта → облачный inbox проекта; ключ —
-  `SnapbugKey` в Info.plist), `platform :ios, '15.0'` — см.
-  [docs/ios-sdk.md](../docs/ios-sdk.md#интеграция-через-cocoapods);
-- через SPM: публичный пакет [`snapbug-ai/snapbug-ios`](https://github.com/snapbug-ai/snapbug-ios)
+- через SPM (основной путь): публичный пакет [`snapbug-ai/snapbug-ios`](https://github.com/snapbug-ai/snapbug-ios)
   (URL монорепозитория в SPM не подходит — `Package.swift` лежит в подкаталоге). У SPM
   release-двойника нет: вызов SDK оборачивайте в `#if DEBUG`.
+- через CocoaPods — только версии ≤ 1.0.8: trunk с 02.12.2026 только для чтения. `Snapbug` для Debug
+  + релизный двойник `Snapbug-no-op`, `platform :ios, '15.0'` — см.
+  [docs/ios-sdk.md](../docs/ios-sdk.md#интеграция-через-cocoapods).
 
 Только для нативных (UIKit/SwiftUI) приложений: в Compose Multiplatform-приложении этот путь даёт
 duplicate symbols — там SDK подключается KMP-путём (см. docs/ios-sdk.md).

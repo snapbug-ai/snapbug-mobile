@@ -38,7 +38,7 @@ android {
         // work for us and fail for everyone else. It tracks `published`, not `version` —
         // a module can only depend on an SDK that actually exists on Maven Central.
         // To try an unpublished SDK locally: -PsnapbugSdkVersion=<version>
-        def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.8'
+        def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.9'
         debugImplementation("ai.snapbug:snapbug:$snapbugSdk")
         releaseImplementation("ai.snapbug:snapbug-no-op:$snapbugSdk")
         // No transport-webrtc: both all-in-one artifacts already wire the right transport

@@ -28,8 +28,8 @@ import Foundation
 // notes publish_ios.yml writes, or run `swift package compute-checksum` on the
 // downloaded asset. The same pair is duplicated in the public snapbug-ai/snapbug-ios
 // package; bump both together.
-let releaseVersion = "1.0.8"
-let releaseChecksum = "b8e2d7211cdfce5e820ec14d3b9773f9f26dee1fdf80ff6c182a3cfb36f1a6e4"
+let releaseVersion = "1.0.9"
+let releaseChecksum = "a5067baf232b9e5fc5d48a263643ce45fa2a14d0c7fbc3831d8943a8f5627ad9"
 
 let sdkSource = ProcessInfo.processInfo.environment["SNAPBUG_SDK_SOURCE"]
 let useLite = sdkSource == "lite"

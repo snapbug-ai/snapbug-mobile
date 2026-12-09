@@ -16,8 +16,8 @@ Snapbug Android — основной Kotlin Multiplatform SDK, который и
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.8")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.8")
+    debugImplementation("ai.snapbug:snapbug:1.0.9")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.9")
 }
 ```
 
@@ -25,7 +25,7 @@ Version catalog:
 
 ```toml
 [versions]
-snapbug = "1.0.8"
+snapbug = "1.0.9"
 
 [libraries]
 snapbug = { module = "ai.snapbug:snapbug", version.ref = "snapbug" }
