@@ -326,6 +326,7 @@ object SnapbugDebugFeedbackSdk {
      */
     fun startOverlayUnlessDismissed(activity: Activity): Boolean {
         if (overlayClosedByUser.get()) return false
+        if (activity is SnapbugOwnUi) return false
         // Разрешение — один раз за процесс: этот путь повторяется на каждом onCreate.
         return startOverlay(activity, askPermission = !overlayPermissionAsked.get())
     }

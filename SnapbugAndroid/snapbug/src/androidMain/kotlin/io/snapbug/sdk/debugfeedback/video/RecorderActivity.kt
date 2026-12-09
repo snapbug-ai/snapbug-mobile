@@ -572,6 +572,10 @@ internal class RecorderActivity : ComponentActivity(), SnapbugOwnUi {
         if (!finishedAfterStart && state == VideoState.Recording && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             runCatching { startService(RecordingForegroundService.stopIntent(this)) }
         }
+        val startScreen = !intent.getBooleanExtra(EXTRA_STOP_REQUESTED, false)
+        if (isFinishing && startScreen && !finishedAfterStart && state == VideoState.Requesting) {
+            FloatingBubbleService.recordingCancelled(this)
+        }
         activityScope.cancel()
         super.onDestroy()
     }

@@ -30,3 +30,8 @@
 -keepclasseswithmembers class io.snapbug.sdk.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# ML Kit (QR scanner): its component registrars are created by reflection from manifest
+# meta-data. ML Kit's own rule keeps the classes but not their no-arg constructors, and R8
+# full mode (AGP 9 default) strips them: the scanner then crashed on the first camera frame.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }

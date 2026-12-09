@@ -129,17 +129,6 @@ internal class FloatingBubbleService : BaseBubbleService() {
         if (!capturing) onRecordingStopped()
     }
 
-    override fun onServiceStartAction(intent: Intent) {
-        // Reset recording state — if the process was killed during
-        // recording, RecordingSession is empty but the bubble might
-        // have been recreated by START_STICKY with stale state.
-        if (RecordingSession.currentRecorder() == null) {
-            isRecording = false
-            recordingSeconds = 0
-            stopTimer()
-        }
-    }
-
     // ── Companion ───────────────────────────────────────────────────────
 
     companion object {

@@ -6,6 +6,7 @@ import io.snapbug.sdk.database.core.SnapbugDatabase
 import io.snapbug.sdk.database.core.SnapbugDatabaseConfig
 import io.snapbug.sdk.debugfeedback.DebugFeedbackConfig
 import io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk
+import io.snapbug.sdk.debugfeedback.overlay.SnapbugOwnUi
 import io.snapbug.sdk.debugfeedback.shake.ShakeSensitivity
 import io.snapbug.sdk.network.core.SnapbugNetwork
 import io.snapbug.sdk.plugins.analytics.SnapbugAnalytics
@@ -194,6 +195,8 @@ fun Snapbug.Companion.start(
     activity: Activity,
     configure: SnapbugStartConfig.() -> Unit = {},
 ) {
+    if (activity is SnapbugOwnUi && Snapbug.instance != null) return
+
     val config = SnapbugStartConfig().apply(configure)
 
     // start() зовут из Activity.onCreate, а поворот экрана пересоздаёт Activity. Ядро SDK —

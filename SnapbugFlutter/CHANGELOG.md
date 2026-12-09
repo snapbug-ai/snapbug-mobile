@@ -1,3 +1,8 @@
+## 1.0.10
+
+- No plugin changes: version follows the shared Snapbug 1.0.10 (Android SDK fixes: screen
+  recording survives a repeated `start()`, R8 keep rules ship in the AARs).
+
 ## 1.0.9
 
 - No plugin changes: version follows the shared Snapbug 1.0.9 (desktop + CLI release). Still

@@ -33,8 +33,8 @@ Android (`build.gradle.kts`):
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.9")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.9")
+    debugImplementation("ai.snapbug:snapbug:1.0.10")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.10")
 }
 ```
 
@@ -46,7 +46,7 @@ Snapbug.start(this)
 iOS (Swift Package Manager; CocoaPods trunk became read-only on December 2, 2026, so the pods are frozen at 1.0.8):
 
 ```swift
-.package(url: "https://github.com/snapbug-ai/snapbug-ios", from: "1.0.9")
+.package(url: "https://github.com/snapbug-ai/snapbug-ios", from: "1.0.10")
 ```
 
 ```swift

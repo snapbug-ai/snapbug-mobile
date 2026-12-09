@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'Snapbug-no-op'
-  s.version          = '1.0.9'
+  s.version          = '1.0.10'
   s.summary          = 'Inert build of the Snapbug SDK for Release configurations.'
   s.description      = <<-DESC
 The release twin of the Snapbug pod: same `import SnapbugSDK` / `import Snapbug` API, every

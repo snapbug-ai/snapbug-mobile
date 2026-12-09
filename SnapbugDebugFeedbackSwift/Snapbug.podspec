@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'Snapbug'
-  s.version          = '1.0.9'
+  s.version          = '1.0.10'
   s.summary          = 'Snapbug SDK for iOS — debug inspection tool for mobile apps.'
   s.description      = <<-DESC
 Snapbug SDK for iOS. Connect your app to the Snapbug Desktop app to inspect

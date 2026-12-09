@@ -13,6 +13,11 @@ kotlin {
         compileSdk = 36
         minSdk = 23
 
+        optimization {
+            consumerKeepRules.publish = true
+            consumerKeepRules.file("consumer-rules.pro")
+        }
+
         // Host (JVM) unit tests: source set androidHostTest (RelaySignalingUrlTest) plus
         // commonTest (the iOS test binary cannot link without WebRTC.framework, so this is
         // the only locally runnable target). returnDefaultValues: android.util.Log in

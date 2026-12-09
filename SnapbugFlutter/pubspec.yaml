@@ -1,6 +1,6 @@
 name: snapbug_flutter
 description: "Snapbug SDK for Flutter — debug inspection tool for mobile apps. Inspect network requests, analytics events, crashes and more in the Snapbug Desktop app."
-version: 1.0.9
+version: 1.0.10
 # Source lives in the public mirror snapbug-ai/snapbug-mobile (exported from the private
 # monorepo by scripts/export-mobile-oss.sh); publish only after that repo exists.
 homepage: https://snapbug.ai

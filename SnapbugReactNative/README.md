@@ -212,8 +212,8 @@ compile-classpath приложения. Чтобы вызвать `Snapbug.start
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.9")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.9")
+    debugImplementation("ai.snapbug:snapbug:1.0.10")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.10")
 }
 ```
 

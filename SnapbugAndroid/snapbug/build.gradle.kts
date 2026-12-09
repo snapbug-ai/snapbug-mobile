@@ -23,6 +23,11 @@ kotlin {
         compileSdk = 36
         minSdk = 23
 
+        optimization {
+            consumerKeepRules.publish = true
+            consumerKeepRules.file("consumer-rules.pro")
+        }
+
         // Манифест модуля ставит приложению networkSecurityConfig="@xml/network_security_config"
         // (cleartext до localhost для прямого WS через adb reverse). Без этого флага KMP-плагин
         // библиотеки не кладёт res/ в AAR, ссылка висела в воздухе, и приложение без своего

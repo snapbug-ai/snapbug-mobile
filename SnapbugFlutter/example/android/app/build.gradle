@@ -49,7 +49,7 @@ dependencies {
     // Пример — наша локальная площадка, поэтому здесь `version`, а не `published`:
     // он должен собираться с тем, что мы сейчас разрабатываем и положили в mavenLocal.
     // Значение ведёт scripts/sync-versions.mjs из корневого versions.json.
-    def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.9'
+    def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.10'
     debugImplementation("ai.snapbug:snapbug:$snapbugSdk")
     releaseImplementation("ai.snapbug:snapbug-no-op:$snapbugSdk")
 }

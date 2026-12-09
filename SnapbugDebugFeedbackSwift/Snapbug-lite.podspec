@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'Snapbug-lite'
-  s.version          = '1.0.9'
+  s.version          = '1.0.10'
   s.summary          = 'Release-build bug reporting for Snapbug: shake → report sheet → your cloud inbox.'
   s.description      = <<-DESC
 The release alternative to Snapbug-no-op: same `import Snapbug` API, no inspector and no debug
