@@ -10,7 +10,7 @@ class MarkNumberingTest {
     private val rect = Annotation.Rect(x = 5f, y = 6f, width = 7f, height = 8f)
     private val text = Annotation.TextLabel(1f, 1f, "t")
 
-    /** Инспектор (wasm) держит копию этих значений — `MarkBadgesParityTest` пинует ту же пару. */
+    /** The inspector keeps a copy of these values; they must stay in sync. */
     @Test
     fun `badge constants shared with the inspector stay pinned`() {
         assertEquals(0.022f, BADGE_RADIUS_RATIO)
@@ -40,7 +40,7 @@ class MarkNumberingTest {
         assertEquals(false, isNumberedMarkType("text"))
         assertEquals(false, isNumberedMarkType("blur"))
         assertEquals(0.1f to 0.2f, markBadgeAnchor("arrow", 0.1f, 0.2f, 0.5f, 0.6f))
-        // Рамку, натянутую справа налево, всё равно метим в верхнем левом углу.
+        // A rect dragged right to left is still badged at its top-left corner.
         assertEquals(0.3f to 0.4f, markBadgeAnchor("rect", 0.7f, 0.8f, 0.3f, 0.4f))
         assertNull(markBadgeAnchor("text", 0f, 0f, 0f, 0f))
     }

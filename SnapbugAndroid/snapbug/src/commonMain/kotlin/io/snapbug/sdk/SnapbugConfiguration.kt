@@ -34,9 +34,8 @@ class SnapbugConfiguration internal constructor(
 
     /**
      * Optional auth token forwarded to the relay's mobile-join.
-     * Forward-compat only: the relay does not require a token today, so
-     * leaving this `null` (the default) produces the exact same relay URL
-     * as every previously published SDK version.
+     * The relay does not require a token today; `null` (the default) leaves
+     * the relay URL without one.
      */
     var relayToken: String? = null
 
@@ -48,9 +47,9 @@ class SnapbugConfiguration internal constructor(
     var webRtcTransport: WebRtcTransportBridge? = null
 
     /**
-     * Project key (`sb_pub_…`, from the desktop's project settings — the same key as the release
-     * inbox). With it the phone joins its project's lobby and connects to whichever desktop took
-     * it, without QR or code. Null — pairing as before.
+     * Project key (`sb_pub_…`, from the desktop's project settings). With it the phone joins its
+     * project's lobby and connects to whichever desktop took it, without QR or code.
+     * Null — pair by QR or room code.
      */
     var projectKey: String? = null
 

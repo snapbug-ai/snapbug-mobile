@@ -1,23 +1,23 @@
 package io.snapbug.annotation
 
-/** Ответ записи голоса на новую стрелку/рамку: одна отметка на клип. */
+/** How voice recording answers a new arrow/rect: one mark per clip. */
 sealed interface VoiceClaim {
-    /** Запись не идёт: отметка без голоса — как раньше, с диалогом комментария. */
+    /** Not recording: the mark has no voice. */
     data object NotRecording : VoiceClaim
 
-    /** Отметка получает клип [clip]: вся его речь — её голос. */
+    /** The mark gets clip [clip]: all of the clip's speech is its voice. */
     data class Clip(val clip: Int) : VoiceClaim
 
-    /** В идущем клипе отметка уже есть: жест отметку не создаёт, «Следующая отметка» мигает. */
+    /** The running clip already has a mark: the gesture creates none and "Next mark" blinks. */
     data object Rejected : VoiceClaim
 }
 
-/** Адресат речи на плашке: «→ отметка [number]»; [claimed] — отметка в клипе уже нарисована (✓). */
+/** Speech target on the plaque: "→ mark [number]"; [claimed] means the clip's mark is already drawn (✓). */
 data class VoiceTarget(val number: Int, val claimed: Boolean)
 
 /**
- * Адресат идущего клипа [clip]: номер отметки, которая ему уже принадлежит, иначе номер,
- * который получит новая отметка (позиция в конце списка + 1). `null` — запись не идёт.
+ * Target of the running clip [clip]: the number of the mark it already owns, otherwise the number
+ * a new mark would get (end of the list + 1). `null` when not recording.
  */
 fun voiceTarget(annotations: List<Annotation>, clip: Int?): VoiceTarget? {
     if (clip == null) return null
@@ -25,7 +25,7 @@ fun voiceTarget(annotations: List<Annotation>, clip: Int?): VoiceTarget? {
     return if (owned >= 0) VoiceTarget(owned + 1, claimed = true) else VoiceTarget(annotations.size + 1, claimed = false)
 }
 
-/** Чем кончился клип: файл оставить ([Kept]) или удалить ([Discarded]). */
+/** How a clip ended: keep the file ([Kept]) or delete it ([Discarded]). */
 sealed interface ClipEnd {
     val clip: Int
 
@@ -34,36 +34,32 @@ sealed interface ClipEnd {
 }
 
 /**
- * Клипы голоса на экране аннотации — чистое состояние без железа, общее для Android и iOS.
- * Платформа пишет файл клипа под индексом [nextClip] (или [currentClip] для идущего), зовёт
- * [start]/[stop] и делает с файлом то, что вернул [stop]. Владение отметкой не хранится
- * — его видно по `voiceClip` в списке отметок, поэтому undo и удаление освобождают клип сами.
+ * Voice clips on the annotation screen: pure, hardware-free state shared by Android and iOS.
+ * The platform writes the clip file under index [nextClip] (or [currentClip] for the running one),
+ * calls [start]/[stop] and does with the file what [stop] returns. Mark ownership isn't stored:
+ * it is visible through `voiceClip` in the mark list, so undo and delete free the clip by themselves.
  *
- * Порядок старта: сначала платформа запускает рекордер в файл клипа [nextClip], и только если
- * он стартовал — зовёт [start]. Иначе сессия считала бы клип идущим без файла: отдавала бы ему
- * отметки, а [canStart] был бы `false` до «Стоп». «Следующая отметка» — это [stop], затем тот
- * же старт: закрыть рекордер, запустить новый в файл [nextClip], при успехе — [start]. Если
- * новый не стартовал (или [canStart] — `false` на лимите/капе), запись просто остановлена.
+ * Start order: the platform first starts the recorder into the [nextClip] file, and only if it
+ * started calls [start]. Otherwise the session would treat a clip as running without a file: it
+ * would hand it marks, and [canStart] would stay `false` until Stop. "Next mark" is [stop] followed
+ * by the same start sequence. If the new recorder fails (or [canStart] is `false` at the limit),
+ * recording simply stops.
  *
- * Перед отправкой — [pack]: он перебирает все выданные индексы, включая выброшенные.
+ * Before sending, call [pack]: it walks every issued index, discarded ones included.
  *
- * Индекс клипа — монотонный счётчик: каждый [start] выдаёт новый индекс и никогда не
- * переиспользует индекс выброшенного ([ClipEnd.Discarded]) клипа, даже если тот был «только
- * что». Переиспользование опасно: платформа должна удалить файл выброшенного клипа и сразу
- * начать запись нового под тем же путём (`voice/<i>.m4a`) — если удаление старого файла и
- * запись нового гонятся асинхронно (разные диспетчеры/очереди, недо-flush рекордера), можно
- * стереть свежую запись или унаследовать огрызок старой. `packVoiceClips` и так сжимает индексы
- * перед отправкой, так что переиспользование не экономит ничего.
+ * The clip index is a monotonic counter: [start] never reuses the index of a discarded
+ * ([ClipEnd.Discarded]) clip, even a just-discarded one. Reuse is dangerous: the platform would have
+ * to delete the discarded file and immediately record a new one at the same path (`voice/<i>.m4a`);
+ * if the delete and the new write race asynchronously (different dispatchers/queues, an unflushed
+ * recorder), the fresh recording can be wiped or inherit a stub of the old one. `packVoiceClips`
+ * compacts indices before sending anyway, so reuse saves nothing.
  *
- * Лимит [maxClips] ограничивает сам индекс — сколько клипов когда-либо было НАЧАТО, а не
- * сколько сохранено (`keptClips`): так индекс, который выдаёт [start], никогда не выходит за
- * диапазон `0 until maxClips`, который требует `PackagePaths.voiceClip` (`voice/<i>.m4a`,
- * `i` — 0..63). Это самое простое безопасное правило: альтернатива — ограничивать только
- * `keptClips` — позволила бы индексу уйти за диапазон при частых «Следующая отметка» без
- * отметки (сплошные Discarded), и `PackagePaths.voiceClip` бросил бы исключение прямо на
- * записи, до какой-либо упаковки. Цена: пользователь, который нажимает «Следующая отметка»
- * вхолостую десятки раз подряд, может упереться в кап раньше, чем реально сохранит 64 клипа —
- * редкий и приемлемый случай (см. отчёт задачи, Fix round 1 / I1).
+ * [maxClips] caps the index itself (how many clips were ever STARTED), not the number kept
+ * (`keptClips`), so the index from [start] never leaves `0 until maxClips`, which
+ * `PackagePaths.voiceClip` requires (`voice/<i>.m4a`, `i` in 0..63). Capping only `keptClips` would
+ * let the index run out of range after many empty "Next mark" presses (all Discarded), and
+ * `PackagePaths.voiceClip` would throw while recording, before any packing. The cost: a user who
+ * taps "Next mark" idly dozens of times may hit the cap before actually keeping 64 clips.
  */
 class VoiceClipSession(
     private val now: () -> Long,
@@ -75,36 +71,35 @@ class VoiceClipSession(
     private var startedClip: Int? = null
     private var keptMs = 0L
 
-    /** Монотонный счётчик выданных индексов — растёт и на [ClipEnd.Kept], и на [ClipEnd.Discarded]. */
+    /** Monotonic counter of issued indices; grows on both [ClipEnd.Kept] and [ClipEnd.Discarded]. */
     private var allocated: Int = 0
 
-    /** Сколько клипов сохранено. Не диапазон индексов (они монотонны) — для упаковки есть [pack]. */
+    /** Number of kept clips. Not an index range (indices are monotonic); use [pack] for packing. */
     internal var keptClips: Int = 0
         private set
 
     val isRecording: Boolean get() = startedAt != null
 
     /**
-     * Индекс, который получит следующий [start]. Монотонный — никогда не повторяется, даже
-     * после [ClipEnd.Discarded]. Во время записи уже указывает на клип ПОСЛЕ идущего: это не
-     * «текущий» индекс, за текущим — [currentClip].
+     * Index the next [start] returns. Monotonic: never repeats, even after [ClipEnd.Discarded].
+     * While recording it already points PAST the running clip; the current one is [currentClip].
      */
     val nextClip: Int get() = allocated
 
-    /** Идущий клип; `null` — запись остановлена. */
+    /** The running clip; `null` when recording is stopped. */
     val currentClip: Int? get() = startedClip
 
     fun clipElapsedMs(): Long = startedAt?.let { now() - it } ?: 0L
 
-    /** Сохранённые клипы плюс идущий — на эту сумму действует лимит. */
+    /** Kept clips plus the running one; the limit applies to this sum. */
     fun totalMs(): Long = keptMs + clipElapsedMs()
 
     fun limitReached(): Boolean = totalMs() >= maxTotalMs
 
-    /** Не идёт запись, не исчерпана секундная сумма и не исчерпан диапазон индекса (см. KDoc класса). */
+    /** Not recording, total duration not exhausted and index range not exhausted (see class KDoc). */
     fun canStart(): Boolean = !isRecording && keptMs < maxTotalMs && allocated < maxClips
 
-    /** @return индекс начатого клипа или `null`, если начать нельзя. */
+    /** @return the index of the started clip, or `null` if it can't start. */
     fun start(): Int? {
         if (!canStart()) return null
         val clip = allocated
@@ -114,7 +109,7 @@ class VoiceClipSession(
         return clip
     }
 
-    /** Закрывает идущий клип. Короткий клип без отметки — случайное нажатие, выбрасывается. */
+    /** Closes the running clip. A short clip without a mark is an accidental tap and is discarded. */
     fun stop(annotations: List<Annotation>): ClipEnd? {
         val started = startedAt ?: return null
         val clip = startedClip ?: return null
@@ -127,13 +122,13 @@ class VoiceClipSession(
         return ClipEnd.Kept(clip)
     }
 
-    /** Кому достанется новая стрелка/рамка. Текст и размытие сюда не ходят — у них нет голоса. */
+    /** Who gets a new arrow/rect. Text and blur never come here: they have no voice. */
     fun claim(annotations: List<Annotation>): VoiceClaim {
         val clip = currentClip ?: return VoiceClaim.NotRecording
         return if (annotations.any { it.voiceClip == clip }) VoiceClaim.Rejected else VoiceClaim.Clip(clip)
     }
 
-    /** «✕»: все клипы выброшены, платформа удаляет их файлы — счётчик индекса тоже с нуля. */
+    /** "✕": all clips are discarded and the platform deletes their files; the index counter resets too. */
     fun reset() {
         startedAt = null
         startedClip = null
@@ -143,17 +138,16 @@ class VoiceClipSession(
     }
 
     /**
-     * Снимок перед правкой, которую можно отменить (редактор разметки поверх шторки отчёта):
-     * [rollback] к нему выбрасывает всё, что записано после. Берётся, когда запись не идёт.
+     * Snapshot before an undoable edit (the markup editor over the report sheet): [rollback] to it
+     * discards everything recorded afterwards. Take it while not recording.
      */
     fun checkpoint(): VoiceCheckpoint = VoiceCheckpoint(allocated = allocated, keptMs = keptMs, keptClips = keptClips)
 
     /**
-     * «✕» правки: клипы, начатые после [to], выбрасываются — платформа удаляет их файлы по
-     * возвращённым индексам (идущий клип тоже среди них: его рекордер платформа гасит сама).
-     * Сумма и счёт сохранённых клипов — как в снимке. Счётчик индекса НЕ откатывается: индекс
-     * не переиспользуется никогда (см. KDoc класса), а выброшенные клипы без файла и так
-     * выпадают при [pack].
+     * "✕" on an edit: clips started after [to] are discarded, and the platform deletes their files by
+     * the returned indices (the running clip is among them; the platform stops its recorder itself).
+     * Total duration and kept count revert to the snapshot. The index counter does NOT roll back:
+     * indices are never reused (see class KDoc), and discarded clips without a file drop out in [pack].
      */
     fun rollback(to: VoiceCheckpoint): List<Int> {
         startedAt = null
@@ -164,30 +158,30 @@ class VoiceClipSession(
     }
 
     /**
-     * Перед отправкой: перебирает ВСЕ выданные индексы `0 until nextClip` — индексы монотонны,
-     * и сохранённый клип может стоять после выброшенного, так что `keptClips` здесь неверен.
-     * Выброшенный клип файла не имеет — [hasFile] даёт `false`, и он выпадает. Остальные
-     * получают индексы `0..n-1` подряд, ссылки отметок переписываются (см. [packVoiceClips]).
+     * Before sending: walks ALL issued indices `0 until nextClip`. Indices are monotonic and a kept
+     * clip may come after a discarded one, so `keptClips` is wrong here. A discarded clip has no
+     * file, so [hasFile] returns `false` and it drops out. The rest get consecutive indices `0..n-1`
+     * and the marks' references are rewritten (see [packVoiceClips]).
      */
     fun pack(hasFile: (Int) -> Boolean, annotations: List<Annotation>): PackedVoiceClips =
         packVoiceClips(clipCount = allocated, hasFile = hasFile, annotations = annotations)
 }
 
-/** Снимок [VoiceClipSession.checkpoint]: до него [VoiceClipSession.rollback] откатывает правку. */
+/** Snapshot from [VoiceClipSession.checkpoint]; [VoiceClipSession.rollback] reverts an edit to it. */
 class VoiceCheckpoint internal constructor(
     internal val allocated: Int,
     internal val keptMs: Long,
     internal val keptClips: Int,
 )
 
-/** Клипы для отчёта: [clips] — старые индексы в новом порядке; отметки ссылаются на новые. */
+/** Clips for the report: [clips] are old indices in the new order; marks reference the new ones. */
 data class PackedVoiceClips(val clips: List<Int>, val annotations: List<Annotation>)
 
 /**
- * Перед отправкой: клип без файла (рекордер не записал) выпадает, остальные получают индексы
- * `0..n-1` подряд, ссылки отметок переписываются; отметка выпавшего клипа остаётся без голоса.
- * Иначе манифест сослался бы на `voice/<i>.m4a`, которого нет в пакете. Платформа зовёт
- * [VoiceClipSession.pack] — он сам подставляет верный [clipCount].
+ * Before sending: a clip without a file (the recorder wrote nothing) drops out, the rest get
+ * consecutive indices `0..n-1` and the marks' references are rewritten; the dropped clip's mark
+ * loses its voice. Otherwise the manifest would reference a `voice/<i>.m4a` missing from the
+ * package. Platforms call [VoiceClipSession.pack], which passes the right [clipCount].
  */
 internal fun packVoiceClips(clipCount: Int, hasFile: (Int) -> Boolean, annotations: List<Annotation>): PackedVoiceClips {
     val kept = (0 until clipCount).filter(hasFile)

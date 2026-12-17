@@ -100,7 +100,7 @@ class ReportShareUiTest {
         )
 
         assertTrue(text.contains("${Strings.categoryLogs}, ${Strings.categoryCrash}"), text)
-        // Скриншоты названы в начале текста — в перечне данных их нет.
+        // Screenshots are named at the start of the text, so they're not in the data list.
         assertFalse(text.contains(Strings.categoryScreenshot + ","), text)
         assertFalse(text.contains(Strings.issuesShareReportBlurWarning), text)
     }

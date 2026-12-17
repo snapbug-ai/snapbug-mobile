@@ -65,10 +65,8 @@ class Snapbug internal constructor(
     fun sendPluginMessage(plugin: String, method: String, body: String) = Unit
 
     // Bridge API — mirrors io.snapbug.sdk.Snapbug in the real artifact. The Flutter and
-    // React Native wrappers compile against it, so leaving it out of the no-op made
-    // their release variant unbuildable and forced them to depend on the real SDK
-    // unconditionally, which in turn broke consumers' release builds with duplicate
-    // classes.
+    // React Native wrappers compile against it; without it here their release variant
+    // could not use the no-op and would pull in the real SDK.
     fun addBridgeMessageListener(listener: SnapbugBridgeMessageListener) = Unit
     fun removeBridgeMessageListener(listener: SnapbugBridgeMessageListener) = Unit
     fun addBridgeConnectionListener(listener: SnapbugBridgeConnectionListener) = Unit

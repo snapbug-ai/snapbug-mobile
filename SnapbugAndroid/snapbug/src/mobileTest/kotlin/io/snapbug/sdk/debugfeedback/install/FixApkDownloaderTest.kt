@@ -13,10 +13,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class FixApkDownloaderTest {
-    // 10 кусков по 100 байт и хвост 37.
+    // 10 chunks of 100 bytes and a 37-byte tail.
     private val apk = ByteArray(1_037) { (it % 251).toByte() }
 
-    /** Демон в памяти: [reply] решает, что ответить на n-й (с нуля) запрос куска [offset]. */
+    /** In-memory desktop: [reply] decides what to answer to the n-th (zero-based) request for chunk [offset]. */
     private class FakeDaemon(
         private val scope: CoroutineScope,
         private val bytes: ByteArray,
@@ -66,7 +66,7 @@ class FixApkDownloaderTest {
 
     @Test
     fun `chunks answered out of order are written in order with at most four in flight`() = runTest {
-        // Чем меньше offset, тем позже ответ: каждое окно приходит задом наперёд.
+        // The smaller the offset, the later the reply: each window arrives in reverse order.
         val daemon = FakeDaemon(this, apk) { offset, _ -> FakeDaemon.Reply.Data(delayMs = 500 - offset / 3) }
         val progress = mutableListOf<Long>()
         assertContentEquals(apk, downloader(daemon).collect(progress))

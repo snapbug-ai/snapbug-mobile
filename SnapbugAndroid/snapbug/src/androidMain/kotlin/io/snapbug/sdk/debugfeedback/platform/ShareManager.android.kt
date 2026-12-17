@@ -12,22 +12,21 @@ import kotlinx.io.files.SystemFileSystem
 import java.io.File
 
 /**
- * Системное «Поделиться» через провайдер SDK ([SnapbugShareFileProvider], authority
- * [authority]). Провайдер отдаёт только каталог [shareDir] (`cacheDir/snapbug_share/`), поэтому
- * всё, чем делятся, сначала кладётся туда; каталог держит только последнюю копию — прежние
- * удаляются при каждой новой.
+ * System "Share" via the SDK provider ([SnapbugShareFileProvider]). The provider serves only
+ * [shareDir] (`cacheDir/snapbug_share/`), so everything shared is put there first; the directory
+ * keeps only the latest copy.
  */
 actual class ShareManager(private val context: Context) {
 
-    /** Байты во временный файл [fileName] и системное окно «Поделиться». Пишет на вызывающем потоке. */
+    /** Bytes to the temp file [fileName] and the system "Share" sheet. Writes on the calling thread. */
     actual fun share(fileBytes: ByteArray, fileName: String, mimeType: String, text: String?) {
         shareFile(writeShareFile(fileBytes, fileName), mimeType, text)
     }
 
     /**
-     * [bytes] в `snapbug_share/[fileName]` через общий [writeForShare]: прежние файлы каталога
-     * удаляются, недописанный файл под итоговым именем не появляется. Блокирующая запись — вне
-     * UI-потока, если байтов много.
+     * Writes [bytes] to `snapbug_share/[fileName]` via [writeForShare]: previous files are deleted,
+     * and a half-written file never appears under the final name. Blocking — call off the UI thread
+     * for large payloads.
      */
     fun writeShareFile(bytes: ByteArray, fileName: String): File {
         val written = writeForShare(SystemFileSystem, bytes, Path(shareDir(context).absolutePath), fileName)
@@ -35,9 +34,9 @@ actual class ShareManager(private val context: Context) {
     }
 
     /**
-     * Открывает системное «Поделиться» для [file]. Файл обязан лежать в [shareDir]: провайдер
-     * SDK ничего другого не отдаёт ([FileProvider.getUriForFile] бросит `IllegalArgumentException`).
-     * [text] — подпись к файлу (`EXTRA_TEXT`), мессенджеры кладут её под вложение.
+     * Opens the system "Share" for [file]. The file must live in [shareDir]: the SDK provider
+     * serves nothing else ([FileProvider.getUriForFile] throws `IllegalArgumentException`).
+     * [text] — a caption for the file (`EXTRA_TEXT`), messengers put it under the attachment.
      */
     fun shareFile(file: File, mimeType: String, text: String? = null) {
         val uri = FileProvider.getUriForFile(context, authority(context), file)
@@ -57,10 +56,10 @@ actual class ShareManager(private val context: Context) {
     }
 
     companion object {
-        /** Authority провайдера SDK — как в манифесте `debug-feedback`: `${applicationId}.snapbug.fileprovider`. */
+        /** SDK provider authority — as in the `debug-feedback` manifest: `${applicationId}.snapbug.fileprovider`. */
         fun authority(context: Context): String = "${context.packageName}.snapbug.fileprovider"
 
-        /** Единственный каталог, который отдаёт провайдер SDK (`res/xml/snapbug_share_paths.xml`). */
+        /** The only directory the SDK provider serves (`res/xml/snapbug_share_paths.xml`). */
         fun shareDir(context: Context): File = File(context.cacheDir, SHARE_DIR_NAME)
     }
 }

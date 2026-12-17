@@ -19,13 +19,13 @@ import kotlin.test.assertTrue
 
 class ProtocolPackageTransportTest {
     private val dir = newTempDir()
-    // 150 000 байт = три кадра: 65 536 + 65 536 + 18 928.
+    // 150,000 bytes = three frames: 65,536 + 65,536 + 18,928.
     private val bytes = ByteArray(150_000) { (it % 253).toByte() }
     private val pkg = Path(dir, "r1.snapbug").apply { writeBytes(bytes) }
 
     @AfterTest fun cleanup() = dir.deleteRecursively()
 
-    /** Одна попытка передачи, как её видит десктоп; ответы на неё повторяют оба идентификатора. */
+    /** One transfer attempt as the desktop sees it; replies to it echo both ids. */
     private data class Transfer(val reportId: String, val transferId: String) {
         fun accept(offset: Long = 0) = PackageResponse.Accept(reportId, transferId, offset)
         fun ack(taskId: String) = PackageResponse.Ack(reportId, transferId, taskId)
@@ -33,8 +33,9 @@ class ProtocolPackageTransportTest {
     }
 
     /**
-     * Десктоп в памяти: на offer отвечает [onOffer], копит чанки, на end — [onEnd] (null — молчит).
-     * [acceptFrame] получает номер кадра среди всех попыток и может сам выпустить ответ посреди стрима.
+     * In-memory desktop: answers the offer with [onOffer], collects chunks, answers end with [onEnd]
+     * (null: silence). [acceptFrame] gets the frame number across all attempts and may emit a reply
+     * mid-stream.
      */
     private class FakeDesktop(
         val onOffer: FakeDesktop.(Transfer) -> PackageResponse?,
@@ -171,8 +172,8 @@ class ProtocolPackageTransportTest {
     }
 
     /**
-     * Десктоп прервал приём посреди стрима (переполнение) и ответил на это единственным
-     * терминальным ответом. Досылать кадры и `packageEnd` бессмысленно: он их молча отбросит.
+     * The desktop aborted mid-stream (overflow) and sent its single terminal reply. Sending more
+     * frames and `packageEnd` is pointless: it would silently drop them.
      */
     @Test
     fun `reject in the middle of the stream stops sending`() = runTest {
@@ -219,10 +220,10 @@ class ProtocolPackageTransportTest {
     }
 
     /**
-     * Старая попытка оборвана посреди стрима отказом с restart; её поздний ответ
-     * (`Reject(no_transfer)` — как если бы десктоп ответил на её `packageEnd`) приходит, когда
-     * уже идёт новая попытка. Он относится к чужому `transferId` и новую попытку не собьёт.
-     * Без фильтра по `transferId` он был бы принят за ответ на новый offer и исчерпал бы повторы.
+     * An old attempt is cut mid-stream by a restart reject; its late reply (`Reject(no_transfer)`, as
+     * if to its `packageEnd`) arrives during the new attempt. It carries another `transferId` and
+     * must not derail the new attempt; without the `transferId` filter it would be taken as the
+     * reply to the new offer and exhaust the retries.
      */
     @Test
     fun `late reply of a previous attempt does not affect the new one`() = runTest {
@@ -276,7 +277,7 @@ class ProtocolPackageTransportTest {
         assertEquals(1, desktop.frames, "кадр по другому соединению повторять нельзя")
     }
 
-    /** 150 000 байт при 100 000 байт/с — к таймауту ответа на end добавляются 1,5 с: всего 2,5 с. */
+    /** 150,000 bytes at 100,000 B/s add 1.5 s to the end reply timeout: 2.5 s total. */
     @Test
     fun `end reply timeout grows with package size`() = runTest {
         val scope = this
@@ -307,13 +308,13 @@ class ProtocolPackageTransportTest {
                 null
             },
         )
-        // 150 000 байт при 1 000 000 байт/с — всего 1,15 с, ответ через 2 с опаздывает.
+        // 150,000 bytes at 1,000,000 B/s give only 1.15 s, so a reply after 2 s is late.
         val transport = ProtocolPackageTransport(desktop, replyTimeoutMs = 1_000, stallTimeoutMs = 200, endBytesPerSecond = 1_000_000)
         val outcome = transport.deliver("r1", pkg, bytes.size.toLong(), "sha")
         assertEquals("no reply to packageEnd", assertIs<DeliveryOutcome.Failed>(outcome).error)
     }
 
-    /** 150 000 байт при 100 000 байт/с — к таймауту ответа на offer добавляются 1,5 с: всего 2,5 с. */
+    /** 150,000 bytes at 100,000 B/s add 1.5 s to the offer reply timeout: 2.5 s total. */
     @Test
     fun `offer reply timeout grows with package size`() = runTest {
         val scope = this
@@ -344,16 +345,16 @@ class ProtocolPackageTransportTest {
             },
             { error("no end expected after an offer timeout") },
         )
-        // 150 000 байт при 1 000 000 байт/с — всего 1,15 с, ответ через 2 с опаздывает.
+        // 150,000 bytes at 1,000,000 B/s give only 1.15 s, so a reply after 2 s is late.
         val transport = ProtocolPackageTransport(desktop, replyTimeoutMs = 1_000, stallTimeoutMs = 200, offerBytesPerSecond = 1_000_000)
         val outcome = transport.deliver("r1", pkg, bytes.size.toLong(), "sha")
         assertEquals("no reply to packageOffer", assertIs<DeliveryOutcome.Failed>(outcome).error)
     }
 
     /**
-     * На iOS-транспорте отправка кадра идёт через Ktor, и очередь отправки не измеряется:
-     * зависший вызов [PackageChannel.sendFrame] не вернётся никогда. `stallTimeoutMs` должен
-     * обрывать именно такое зависание, а не только явный отказ (false).
+     * On the iOS transport frames go through Ktor and the send queue isn't measured, so a hung
+     * [PackageChannel.sendFrame] call never returns. `stallTimeoutMs` must cut exactly that hang,
+     * not only an explicit refusal (false).
      */
     @Test
     fun `a channel whose sendFrame hangs forever fails`() = runTest {
@@ -365,9 +366,9 @@ class ProtocolPackageTransportTest {
     }
 
     /**
-     * `offer`/`end` без соединения бросают — ProtocolPackageTransport не должен глушить это
-     * исключение (его в Failed превращает уже ReportQueue.flush), но обязан снять listener
-     * ответов, а не оставить его висящим — иначе выброс наружу тут же завис бы сам.
+     * `offer`/`end` throw without a connection. ProtocolPackageTransport must not swallow that
+     * (ReportQueue.flush turns it into Failed), but must cancel the reply listener; a dangling
+     * listener would make the rethrow hang.
      */
     @Test
     fun `offer failure propagates instead of being swallowed`() = runTest {

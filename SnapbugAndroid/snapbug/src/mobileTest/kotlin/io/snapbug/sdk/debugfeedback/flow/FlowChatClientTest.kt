@@ -5,6 +5,7 @@ import io.snapbug.sdk.plugins.debugfeedback.FlowEvent
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -15,7 +16,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Телефон собирает чат и прогон из снимка и дельт демона; вся логика — на компьютере. */
 class FlowChatClientTest {
 
     private val From = Protocol.FromDevice.DebugFeedback.Method
@@ -134,5 +134,149 @@ class FlowChatClientTest {
         runCurrent()
 
         assertEquals(listOf("not-allowed"), errors)
+    }
+
+    @Test
+    fun startFixSendsAutopilotAndNewReportIsStartable() = runTest {
+        val h = harness()
+        h.client.openRun("r1")
+        h.client.onEvent(FlowEvent(To.RunSnapshot, """{"requestId":"${h.lastRequestId()}","taskId":"r1","run":{"flowStatus":"new"}}"""))
+        assertEquals(true, h.client.runs.value["r1"]!!.canStartFix)
+
+        h.client.startFix("r1", autopilot = true)
+        assertEquals(From.RunStart, h.sent.last().first)
+        assertEquals("r1", h.body()["taskId"]!!.jsonPrimitive.content)
+        assertEquals("true", h.body()["autopilot"]!!.jsonPrimitive.content)
+
+        h.client.onEvent(FlowEvent(To.RunSnapshot, """{"taskId":"r1","run":{"flowStatus":"started"}}"""))
+        assertEquals(false, h.client.runs.value["r1"]!!.canStartFix)
+
+        h.client.dismiss("r1")
+        assertEquals(From.RunDismiss, h.sent.last().first)
+    }
+
+    @Test
+    fun projectListIsRequestedAndParsedToIdAndName() = runTest {
+        val h = harness()
+        assertNull(h.client.projects.value)
+        h.client.listProjects()
+        assertEquals(From.ProjectList, h.sent.last().first)
+        h.client.onEvent(FlowEvent(To.ProjectListResponse, """{"requestId":"${h.lastRequestId()}","projects":[{"id":"p1","name":"Alpha"},{"id":"p2","name":"Beta"},{"name":"no id"}]}"""))
+        assertEquals(listOf(ProjectRef("p1", "Alpha"), ProjectRef("p2", "Beta")), h.client.projects.value)
+    }
+
+    @Test
+    fun setProjectReportsSuccessAndRefusalPerRequest() = runTest {
+        val h = harness()
+        val moves = mutableListOf<ProjectMoveResult>()
+        val errors = mutableListOf<String>()
+        backgroundScope.launch { h.client.projectMoves.collect { moves += it } }
+        backgroundScope.launch { h.client.errors.collect { errors += it } }
+        runCurrent()
+
+        h.client.setProject("t1", "p2")
+        assertEquals(From.IssueSetProject, h.sent.last().first)
+        assertEquals("t1", h.body()["taskId"]!!.jsonPrimitive.content)
+        assertEquals("p2", h.body()["projectId"]!!.jsonPrimitive.content)
+        val first = h.lastRequestId()
+        h.client.setProject("t2", "p1")
+        val second = h.lastRequestId()
+
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"$first","ok":true}"""))
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"$second","ok":false,"error":"not-allowed"}"""))
+        runCurrent()
+
+        assertEquals(
+            listOf(ProjectMoveResult("t1", "p2", true), ProjectMoveResult("t2", "p1", false, "not-allowed")),
+            moves,
+        )
+        // A refused move is reported on projectMoves only.
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun aMoveReplyDuringSendIsMatched_andReconnectDoesNotFailAQueuedMove() = runTest {
+        val events = MutableSharedFlow<FlowEvent>(extraBufferCapacity = 16)
+        lateinit var client: FlowChatClient
+        // The transport answers synchronously, before setProject returns.
+        client = FlowChatClient({ m, b ->
+            if (m == From.IssueSetProject && "\"t1\"" in b) {
+                val id = Json.parseToJsonElement(b).jsonObject["requestId"]!!.jsonPrimitive.content
+                client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"$id","ok":true}"""))
+            }
+        }, events, backgroundScope)
+        val moves = mutableListOf<ProjectMoveResult>()
+        backgroundScope.launch { client.projectMoves.collect { moves += it } }
+        runCurrent()
+
+        client.setProject("t1", "p1")
+        val queued = client.setProject("t2", "p2")
+        // The SDK reports `connected` before it flushes its offline queue: the move is still on its way.
+        client.onEvent(FlowEvent(FlowEvent.CONNECTED, "{}"))
+        runCurrent()
+        client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"$queued","ok":true}"""))
+        runCurrent()
+
+        assertEquals(
+            listOf(ProjectMoveResult("t1", "p1", true), ProjectMoveResult("t2", "p2", true)),
+            moves,
+            "the instant reply matched its move; the queued one was applied after the reconnect",
+        )
+    }
+
+    @Test
+    fun anUnansweredMoveFailsAfterTheTimeout_andALateOkStillRefreshes() = runTest {
+        val h = harness()
+        val moves = mutableListOf<ProjectMoveResult>()
+        val errors = mutableListOf<String>()
+        backgroundScope.launch { h.client.projectMoves.collect { moves += it } }
+        backgroundScope.launch { h.client.errors.collect { errors += it } }
+        runCurrent()
+
+        val late = h.client.setProject("t1", "p1")
+        val refused = h.client.setProject("t2", "p2")
+        advanceTimeBy(FlowChatClient.MOVE_TIMEOUT_MS - 1)
+        runCurrent()
+        assertTrue(moves.isEmpty(), "still waiting")
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(
+            listOf(ProjectMoveResult("t1", "p1", false, "flow-down"), ProjectMoveResult("t2", "p2", false, "flow-down")),
+            moves,
+        )
+
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"$late","ok":true}"""))
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"$refused","ok":false,"error":"not-allowed"}"""))
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"$late","ok":true}"""))
+        runCurrent()
+
+        assertEquals(ProjectMoveResult("t1", "p1", true), moves.drop(2).single(), "a late success is emitted once; a late refusal is not")
+        assertTrue(errors.isEmpty(), "late move replies are never run errors")
+    }
+
+    @Test
+    fun unansweredProjectListRequestsAreBounded() = runTest {
+        val h = harness()
+        repeat(FlowChatClient.MAX_PENDING_LISTS + 5) { h.client.listProjects() }
+        assertEquals(FlowChatClient.MAX_PENDING_LISTS, h.client.pendingListCount)
+        h.client.onEvent(FlowEvent(To.ProjectListResponse, """{"requestId":"${h.lastRequestId()}","projects":[]}"""))
+        assertEquals(FlowChatClient.MAX_PENDING_LISTS - 1, h.client.pendingListCount)
+    }
+
+    @Test
+    fun aRefusedProjectListIsNotARunError() = runTest {
+        val h = harness()
+        val errors = mutableListOf<String>()
+        backgroundScope.launch { h.client.errors.collect { errors += it } }
+        runCurrent()
+
+        h.client.listProjects()
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"${h.lastRequestId()}","ok":false,"error":"flow-down"}"""))
+        h.client.openRun("t1")
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"${h.lastRequestId()}","ok":false,"error":"not-found"}"""))
+        runCurrent()
+
+        assertNull(h.client.projects.value)
+        assertEquals(listOf("not-found"), errors, "only the run refusal is an error")
     }
 }

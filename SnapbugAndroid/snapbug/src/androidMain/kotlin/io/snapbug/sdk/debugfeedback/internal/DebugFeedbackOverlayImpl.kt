@@ -43,6 +43,9 @@ import io.snapbug.sdk.debugfeedback.consent.createConsentStore
 import io.snapbug.sdk.debugfeedback.internal.askai.AskAiActivity
 import io.snapbug.sdk.debugfeedback.overlay.OverlayPermissionHelper
 import io.snapbug.sdk.debugfeedback.reports.AndroidReportSubmission
+import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
+import io.snapbug.sdk.debugfeedback.reports.resetReportChoices
+import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,9 +123,8 @@ internal fun DebugFeedbackOverlayImpl() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // FAB
         if (!showAnnotation) {
-            // Прогоны по своим отчётам, ждущие решения: красный бейдж слева внизу у кнопки.
+            // Runs on the user's own reports that are waiting for a decision: red badge at the bottom left of the button.
             val waiting by io.snapbug.sdk.debugfeedback.flow.FlowDecisions.pending.collectAsState()
             Box(
                 modifier = Modifier
@@ -163,6 +165,7 @@ internal fun DebugFeedbackOverlayImpl() {
                                 categoryChecks.putAll(ConsentSelectionMapper.toChecks(seed))
                                 seedChecks.clear()
                                 seedChecks.putAll(categoryChecks)
+                                resetReportChoices()
                                 showAnnotation = true
                             }
                         }
@@ -184,7 +187,6 @@ internal fun DebugFeedbackOverlayImpl() {
             }
         }
 
-        // Annotation screen
         val snapshot = prepared
         if (showAnnotation && snapshot != null) {
             val bitmap = remember(snapshot.screenshot) {
@@ -212,15 +214,14 @@ internal fun DebugFeedbackOverlayImpl() {
                             val file = audioRecorder.stop()
                             audioFile = file
                             isRecording = false
-                            // Recognition happens on the inspector (Whisper on the daemon).
+                            // Recognition happens on the inspector.
                             // The recording stays attached to the report; we also drop the
                             // transcribed text into the description field.
                             if (file != null) {
                                 isTranscribing = true
                                 scope.launch {
-                                    // Причину отказа присылает инспектор (модель ещё качается,
-                                    // N%). Молчаливый catch превращал её в один и тот же тост
-                                    // «не удалось» — человек не понимал, что делать дальше.
+                                    // The inspector sends the refusal reason (e.g. the model is still downloading, N%):
+                                    // show it instead of a generic "failed" toast so the user knows what to do next.
                                     var failure: String? = null
                                     val text = try {
                                         withContext(Dispatchers.IO) {
@@ -282,8 +283,8 @@ internal fun DebugFeedbackOverlayImpl() {
                         prepared = null
                         audioFile = null
                         scope.launch(Dispatchers.IO) {
-                            // Согласие фиксируется до сборки. Скриншоты, отрисованную копию и
-                            // аннотации по нему режет ReportBuilder — здесь не дублируем.
+                            // Consent is fixed before the build. ReportBuilder strips screenshots, the rendered copy and
+                            // annotations based on it, so we do not duplicate that here.
                             val consent = ConsentSelectionMapper.fromChecks(checksSnapshot)
                             ReportPolicyResolver.saveOverrideIfChanged(
                                 store = consentStore,
@@ -302,6 +303,8 @@ internal fun DebugFeedbackOverlayImpl() {
                                     bitmap = bitmap,
                                     annotations = annotations,
                                     audio = finalAudio,
+                                    reportType = reportTypeChoice.take(),
+                                    projectId = reportProjectChoice.take()?.id,
                                 )
                             }
                             AndroidReportSubmission.showResult(context, result)
@@ -328,7 +331,6 @@ internal fun DebugFeedbackOverlayImpl() {
                     onDismiss = { dismiss() },
                 )
             } else {
-                // Screenshot failed, dismiss
                 dismiss()
                 Toast.makeText(context, Strings.screenshotFailed, Toast.LENGTH_SHORT).show()
             }

@@ -244,7 +244,7 @@ class RoomCodeActivity : ComponentActivity(), SnapbugOwnUi {
         private const val CODE_LENGTH = 6
 
         fun launch(context: Context) {
-            // Из шторки отчёта — поверх неё, Back возвращает к ней (см. startSdkScreen).
+            // From the report sheet — on top of it, Back returns to it (see startSdkScreen).
             context.startSdkScreen(Intent(context, RoomCodeActivity::class.java))
         }
     }

@@ -5,8 +5,8 @@ plugins {
     id("com.vanniktech.maven.publish") version "0.34.0"
 }
 
-// Пакет отчёта .snapbug (commonMain, включая jvm — его читает десктоп) и общий код отчёта
-// SDK и snapbug-lite (mobileMain: шейк, сборка отчёта) одним артефактом snapbug-report (SNA-141).
+// The .snapbug report package (commonMain, including jvm, which the desktop reads) and the report
+// code shared by the SDK and snapbug-lite (mobileMain: shake, report assembly) in one artifact.
 kotlin {
     jvmToolchain(11)
 

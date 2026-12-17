@@ -33,8 +33,8 @@ class LiteApiParityTest {
 
     @Test
     fun `lite DebugFeedbackNoOpConfig has the same vars as the no-op one`() {
-        // sheetTheme (SNA-272) is the first var lite actually reads; the set must still match the
-        // no-op twin line for line, or `debugFeedback { … }` stops compiling against one of them.
+        // sheetTheme is the first var lite actually reads; the set must still match the no-op
+        // twin line for line, or `debugFeedback { … }` stops compiling against one of them.
         val root = findRepoDir()
         val lite = classVars(File(root, "snapbug-lite/src/androidMain/kotlin/io/snapbug/sdk/SnapbugStart.kt"))
         val noOp = classVars(File(root, "snapbug-all-no-op/src/androidMain/kotlin/io/snapbug/sdk/SnapbugStart.kt"))
@@ -75,7 +75,7 @@ class LiteApiParityTest {
         return result
     }
 
-    /** Поднимается от рабочей директории теста до каталога SnapbugAndroid. */
+    /** Walks up from the test's working directory to the SnapbugAndroid directory. */
     private fun findRepoDir(): File {
         var dir: File? = File("").absoluteFile
         while (dir != null) {

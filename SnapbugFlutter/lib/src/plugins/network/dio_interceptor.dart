@@ -7,7 +7,7 @@ import '../../snapbug.dart';
 import 'snapbug_network.dart';
 
 /// Dio interceptor that automatically logs all HTTP requests and responses
-/// to the Snapbug Desktop.
+/// to the Snapbug inspector.
 ///
 /// Usage:
 /// ```dart
@@ -18,7 +18,7 @@ class SnapbugDioInterceptor extends Interceptor {
   /// Whether to log request/response bodies.
   final bool logBody;
 
-  /// Optional predicate to detect image responses (for preview in Desktop).
+  /// Optional predicate to detect image responses (for preview in the inspector).
   final bool Function(String url)? isImage;
 
   /// Maximum body size to log (in characters). Bodies larger than this

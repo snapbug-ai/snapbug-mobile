@@ -6,15 +6,25 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
-// Модели чата и прогона Flow на телефоне — подмножество того, что шлёт движок
-// (`SnapbugDesktop/flow/core/src/model/chat.ts`, `run.ts`). Чего телефон не показывает — не читаем.
+// Flow chat and run models on the phone: a subset of what the engine sends. Fields the phone
+// doesn't show aren't read.
+
+/** A desktop project a report can be filed under; the desktop sends only these two fields. */
+@kotlinx.serialization.Serializable
+data class ProjectRef(val id: String, val name: String) {
+    /** What a picker shows: [name], or [id] when the project has no name. */
+    val label: String get() = name.ifBlank { id }
+}
+
+/** Outcome of one [FlowChatClient.setProject] request; [error] is the refusal text when [ok] is false. */
+data class ProjectMoveResult(val taskId: String, val projectId: String, val ok: Boolean, val error: String? = null)
 
 data class FlowChatSummary(val id: String, val title: String, val updatedAt: String, val busy: Boolean)
 
 data class FlowChatState(
     val id: String,
     val title: String,
-    /** Чат с правками кода (создан на компьютере) — с телефона только читать. */
+    /** A chat with code edits (created on the computer): read-only from the phone. */
     val edits: Boolean,
     val messages: List<FlowChatMessage>,
     val busy: Boolean,
@@ -25,9 +35,9 @@ data class FlowChatMessage(
     val fromUser: Boolean,
     val text: String,
     val parts: List<FlowPart>,
-    /** Ответ ещё пишется. */
+    /** The reply is still being written. */
     val pending: Boolean,
-    /** Сообщение человека ждёт своей очереди: агент занят прошлым. */
+    /** The human's message is queued: the agent is busy with the previous one. */
     val queued: Boolean,
     val error: String?,
     val stopped: Boolean,
@@ -36,17 +46,17 @@ data class FlowChatMessage(
 sealed interface FlowPart {
     data class Text(val text: String) : FlowPart
     data class Thinking(val text: String) : FlowPart
-    /** Вызов инструмента одной строкой: «Read src/App.kt». */
+    /** A tool call as one line: "Read src/App.kt". */
     data class Tool(val text: String, val status: String?) : FlowPart
     data class Todos(val items: List<String>) : FlowPart
     data class Notice(val level: String, val text: String) : FlowPart
-    /** Вопрос агента человеку: ответ уходит обычным сообщением. */
+    /** The agent's question to the human: the answer goes as a regular message. */
     data class Question(val questions: List<FlowQuestion>) : FlowPart
 }
 
 data class FlowQuestion(val question: String, val header: String?, val options: List<String>, val multiSelect: Boolean)
 
-/** Чего прогон ждёт от человека: `gate0` — ответы на вопросы, `gate1` — план, `gate2` — приёмка, `limit` — попытки кончились. */
+/** What the run expects from a human: `gate0` answers, `gate1` plan, `gate2` acceptance, `limit` attempts exhausted. */
 data class FlowWaiting(val gate: String, val message: String?, val questions: List<FlowClarifyQuestion>)
 
 data class FlowClarifyQuestion(val q: String, val options: List<String>)
@@ -55,9 +65,9 @@ data class FlowManagerMessage(
     val id: String,
     val fromUser: Boolean,
     val text: String,
-    /** Предложенное действие: заметка/пауза/переделать/к плану/команда. */
+    /** Proposed action: note/pause/redo/back to plan/command. */
     val action: FlowManagerAction?,
-    /** `proposed` — ждёт решения, `applied`, `dismissed`. */
+    /** `proposed` (awaiting decision), `applied`, `dismissed`. */
     val actionState: String?,
     val error: Boolean,
 )
@@ -65,25 +75,33 @@ data class FlowManagerMessage(
 data class FlowManagerAction(val kind: String, val text: String?, val command: String?)
 
 data class FlowRunState(
-    /** Стадия inbox + `waiting`: `new|started|waiting|failed|done|cancelled|dismissed`. */
+    /** Inbox stage + `waiting`: `new|started|waiting|failed|done|cancelled|dismissed`. */
     val flowStatus: String?,
     val waiting: FlowWaiting?,
     val manager: List<FlowManagerMessage>,
     val managerThinking: Boolean,
-    /** Итоги стадий на устройстве: воспроизведение бага, затем проверка фикса. */
+    /** On-device stage results: bug reproduction, then fix verification. */
     val device: List<FlowDeviceResult> = emptyList(),
-)
+) {
+    /** Inbox statuses where the desktop offers «Починить»; the phone offers the same choice. */
+    val canStartFix: Boolean get() = flowStatus == "new" || flowStatus == "cancelled"
+}
 
 /**
- * Стадия на устройстве: [kind] `repro` (баг до исправления) или `verify` (сборка с фиксом). [verdict] —
- * `reproduced|not_reproduced|passed|blocking|unverified|skipped`. [shots] — подписи скриншотов; картинку
- * отдаёт демон по [shotRef].
+ * On-device stage: [kind] is `repro` (bug before the fix) or `verify` (build with the fix). [verdict] is
+ * `reproduced|not_reproduced|passed|blocking|unverified|skipped`. [shots] are screenshot captions; the
+ * image is served by [shotRef].
  */
 data class FlowDeviceResult(val kind: String, val verdict: String, val reason: String?, val shots: List<String>) {
     fun shotRef(index: Int) = "$kind:$index"
 }
 
 internal object FlowParse {
+
+    fun project(o: JsonObject): ProjectRef? {
+        val id = o.str("id") ?: return null
+        return ProjectRef(id, o.str("name").orEmpty())
+    }
 
     fun chatSummary(o: JsonObject): FlowChatSummary? {
         val id = o.str("id") ?: return null
@@ -141,7 +159,7 @@ internal object FlowParse {
         )
     }
 
-    /** `null` — поля нет (обновление без итогов стадий), пустой список — стадий не было. */
+    /** `null` means no field (an update without stage results); an empty list means there were no stages. */
     fun device(o: JsonObject): List<FlowDeviceResult>? = (o["device"] as? JsonArray)?.filterIsInstance<JsonObject>()?.mapNotNull { r ->
         val kind = r.str("kind") ?: return@mapNotNull null
         FlowDeviceResult(kind, r.str("verdict").orEmpty(), r.str("reason"), (r["shots"] as? JsonArray).strings())

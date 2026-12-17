@@ -63,8 +63,8 @@ class MainActivity : ComponentActivity() {
     private fun isDemoModeEnabled(): Boolean =
         getSharedPreferences("demo_prefs", MODE_PRIVATE).getBoolean("demo_mode", true)
 
-    // «Пузырь всегда на экране» (SNA-271): по умолчанию пузыря нет — шейк, уведомление и ярлык
-    // на иконке открывают шторку, пузырь только на время записи.
+    // "Always show the bubble": by default there is none; shake, the notification and the launcher
+    // shortcut open the report sheet, and the bubble shows only while recording.
     private fun isAlwaysBubble(): Boolean =
         getSharedPreferences("demo_prefs", MODE_PRIVATE).getBoolean("always_bubble", false)
 
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         recreate()
     }
 
-    // Цвета шторки отчёта (SNA-272): тема и акцент хоста — чтобы попробовать на устройстве.
+    // Report sheet colors (host theme and accent), to try them out on a device.
     private fun sheetModePref(): String =
         getSharedPreferences("demo_prefs", MODE_PRIVATE).getString("sheet_mode", "dark") ?: "dark"
 
@@ -263,8 +263,8 @@ class MainActivity : ComponentActivity() {
         handleConnectDeepLink(intent)
     }
 
-    // Тот же сценарий, что и QR-скан в SDK (parseConnectionUrl → updateRelay), но через
-    // deep link — позволяет подключать сэмпл к демону на эмуляторе, где камеры нет:
+    // Same flow as the SDK QR scan (parseConnectionUrl → updateRelay), but via a deep link, so the
+    // sample can connect to the inspector on an emulator, which has no camera:
     // adb shell am start -a android.intent.action.VIEW -d "snapbug://connect?relay=localhost%3A8090&room=123456"
     private fun handleConnectDeepLink(intent: Intent?) {
         val uri = intent?.data ?: return
@@ -294,7 +294,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Акценты для пробы темы шторки; `default` — фиолетовый Snapbug. */
+/** Accents for trying the sheet theme; `default` is Snapbug violet. */
 private val SHEET_ACCENTS: Map<String, Long?> = linkedMapOf(
     "default" to null,
     "orange" to 0xFFFF9F0AL,
@@ -303,7 +303,7 @@ private val SHEET_ACCENTS: Map<String, Long?> = linkedMapOf(
     "pink" to 0xFFFF375FL,
 )
 
-/** «Sheet: Dark · Light · System» и «Accent: …» — переключатели цветов шторки отчёта (SNA-272). */
+/** "Sheet: Dark · Light · System" and "Accent: …" switches for the report sheet colors. */
 @androidx.compose.runtime.Composable
 private fun SheetThemePicker(mode: String, accent: String, onMode: (String) -> Unit, onAccent: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

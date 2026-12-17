@@ -4,16 +4,16 @@ plugins {
     alias(libs.plugins.android.kotlin.multiplatform.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    // Screenshot host tests (SdkScreenshotsTest): renders every SDK screen state to PNG (the site's
-    // SDK screenshots). Test scope only — nothing from Roborazzi/Robolectric reaches the AAR.
+    // Screenshot host tests (SdkScreenshotsTest) render every SDK screen state to PNG.
+    // Test scope only: nothing from Roborazzi/Robolectric reaches the AAR.
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.vanniktech.maven.publish)
     alias(libs.plugins.buildconfig)
 }
 
-// Один артефакт snapbug-core вместо ядра и восьми плагинов (SNA-141: месячный лимит файлов на
-// Maven Central). Пакеты плагинов прежние. Плагины без веб-реализации (debug-feedback) живут в
-// mobileMain — общем для Android и iOS; остальное в commonMain, включая wasmJs.
+// A single snapbug-core artifact holds the core and the plugins. Plugins without a web
+// implementation (debug-feedback) live in mobileMain, shared by Android and iOS; the rest is in
+// commonMain, including wasmJs.
 
 kotlin {
     jvmToolchain(11)
@@ -28,19 +28,18 @@ kotlin {
             consumerKeepRules.file("consumer-rules.pro")
         }
 
-        // Манифест модуля ставит приложению networkSecurityConfig="@xml/network_security_config"
-        // (cleartext до localhost для прямого WS через adb reverse). Без этого флага KMP-плагин
-        // библиотеки не кладёт res/ в AAR, ссылка висела в воздухе, и приложение без своего
-        // такого файла (свежий Expo-проект) не собиралось: «resource xml/network_security_config
-        // not found». Наши сэмплы держали собственную копию файла и баг маскировали.
-        // Тот же флаг даёт R-класс для ресурсов SDK-экранов (шрифты, темы, строки).
+        // The module manifest sets networkSecurityConfig="@xml/network_security_config" on the app
+        // (cleartext to localhost for direct WS via adb reverse). Without this flag the KMP library
+        // plugin does not put res/ into the AAR, and an app without its own copy of that file
+        // fails to build with "resource xml/network_security_config not found".
+        // The same flag provides the R class for SDK screen resources (fonts, themes, strings).
         androidResources.enable = true
 
-        // Тесты ядра (nonAndroidTest) строят SnapbugContext() без аргументов, а Android-actual —
-        // SnapbugContext(context: Context), поэтому под Android они не компилируются и идут только
-        // в iOS и wasmJs. Host-тесты гоняют commonTest плагинов, mobileTest и androidHostTest.
-        // returnDefaultValues: android.util.Log в общем коде не должен ронять host-тесты;
-        // includeAndroidResources: Robolectric-скриншоты рендерят экраны с настоящими шрифтами.
+        // Core tests (nonAndroidTest) build SnapbugContext() without arguments, while the Android
+        // actual is SnapbugContext(context: Context), so they run only on iOS and wasmJs.
+        // Host tests run the plugins' commonTest, mobileTest and androidHostTest.
+        // returnDefaultValues: android.util.Log in shared code must not crash host tests;
+        // includeAndroidResources: Robolectric screenshots render screens with the real fonts.
         withHostTest {
             isReturnDefaultValues = true
             isIncludeAndroidResources = true
@@ -75,7 +74,7 @@ kotlin {
                 implementation("org.jetbrains.kotlinx:atomicfu:0.23.2")
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
-                // Ktor-плагин сети (io.snapbug.sdk.ktor).
+                // Network Ktor plugin (io.snapbug.sdk.ktor).
                 implementation(libs.ktor.client.core)
                 // Compose runtime required by kotlin.compose compiler plugin for all targets
                 implementation("org.jetbrains.compose.runtime:runtime:${libs.versions.compose.get()}")
@@ -94,13 +93,13 @@ kotlin {
             dependencies {
                 api(project(":annotation"))
                 api(project(":report"))
-                // ImageBitmap в общем коде (ImageDecoder) — объявлено явно: с Kotlin 2.4
-                // metadata-компиляция не видит транзитивные implementation-зависимости :annotation.
+                // ImageBitmap in shared code (ImageDecoder), declared explicitly: metadata
+                // compilation does not see the transitive implementation deps of :annotation.
                 implementation("org.jetbrains.compose.ui:ui-graphics:${libs.versions.compose.get()}")
-                // Modifier/pointerInput/testTag: обёртка таймлайна и Modifier.snapbugTap.
+                // Modifier/pointerInput/testTag: the timeline wrapper and Modifier.snapbugTap.
                 implementation("org.jetbrains.compose.ui:ui:${libs.versions.compose.get()}")
-                // Box в SnapbugTimelineRoot — без явной зависимости common-metadata компиляция
-                // (и :assemble/publish) её не видит и падает.
+                // Box in SnapbugTimelineRoot: without an explicit dependency the common-metadata
+                // compilation (and :assemble/publish) does not see it and fails.
                 implementation("org.jetbrains.compose.foundation:foundation:${libs.versions.compose.get()}")
             }
         }
@@ -119,7 +118,7 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.android)
                 implementation(libs.jakewharton.process.phoenix)
                 implementation("com.squareup.okhttp3:okhttp:4.12.0")
-                // gzip/brotli тел ответов в Ktor-плагине сети.
+                // gzip/brotli of response bodies in the network Ktor plugin.
                 implementation(libs.brotli.dec)
 
                 // Compose BOM + overlay UI
@@ -127,9 +126,9 @@ kotlin {
                 implementation(libs.androidx.ui)
                 implementation(libs.androidx.ui.graphics)
                 implementation(libs.androidx.material3)
-                // Экраны SDK рисуют Icons.* из material-icons-core. material3 ≥ 1.4 больше не тянет
-                // его транзитивно, и приложение с новым material3 падало на экране Issues:
-                // NoClassDefFoundError: Icons$AutoMirrored$Filled. Объявляем явно — в POM потребителя.
+                // SDK screens draw Icons.* from material-icons-core. material3 >= 1.4 no longer pulls
+                // it in transitively (NoClassDefFoundError: Icons$AutoMirrored$Filled), so declare it
+                // explicitly in the consumer's POM.
                 implementation(libs.androidx.material.icons.core)
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.lifecycle.runtime.ktx)

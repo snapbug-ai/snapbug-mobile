@@ -5,8 +5,7 @@ package io.snapbug.sdk.pairing
  *
  * A six-digit code says nothing about which relay minted it, and picking the wrong one
  * fails exactly like a wrong code would: the relay accepts the socket and closes it with
- * 1008 "Room not found or full". Asking the user to also pick Prod/Dev only moved that
- * failure onto them — silently, because the SDK never surfaced the rejection. Instead the
+ * 1008 "Room not found or full". So instead of asking the user to pick an environment, the
  * SDK walks these hosts for the same code (see `SnapbugClient.advanceRelayHostCandidate`).
  *
  * Order matters: production first, so the overwhelmingly common case connects on the first

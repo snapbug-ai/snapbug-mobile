@@ -1,4 +1,3 @@
-// import com.google.protobuf.gradle.id // TODO: Re-enable when protobuf-gradle-plugin supports AGP 9
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -7,8 +6,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.apollo)
 
-    // TODO: Re-enable when protobuf-gradle-plugin supports AGP 9 (https://github.com/google/protobuf-gradle-plugin/issues/776)
-    // alias(libs.plugins.protobuf)
+    // TODO: apply the protobuf plugin once protobuf-gradle-plugin supports AGP 9 (https://github.com/google/protobuf-gradle-plugin/issues/776)
 }
 
 android {
@@ -74,13 +72,12 @@ kotlin {
 }
 
 dependencies {
-    // SDK is built from local project sources — never maven-local: settings.gradle.kts
-    // substitutes these coordinates with ../../SnapbugAndroid projects. A maven-local path
-    // let stale published classes shadow local fixes. -PsnapbugSdkVersion=<version> drops
-    // the substitution and resolves that version from Maven Central instead.
+    // settings.gradle.kts substitutes these coordinates with the ../../SnapbugAndroid projects
+    // (not mavenLocal, whose stale classes would shadow local changes). -PsnapbugSdkVersion=<version>
+    // drops the substitution and resolves that version from Maven Central instead.
     // debug pulls the full SDK; release pulls snapbug-lite.
     debugImplementation(snapbugSdk("snapbug"))
-    releaseImplementation(snapbugSdk("snapbug-lite"))
+    releaseImplementation(snapbugSdk("snapbug-lite", "snapbugLiteVersion"))
 
 
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -128,7 +125,6 @@ dependencies {
 
     // region graphql
     implementation(libs.apollo.runtime)
-    //implementation(libs.apollo.http.okhttprealization)
     // endregion
 
     // region ktor
@@ -148,48 +144,8 @@ apollo {
     }
 }
 
-// TODO: Re-enable when protobuf-gradle-plugin supports AGP 9
-// protobuf {
-//     protoc {
-//         artifact = libs.protobuf.protoc.get().toString()
-//     }
-//
-//     generateProtoTasks {
-//         val protocGenJava = libs.grpc.gen.java.get().toString()
-//         val protocGenKotlin = libs.grpc.gen.kotlin.get().toString() + ":jdk8@jar"
-//
-//         plugins {
-//             id("java") {
-//                 artifact = protocGenJava
-//             }
-//             id("grpc") {
-//                 artifact = protocGenJava
-//             }
-//             id("grpckt") {
-//                 artifact = protocGenKotlin
-//             }
-//         }
-//
-//         all().forEach {
-//             it.plugins {
-//                 id("java") {
-//                     option("lite")
-//                 }
-//                 id("grpc") {
-//                     option("lite")
-//                 }
-//                 id("grpckt") {
-//                     option("lite")
-//                 }
-//             }
-//             it.builtins {
-//                 id("kotlin") {
-//                     option("lite")
-//                 }
-//             }
-//         }
-//     }
-// }
-
-fun snapbugSdk(artifact: String): String =
-    "ai.snapbug:$artifact" + (findProperty("snapbugSdkVersion")?.let { ":$it" } ?: "")
+// snapbug-lite ships with its own version (versions.json -> sdk.modules), so it takes
+// -PsnapbugLiteVersion and falls back to -PsnapbugSdkVersion.
+fun snapbugSdk(artifact: String, versionProperty: String = "snapbugSdkVersion"): String =
+    "ai.snapbug:$artifact" +
+        ((findProperty(versionProperty) ?: findProperty("snapbugSdkVersion"))?.let { ":$it" } ?: "")

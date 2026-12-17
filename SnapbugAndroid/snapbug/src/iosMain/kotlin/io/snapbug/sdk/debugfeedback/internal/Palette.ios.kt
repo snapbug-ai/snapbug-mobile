@@ -6,17 +6,9 @@ import io.snapbug.tokens.SnapbugLightColors
 import platform.UIKit.UIColor
 
 /**
- * The generated design tokens, bridged to UIKit.
- *
- * `design-tokens/` is the single source of colour in this repo, but UIKit cannot consume the
- * Compose `Color` values directly, so every iOS controller used to carry its own hand-rounded
- * RGB literals. They had already drifted from the tokens (#D94545 vs #BA1A1A for the
- * disconnected state, #E8F5EE vs #E7F6ED for the sent badge) and from each other. Converting
- * here keeps one definition, and a token change propagates without grepping UIColor literals.
- *
- * Owner decision 2026-11-20: iOS is NOT redesigned together with Android/the inspector — it
- * intentionally stays on `SnapbugLightColors` (the previous light navy-green palette) until its
- * own redesign, while `SnapbugColors` itself moved to the dark graphite palette for Android.
+ * The generated design tokens, bridged to UIKit, so iOS controllers never carry hand-copied RGB
+ * literals that drift from the tokens. iOS intentionally uses the light palette
+ * (`SnapbugLightColors`), while Android uses the dark graphite one.
  */
 internal fun argbToUIColor(argb: Int): UIColor {
     val a = ((argb shr 24) and 0xFF) / 255.0

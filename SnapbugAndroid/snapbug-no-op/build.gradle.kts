@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.vanniktech.maven.publish)
 }
 
-// No-op двойник :snapbug целиком: ядро и все плагины одним артефактом snapbug-core-no-op (SNA-141).
+// No-op twin of the whole :snapbug: core and all plugins in one artifact, snapbug-core-no-op.
 
 kotlin {
     jvmToolchain(11)
@@ -17,9 +17,9 @@ kotlin {
         minSdk = 23
     }
 
-    // Без своего XCFramework: no-op фреймворк `SnapbugSDK` собирает :snapbug-all-no-op, где
-    // живёт и iOS-вход SnapbugDebugFeedbackIos (как на Android — Snapbug.start), чтобы
-    // snapbug-lite мог дать свой вход с тем же API поверх этого модуля.
+    // No XCFramework of its own: the no-op `SnapbugSDK` framework is built by :snapbug-all-no-op,
+    // which also hosts the iOS entry point SnapbugDebugFeedbackIos (like Snapbug.start on Android),
+    // so snapbug-lite can provide its own entry point with the same API on top of this module.
     iosArm64()
     iosSimulatorArm64()
 
@@ -31,14 +31,18 @@ kotlin {
                 implementation(libs.ktor.client.core)
                 // Compose compiler plugin requires the runtime on the classpath for all targets
                 implementation("org.jetbrains.compose.runtime:runtime:${libs.versions.compose.get()}")
-                // Modifier в сигнатурах двойников таймлайна.
+                // Modifier appears in the signatures of the timeline twins.
                 implementation("org.jetbrains.compose.ui:ui:${libs.versions.compose.get()}")
+                // SnapbugReports' twin: its signatures name ReportType/AppInfo (:report) and
+                // Annotation (:annotation), exactly like the live :snapbug, which exposes both as api.
+                api(project(":report"))
+                api(project(":annotation"))
             }
         }
 
         val androidMain by getting {
             dependencies {
-                // SnapbugDebugFeedbackSdk.sheetTheme (SNA-272) — the type lives in :annotation,
+                // SnapbugDebugFeedbackSdk.sheetTheme: the type lives in :annotation,
                 // which snapbug-all-no-op / snapbug-lite already expose as api.
                 api(project(":annotation"))
             }

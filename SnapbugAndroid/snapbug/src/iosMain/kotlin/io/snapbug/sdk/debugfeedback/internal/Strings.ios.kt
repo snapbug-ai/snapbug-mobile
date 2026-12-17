@@ -6,13 +6,12 @@ import platform.Foundation.preferredLanguages
 
 /**
  * `NSLocale.currentLocale.languageCode` is the *region format* language, not the app's:
- * a device formatting dates as en_GB while running a Russian app reported "en" and the
- * overlay came up English inside a Russian UI.
+ * a device formatting dates as en_GB while running a Russian app reports "en".
  *
  * The bundle's resolved localization is authoritative *only* when the app actually ships
- * Russian — otherwise it always reports the development language ("en") even on a fully
- * Russian device, which is how a Russian app (whose strings are hardcoded, not localized)
- * ended up with an English overlay. In that case fall back to the device's own language.
+ * Russian — otherwise it reports the development language ("en") even on a fully Russian
+ * device (e.g. an app with hardcoded, non-localized strings). In that case fall back to the
+ * device's own language.
  */
 internal actual val isRussianLocale: Boolean by lazy {
     val bundle = NSBundle.mainBundle

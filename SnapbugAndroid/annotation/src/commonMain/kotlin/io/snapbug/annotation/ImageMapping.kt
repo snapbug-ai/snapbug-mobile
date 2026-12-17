@@ -23,7 +23,7 @@ internal fun computeImageMapping(imageWidth: Int, imageHeight: Int, canvasSize: 
     // A non-positive canvas OR image dimension makes fitScale 0 (or non-finite),
     // and canvasToImage then divides by it → Infinity/NaN coordinates that crash
     // strict-JSON serialization downstream. Treat any such degenerate layout as
-    // "not ready" (the old `== Size.Zero` check missed a half-zero canvas).
+    // "not ready".
     if (canvasSize.width <= 0f || canvasSize.height <= 0f) return null
     if (imageWidth <= 0 || imageHeight <= 0) return null
     val bw = imageWidth.toFloat()

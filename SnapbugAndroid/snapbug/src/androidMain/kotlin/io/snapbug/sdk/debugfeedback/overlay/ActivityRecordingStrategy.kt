@@ -25,11 +25,11 @@ internal class ActivityRecordingStrategy : RecordingStrategy {
     }
 
     /**
-     * Стоп из сервиса: тап по пузырю (пузырь рисуется только с «поверх окон» — экран открыть
-     * можно) или лимит длительности (приложение могло уйти в фон). Android 10+ не даёт сервису
-     * открыть экран из фона без «поверх окон» — запуск молча теряется, а запись шла бы дальше.
-     * Тогда запись останавливается сразу, а шторка с видео откроется, когда приложение вернётся.
-     * «Стоп» в уведомлениях сюда не ходит: он открывает экран сам ([RecorderActivity.stopIntent]).
+     * Stop from the service: a tap on the bubble (the bubble is only drawn with "draw over apps",
+     * so the screen can be opened) or the duration limit (the app may be in the background). Android
+     * 10+ won't let a service open a screen from the background without "draw over apps": the launch
+     * is silently lost while recording goes on. So recording stops at once, and the video sheet
+     * opens when the app returns. "Stop" in the notification doesn't come here: it opens the screen itself ([RecorderActivity.stopIntent]).
      */
     override fun stop(service: Service) {
         if (OverlayPermissionHelper.canDrawOverlays(service) || SnapbugDebugFeedbackSdk.isHostForeground()) {
@@ -48,7 +48,7 @@ internal class ActivityRecordingStrategy : RecordingStrategy {
     override fun setEventListener(listener: ((RecordingEvent) -> Unit)?) {
         eventListener = listener
         if (listener != null) {
-            // Свой слот наблюдателя: слушателя RecordingSession занимает экран записи.
+            // Own observer slot: the RecordingSession listener is taken by the recording screen.
             RecordingSession.setObserver { event ->
                 when (event) {
                     RecordingSession.Event.Stopped -> listener(RecordingEvent.Stopped)

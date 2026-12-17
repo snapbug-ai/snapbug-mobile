@@ -11,9 +11,9 @@ import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 
 /**
- * Старый путь: iOS-хранилище отчётов лежало в `Documents/bug_reports`. `Documents`
- * принадлежит приложению-хозяину, а имя каталога общее, поэтому удаляется только то, что
- * перечислено в индексе старого хранилища ([LegacyReportsLocation.IndexedStore]).
+ * Old path: the iOS report store lived in `Documents/bug_reports`. `Documents`
+ * belongs to the host app and the directory name is generic, so only what is
+ * listed in the old store's index ([LegacyReportsLocation.IndexedStore]) gets deleted.
  */
 internal actual fun legacyReportsLocation(): LegacyReportsLocation? {
     val docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true)
@@ -21,7 +21,7 @@ internal actual fun legacyReportsLocation(): LegacyReportsLocation? {
     return LegacyReportsLocation.IndexedStore(Path("$docs/bug_reports"))
 }
 
-/** `attributesOfItemAtPath` по ссылке не переходит: тип — у самой записи. */
+/** `attributesOfItemAtPath` doesn't follow links: the type is that of the entry itself. */
 internal actual fun isSymlink(path: Path): Boolean {
     val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(path.toString(), error = null)
         ?: return false

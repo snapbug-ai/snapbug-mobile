@@ -36,6 +36,7 @@ internal class RoomCodeViewController(
     private val digitLabels = mutableListOf<UILabel>()
 
     private var code: String = ""
+    private val keyboard by lazy { KeyboardInsetTracker(view) }
 
     override fun viewDidLoad() {
         super.viewDidLoad()
@@ -213,6 +214,16 @@ internal class RoomCodeViewController(
     private var forgetButton: UIButton? = null
     private var manualHintLabel: UILabel? = null
 
+    override fun viewWillAppear(animated: Boolean) {
+        super.viewWillAppear(animated)
+        keyboard.start()
+    }
+
+    override fun viewWillDisappear(animated: Boolean) {
+        super.viewWillDisappear(animated)
+        keyboard.stop()
+    }
+
     override fun viewDidAppear(animated: Boolean) {
         super.viewDidAppear(animated)
         // Not over the lobby status: the keyboard would hide it, and typing is the fallback.
@@ -259,7 +270,13 @@ internal class RoomCodeViewController(
         connectButton.setFrame(CGRectMake(pad + contentW / 2 + 8.0, y, contentW / 2 - 8.0, 40.0))
         y += 56.0
 
-        card.setFrame(CGRectMake((screenW - cardW) / 2, maxOf(40.0, (screenH - y) / 2), cardW, y))
+        // Centre the card in the space above the keyboard; when it does not fit, pin its bottom
+        // (code cells, scan QR, Connect) to the keyboard and let the setup steps ride up instead.
+        val topInset = view.safeAreaInsets.useContents { top }
+        val available = screenH - keyboard.inset
+        val centred = maxOf(topInset + 8.0, (available - y) / 2)
+        val top = if (keyboard.inset > 0.0) minOf(centred, available - y - 12.0) else maxOf(40.0, (screenH - y) / 2)
+        card.setFrame(CGRectMake((screenW - cardW) / 2, top, cardW, y))
     }
 
     private fun renderCode() {

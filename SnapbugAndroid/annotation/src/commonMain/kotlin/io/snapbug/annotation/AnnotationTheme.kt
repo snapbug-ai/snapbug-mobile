@@ -13,10 +13,8 @@ import io.snapbug.tokens.SnapbugLightColors
  * `primaryContainer` so it never competes with Send as a second accent. Values come
  * from the generated [SnapbugColors] tokens (theme `dark`).
  *
- * This is the *default* — used by the Android SDK's own annotation screen, which is
- * always dark regardless of host app theme. RecorderApp and the iOS SDK stay on the
- * pre-graphite light look ([light]); pass that scheme explicitly at the call site,
- * see [AnnotationTheme].
+ * This is the default, used by the Android SDK's annotation screen regardless of the host
+ * app theme. RecorderApp and the iOS SDK use [light]; pass it explicitly to [AnnotationTheme].
  */
 data class AnnotationColorScheme(
     val background: Color = SnapbugColors.surface,
@@ -42,18 +40,12 @@ data class AnnotationColorScheme(
     val onAiAccent: Color = SnapbugColors.primaryContainer,
 ) {
     companion object {
-        /** Current graphite look — Android SDK default. */
+        /** Graphite — Android SDK default. */
         fun dark(): AnnotationColorScheme = AnnotationColorScheme()
 
         /**
-         * Pre-graphite Recorder look (commit a63e48ab0): light surface, white cards,
-         * deep-green accent. The old scheme had a 4-stop vertical CTA gradient
-         * (`ctaGradient`); that field no longer exists on this data class (Send is now
-         * a flat [ctaFill] everywhere), so it collapses here to a solid fill of
-         * [SnapbugLightColors.accent] (#006E2F), the gradient's darkest/anchor stop —
-         * same green already used as `accent`/`onCta` contrast elsewhere in the light
-         * palette. The brand-purple AI pill (#6C63FF) is reproduced as-is; it predates
-         * `SnapbugAccentTokens` and isn't in the generated light token set.
+         * Light look (RecorderApp, iOS SDK): light surface, white cards, deep-green accent.
+         * The purple AI pill (#6C63FF) is not part of the generated light token set.
          */
         fun light(): AnnotationColorScheme = AnnotationColorScheme(
             background = SnapbugLightColors.surface,

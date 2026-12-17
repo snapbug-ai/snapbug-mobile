@@ -11,8 +11,8 @@ import kotlin.test.assertTrue
  * foreground and we are not — so a missing type means every report ships a silent video,
  * with nothing for the inspector to transcribe.
  *
- * Guarding the manifest here because the failure is invisible on older devices (this
- * repo's test phone runs Android 10) and produces no crash or log on new ones.
+ * Guarding the manifest here because the failure is invisible on older devices and produces
+ * no crash or log on new ones.
  */
 class RecordingManifestContractTest {
 

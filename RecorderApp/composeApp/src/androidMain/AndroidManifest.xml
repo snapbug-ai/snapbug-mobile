@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Overlay permission for FAB bubble -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -15,6 +16,12 @@
 
     <!-- Audio recording for video -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Usage access, turned on by the user in Settings: tells which app the bubble captured. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Camera for QR code scanning -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -31,10 +38,6 @@
             android:foregroundServiceType="mediaProjection|microphone"
             android:exported="false" />
 
-        <service
-            android:name=".video.RecordingForegroundService"
-            android:foregroundServiceType="mediaProjection|microphone"
-            android:exported="false" />
         <!-- Своего FileProvider нет: «Поделиться» (отчёт, скриншот, видео) идёт через ShareManager
              SDK и провайдер debug-feedback (authority <applicationId>.snapbug.fileprovider). -->
     </application>

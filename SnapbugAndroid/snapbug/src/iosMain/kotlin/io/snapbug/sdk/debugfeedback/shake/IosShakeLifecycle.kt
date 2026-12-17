@@ -7,16 +7,16 @@ import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationState
 
 /**
- * Держит [ShakeController] в курсе того, на переднем плане ли хост. На Android
- * это делают `ActivityLifecycleCallbacks`, здесь — `NSNotificationCenter`.
+ * Keeps [ShakeController] informed whether the host is in the foreground. On Android
+ * `ActivityLifecycleCallbacks` do this, here it's `NSNotificationCenter`.
  *
- * Зачем вообще: акселерометр в фоне слушать нельзя — это чистый расход батареи,
- * а поднять оверлей в фоне всё равно некуда.
+ * Why at all: listening to the accelerometer in the background is pure battery drain,
+ * and there's nowhere to show the overlay in the background anyway.
  *
- * Токен наблюдателя хранится как `Any?`, а не как конкретный протокольный тип:
- * см. комментарий в `recorder/IosLifecycleTimeline.kt` — `addObserverForName` и
- * `removeObserver` в этом дереве исходников уже используют ровно этот тип для
- * того же самого API.
+ * The observer token is stored as `Any?`, not as a concrete protocol type:
+ * see the comment in `recorder/IosLifecycleTimeline.kt` — `addObserverForName` and
+ * `removeObserver` in this source tree already use exactly this type for
+ * the same API.
  */
 internal object IosShakeLifecycle {
 
@@ -24,8 +24,8 @@ internal object IosShakeLifecycle {
     private var backgroundObserver: Any? = null
 
     /**
-     * Идемпотентен: гвардия проверяет ОБА поля, а не только одно — см. тот же
-     * комментарий в `IosLifecycleTimeline.kt`.
+     * Idempotent: the guard checks BOTH fields, not just one — see the same
+     * comment in `IosLifecycleTimeline.kt`.
      */
     fun start(controller: ShakeController) {
         if (foregroundObserver != null || backgroundObserver != null) return
@@ -40,11 +40,11 @@ internal object IosShakeLifecycle {
             `object` = null,
             queue = null,
         ) { _ -> controller.onHostBackground() }
-        // start() обычно зовётся из уже активного приложения, и тогда DidBecomeActive
-        // для него больше не придёт — сидируем состояние ПО ФАКТУ, а не предполагаем
-        // его: SDK можно проинициализировать и до того, как приложение стало активным
-        // (например, до первого onboarding-экрана), и тогда акселерометр не должен
-        // слушать раньше первого настоящего DidBecomeActive. Так же читает состояние
+        // start() is usually called from an already active app, and then DidBecomeActive
+        // won't arrive for it anymore — we seed the state FROM THE FACT rather than assume
+        // it: the SDK can be initialized before the app became active
+        // (e.g. before the first onboarding screen), and then the accelerometer must not
+        // listen before the first real DidBecomeActive. The same way the state is read by
         // Android SDK ([io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk.init]).
         if (UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive) {
             controller.onHostForeground()

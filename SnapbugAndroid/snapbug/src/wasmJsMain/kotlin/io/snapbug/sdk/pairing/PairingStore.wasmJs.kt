@@ -8,19 +8,13 @@ import kotlinx.serialization.json.Json
 private const val STORAGE_KEY = "snapbug.pairing"
 
 /**
- * Browser-backed pairing slot.
+ * Browser-backed pairing slot. Persists the pairing in `localStorage` so a reload keeps it,
+ * and seeds itself from the page URL: `?snapbug_relay=…&snapbug_room=…` is the web's deeplink,
+ * since a browser cannot receive `snapbug://connect`.
  *
- * Two jobs. It persists the pairing in `localStorage`, so a reload does not drop
- * it (the previous in-memory stub made every reload an unpairing). And it seeds
- * itself from the page URL: `?snapbug_relay=…&snapbug_room=…` is the web's
- * deeplink, since a browser cannot receive `snapbug://connect` and the web SDK
- * has no UI to type a room code into.
- *
- * A pairing in the URL wins over the stored one and replaces it — exactly like
- * scanning a fresh QR code supersedes the saved pairing on Android. Storage
- * access is guarded: `localStorage` throws outright in a sandboxed iframe or
- * with site data blocked, and losing the pairing must never take the host page
- * down with it.
+ * A pairing in the URL replaces the stored one, like scanning a fresh QR code. Storage access
+ * is guarded: `localStorage` throws in a sandboxed iframe or with site data blocked, and that
+ * must never take the host page down.
  */
 internal class WebPairingStore(
     private val json: Json = Json { encodeDefaults = true },

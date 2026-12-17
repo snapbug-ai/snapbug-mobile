@@ -9,14 +9,14 @@ import platform.objc.class_getName
 import platform.objc.object_getClass
 
 /**
- * Подпись для View под пальцем у не-Compose хостов на iOS.
+ * Label for the View under the finger in non-Compose hosts on iOS.
  *
- * Порядок и ограничение глубины обхода — общая с прочими платформами чистая
- * логика в [UiKitTapLabelChain], закреплённая тестом там. Здесь остаётся
- * только тонкий `UIView`-специфичный слой: чтение `accessibilityIdentifier`
- * (протокол `UIAccessibilityIdentification`, которым `UIView` подписан через
- * категорию `UIView (UIAccessibility)`) и имени класса через
- * `object_getClass`/`class_getName` — оба текста не читаются, см.
+ * Traversal order and depth limit are pure logic shared with other platforms
+ * in [UiKitTapLabelChain], pinned by a test there. Only a thin
+ * `UIView`-specific layer stays here: reading `accessibilityIdentifier`
+ * (the `UIAccessibilityIdentification` protocol, which `UIView` adopts via the
+ * `UIView (UIAccessibility)` category) and the class name via
+ * `object_getClass`/`class_getName` — both texts are not readable, see
  * `TapLabelPrivacyTest`.
  */
 internal object UiKitTapLabelResolver {
@@ -24,10 +24,10 @@ internal object UiKitTapLabelResolver {
     fun resolve(view: UIView?): String? = UiKitTapLabelChain.resolve(nodeSequence(view))
 
     /**
-     * Ленивая последовательность узлов от [view] вверх к корню окна. Не
-     * обрезана по глубине сама по себе — обрезку делает
-     * [UiKitTapLabelChain.resolve] через `take`, до того как у следующего
-     * узла будут прочитаны поля.
+     * Lazy sequence of nodes from [view] up to the window root. Not
+     * depth-limited by itself — the limiting is done by
+     * [UiKitTapLabelChain.resolve] via `take`, before the next
+     * node's fields are read.
      */
     private fun nodeSequence(view: UIView?): Sequence<UiKitViewNode> = sequence {
         var node: UIView? = view

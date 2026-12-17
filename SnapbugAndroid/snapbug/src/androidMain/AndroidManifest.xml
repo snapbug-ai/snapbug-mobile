@@ -66,7 +66,16 @@
             android:name="io.snapbug.sdk.debugfeedback.issues.TaskDetailActivity"
             android:exported="false"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.Snapbug.Sdk" />
+            android:theme="@style/Theme.Snapbug.Sdk"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name="io.snapbug.sdk.debugfeedback.overlay.ShakeChooserActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Snapbug.Sdk.Sheet"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
 
         <activity
             android:name="io.snapbug.sdk.debugfeedback.qr.QrScannerActivity"

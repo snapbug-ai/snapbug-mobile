@@ -1,18 +1,13 @@
 package io.snapbug.reportcore
 
 /**
- * Pure sizing math for downscaling a captured screenshot before it is encoded — shared by
- * `debug-feedback`'s `ScreenshotCapture.kt` and `snapbug-lite`'s `LiteScreenshot.kt` so both
- * cap a full-resolution `decorView` capture at the same longest-side limit before writing any
- * bytes. A phone/tablet capture is easily 4K-class (e.g. 1440×3200); encoded uncompressed or
- * near-lossless, two copies (original + annotated) of that can alone exceed the License
- * Server inbox's 10 MiB package limit (`InboxRoutes.MAX_BODY_BYTES`) and get silently rejected
- * (413 → `DeliveryOutcome.Rejected` → deleted) while the user is told "Thanks, sent".
+ * Downscaling math for captured screenshots, shared by the full SDK and `snapbug-lite`. A
+ * full-resolution capture (e.g. 1440×3200) encoded twice (original + annotated) can exceed the
+ * server's 10 MiB package limit and be rejected after the user was told it was sent.
  */
 @InternalSnapbugApi
 object ScreenshotScale {
 
-    /** `debug-feedback`'s original cap — kept as the single shared default. */
     const val DEFAULT_MAX_DIMENSION_PX: Int = 1280
 
     /**

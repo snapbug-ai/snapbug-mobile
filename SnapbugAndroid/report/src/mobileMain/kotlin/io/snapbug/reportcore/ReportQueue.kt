@@ -18,45 +18,40 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 @InternalSnapbugApi
 sealed interface DeliveryOutcome {
-    /** Десктоп подтвердил приём (`packageAck`). */
+    /** The desktop acknowledged receipt (`packageAck`). */
     class Delivered(val taskId: String) : DeliveryOutcome
-    /** Временная неудача (канал, таймаут): проход очереди останавливается. */
+    /** Transient failure (channel, timeout): the queue pass stops. */
     class Failed(val error: String) : DeliveryOutcome
-    /** Десктоп отказал окончательно (`packageReject{restart=false}`): отчёт остаётся pending
-     *  с lastError и признаком `rejected` (автоматически больше не отправляется, только по
-     *  кнопке), проход идёт к следующему отчёту. */
+    /** The desktop rejected the package for good (`packageReject{restart=false}`): the report
+     *  stays pending with lastError and the `rejected` flag (no automatic resend, only on user
+     *  request), and the pass moves on to the next report. */
     class Rejected(val reason: String) : DeliveryOutcome
 }
 
-/** Доставка одного пакета к десктопу. Настоящая реализация — протокол `packageOffer`…`packageAck` (план 3). */
+/** Delivers one package to the desktop (the `packageOffer`…`packageAck` protocol). */
 @InternalSnapbugApi
 fun interface PackageTransport {
     suspend fun deliver(reportId: String, pkg: Path, size: Long, sha256: String): DeliveryOutcome
 }
 
 /**
- * Отправляет `pending` по одному, старые первыми; список запрашивается заново после каждой
- * отправки, поэтому отчёт, добавленный во время прохода, всё равно уходит в этом подключении.
- * Первая неудача ([DeliveryOutcome.Failed]) останавливает весь проход: канал, скорее всего,
- * потерян, а повтор — на следующем подключении или по кнопке, без цикла повторов внутри одного
- * подключения. Окончательный отказ десктопа ([DeliveryOutcome.Rejected]) касается только этого
- * отчёта: он остаётся `pending` с `lastError` и признаком [ReportState.rejected], а проход идёт
- * дальше. Отвергнутый [ReportStore.pendingOldestFirst] не отдаёт — ни в этом проходе, ни на
- * следующих подключениях; вернуть его в очередь может только «Отправить снова»
- * ([ReportStore.clearRejected] перед [flush]).
+ * Sends `pending` reports one at a time, oldest first; the list is re-read after each send, so a
+ * report added during a pass still goes out on this connection. The first transient failure
+ * ([DeliveryOutcome.Failed]) stops the whole pass: the channel is most likely gone, and the retry
+ * happens on the next connection or on user request, never in a loop within one connection. A
+ * final rejection ([DeliveryOutcome.Rejected]) affects only that report: it stays `pending` with
+ * `lastError` and [ReportState.rejected], and the pass continues. [ReportStore.pendingOldestFirst]
+ * skips rejected reports on this and later connections; only "Send again"
+ * ([ReportStore.clearRejected] before [flush]) puts them back.
  *
- * Бесконечного цикла внутри прохода нет: каждый выбранный отчёт выходит из числа кандидатов —
- * `sent`, `rejected`, удалён между выбором и захватом, или временная неудача, которая
- * останавливает проход. Вернуть его в кандидаты может только [ReportStore.clearRejected] по
- * кнопке — это конечное число повторов.
+ * A pass can't loop forever: every picked report leaves the candidate set (sent, rejected,
+ * deleted between pick and claim, or a transient failure that stops the pass).
  *
- * Проход держится не мьютексом, а атомарным состоянием [STATE_IDLE]/[STATE_RUNNING]/[STATE_RERUN]:
- * параллельный вызов [flush] во время уже идущего прохода не блокируется и не пропадает молча —
- * он поднимает состояние до [STATE_RERUN]. Текущий проход перед остановкой (когда `pending` пуст)
- * пытается перейти RUNNING → IDLE через `compareAndSet`; если переход не удался, значит кто-то
- * успел попросить повтор — проход возвращается в RUNNING и проверяет список снова. Сам
- * `compareAndSet` атомарен, поэтому гонка «проверили пусто — тут же попросили ещё раз» не
- * теряет запрос ни при каком порядке потоков.
+ * The pass is guarded by an atomic [STATE_IDLE]/[STATE_RUNNING]/[STATE_RERUN] state rather than a
+ * mutex: a concurrent [flush] during a running pass neither blocks nor gets lost; it raises the
+ * state to [STATE_RERUN]. When `pending` is empty, the running pass tries RUNNING → IDLE via
+ * `compareAndSet`; if that fails, someone asked for a rerun, so it returns to RUNNING and checks
+ * again. Because `compareAndSet` is atomic, a request racing with "found nothing" is never lost.
  */
 @OptIn(ExperimentalAtomicApi::class)
 @InternalSnapbugApi
@@ -65,21 +60,19 @@ class ReportQueue(
     private val transport: PackageTransport,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
-    /** Только для тестов: вызывается после выбора отчёта и до его захвата в отправку. */
+    /** Test hook: called after a report is picked and before it is claimed for sending. */
     internal var onPicked: suspend (reportId: String) -> Unit = {}
 
     private val state = AtomicInt(STATE_IDLE)
 
-    /** 0/1 вместо Boolean: тот же атомарный тип, что и [state], без отдельной зависимости на AtomicBoolean. */
     private val connectedFlag = AtomicInt(0)
 
     private val _stateChanges = MutableStateFlow(0L)
 
     /**
-     * Счётчик изменений состояния отчётов, которые сделала сама очередь (`sending`, `sent`,
-     * неудача). Растёт после каждой записи в хранилище; значение ничего не значит, важен сам
-     * факт смены. Подписчик (список отчётов) перечитывает хранилище: проход очереди идёт мимо
-     * него, и без этого сигнала «отправляется»/«отправлен» не дошли бы до экрана.
+     * Ticks whenever the queue itself changes a report state (`sending`, `sent`, failure); only
+     * the change matters, not the value. The report list rereads the store on each tick, since
+     * queue passes bypass it and "sending"/"sent" would otherwise never reach the screen.
      */
     val stateChanges: StateFlow<Long> = _stateChanges.asStateFlow()
 
@@ -87,18 +80,17 @@ class ReportQueue(
         _stateChanges.update { it + 1 }
     }
 
-    /** Один проход, старые первыми; после каждой отправки список запрашивается заново. */
+    /** One pass, oldest first; the list is re-read after each send. */
     suspend fun flush() {
         while (true) {
             if (state.compareAndSet(STATE_IDLE, STATE_RUNNING)) break
-            // Проход уже идёт: не ждём и не запускаем второй — поднимаем флаг повтора (если он
-            // уже поднят, ничего не меняем: одного лишнего прохода достаточно для любого числа
-            // одновременных запросов). Если между двумя CAS проход успел закончиться (RUNNING →
-            // IDLE), просьба иначе потерялась бы — поэтому круг заново: займём IDLE сами.
+            // A pass is running: don't wait or start a second one, just request a rerun (one extra
+            // pass covers any number of concurrent requests). If the pass ended between the two
+            // CAS calls (RUNNING → IDLE), the request would be lost, so loop and take IDLE ourselves.
             if (state.compareAndSet(STATE_RUNNING, STATE_RERUN) || state.load() == STATE_RERUN) return
         }
-        // true, если из цикла вышли через собственный успешный переход RUNNING → IDLE: тогда
-        // владение уже могло перейти следующему flush(), и finally не должен его перезатирать.
+        // True if we left via our own successful RUNNING → IDLE transition: ownership may already
+        // belong to the next flush(), and finally must not overwrite it.
         var settled = false
         try {
             while (true) {
@@ -112,17 +104,16 @@ class ReportQueue(
                     continue
                 }
                 onPicked(id)
-                // Захват атомарен: удалённый или уже не pending отчёт между выбором и захватом
-                // просто пропускается, транспорт его не видит.
+                // The claim is atomic: a report deleted or no longer pending since the pick is
+                // skipped, and the transport never sees it.
                 val current = store.claimForSending(id) ?: continue
                 changed()
                 val outcome = try {
                     transport.deliver(id, store.packagePath(id), current.size, current.sha256)
                 } catch (e: CancellationException) {
-                    // Отмена — не «неудача»: пакет не должен застыть в sending до перезапуска.
-                    // NonCancellable — иначе запись отменённого состояния сама бросит CancellationException.
-                    // runCatching — иначе провал самого markFailed (диск, битое состояние) подменил бы
-                    // исходную отмену собственным исключением: наружу должна уйти именно она.
+                    // Cancellation: the package must not stay stuck in `sending` until restart.
+                    // NonCancellable, or writing the state would itself throw CancellationException.
+                    // runCatching, so a failing markFailed can't replace the original cancellation.
                     withContext(NonCancellable) { runCatching { store.markFailed(id, "cancelled") } }
                     changed()
                     throw e
@@ -134,8 +125,8 @@ class ReportQueue(
                         store.markSent(id)
                         changed()
                     }
-                    // Окончательный отказ касается только этого пакета: канал жив, идём дальше.
-                    // markRejected убирает отчёт из кандидатов — до кнопки «Отправить снова».
+                    // A final rejection affects only this package; the channel is alive, so go on.
+                    // markRejected removes the report from candidates until "Send again".
                     is DeliveryOutcome.Rejected -> {
                         store.markRejected(id, outcome.reason)
                         changed()
@@ -143,21 +134,21 @@ class ReportQueue(
                     is DeliveryOutcome.Failed -> {
                         store.markFailed(id, outcome.error)
                         changed()
-                        // Неудача останавливает весь проход: любой отложенный повтор для этого
-                        // подключения не имеет смысла — следующий return ниже его отбрасывает.
+                        // A failure stops the whole pass; any pending rerun request for this
+                        // connection is pointless and is dropped by this return.
                         return
                     }
                 }
             }
         } finally {
-            // Нормальный выход уже сам перевёл состояние (settled == true). Сюда попадаем при
-            // исключении (в т.ч. отмене) или при остановке по неудаче — без этого очередь
-            // застыла бы в RUNNING/RERUN навсегда, и следующий flush() решил бы, что она занята.
+            // A normal exit already set the state (settled == true). On an exception (including
+            // cancellation) or a failure stop, reset it, or the queue would stay RUNNING/RERUN
+            // forever and every later flush() would think it busy.
             if (!settled) state.store(STATE_IDLE)
         }
     }
 
-    /** Проход на каждом переходе в «подключено»; при завершении сбора — снова «не подключено». */
+    /** Runs a pass on every transition to connected; marks disconnected when collection ends. */
     fun launchIn(scope: CoroutineScope, connected: Flow<Boolean>): Job = scope.launch {
         try {
             connected.distinctUntilChanged().collect { isConnected ->
@@ -169,13 +160,13 @@ class ReportQueue(
         }
     }
 
-    /** Новый отчёт уходит сразу, если канал уже открыт. */
+    /** Sends a new report right away if the channel is already open. */
     fun onReportAdded(scope: CoroutineScope) {
         if (connectedFlag.load() == 1) scope.launch { runFlushCatching() }
     }
 
-    /** `ReportStore` может бросить (диск, повреждённое состояние) — это не должно уронить
-     *  ни коллектор потока подключения, ни вызывающего [onReportAdded]. */
+    /** `ReportStore` can throw (disk, corrupt state); that must not crash the connection
+     *  collector or the caller of [onReportAdded]. */
     private suspend fun runFlushCatching() {
         try {
             flush()

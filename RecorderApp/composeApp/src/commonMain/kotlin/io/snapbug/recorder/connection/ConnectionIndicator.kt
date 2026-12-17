@@ -1,7 +1,9 @@
 package io.snapbug.recorder.connection
 
+import io.snapbug.recorder.designsystem.StatusTone
+
 /**
- * Visual buckets for the desktop-daemon connection indicator shown in the UI.
+ * Visual buckets for the desktop connection indicator shown in the UI.
  *
  * Collapses [DesktopConnectionState] into the distinct states that get their
  * own colour and label on the HomeScreen badge. `null` (no connection wired)
@@ -22,4 +24,11 @@ fun DesktopConnectionState?.toConnectionIndicator(): ConnectionIndicator = when 
     DesktopConnectionState.Connecting -> ConnectionIndicator.CONNECTING
     is DesktopConnectionState.Error -> ConnectionIndicator.ERROR
     DesktopConnectionState.Disconnected, null -> ConnectionIndicator.OFFLINE
+}
+
+fun ConnectionIndicator.tone(): StatusTone = when (this) {
+    ConnectionIndicator.CONNECTED_P2P, ConnectionIndicator.CONNECTED_RELAY -> StatusTone.Ok
+    ConnectionIndicator.CONNECTING -> StatusTone.Wait
+    ConnectionIndicator.OFFLINE -> StatusTone.Neutral
+    ConnectionIndicator.ERROR -> StatusTone.Error
 }

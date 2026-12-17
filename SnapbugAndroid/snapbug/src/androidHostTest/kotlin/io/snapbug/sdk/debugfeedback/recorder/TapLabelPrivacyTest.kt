@@ -6,35 +6,26 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Контракт приватности из спеки: подпись тапа собирается из идентификаторов и
- * ролей, текст с экрана не читается ни на одном из трёх путей. На экранах
- * initech — имена клиентов, телефоны и зарплаты; один `view.text` в резолвере
- * отправляет их в багрепорт.
+ * Privacy contract: a tap label is built from identifiers and roles; on-screen text is never
+ * read on any of the three paths, since host screens may show names, phone numbers or amounts
+ * that would end up in the bug report.
  *
- * Паттерны намеренно бьют по ТИПАМ и ЧЛЕНАМ, которые способны нести текст с
- * экрана, а не по одному написанию одной переменной: `view.text` — лишь один
- * из множества эквивалентных способов прочитать `TextView.text`
- * (`(view as TextView).text`, `(target as? TextView)?.text`,
- * `is android.widget.TextView`, `.getText()`, переименованный receiver —
- * все они несут один и тот же риск). Ложные срабатывания здесь дешевле одной
- * реальной утечки телефона или зарплаты в баг-трекер.
+ * The patterns target TYPES and MEMBERS that can carry on-screen text, not one spelling of one
+ * variable: `(view as TextView).text`, `(target as? TextView)?.text`,
+ * `is android.widget.TextView`, `.getText()` and a renamed receiver all carry the same risk.
+ * False positives are cheaper than a real leak.
  */
 class TapLabelPrivacyTest {
 
     private val forbidden = listOf(
-        // Android View: любое упоминание TextView (квалифицированное или нет),
-        // любое чтение `.text` независимо от имени receiver'а, любой вызов
-        // `getText()`. Раньше запрет ловил только `view.text` и `is TextView` —
-        // этого не хватало против `(view as TextView).text`,
-        // `(target as? TextView)?.text`, `is android.widget.TextView` и
-        // переименованного receiver'а.
+        // Android View: any mention of TextView (qualified or not), any `.text` read
+        // regardless of the receiver's name, any call to `getText()`.
         Regex("""\bTextView\b"""),
         Regex("""\.text\b"""),
         Regex("""\bgetText\s*\("""),
-        // iOS UIKit. `accessibilityIdentifier` — разрешённый и фактически
-        // ЦЕЛЕВОЙ источник подписи (это идентификатор, не текст с экрана) —
-        // паттерн его НЕ трогает. `accessibilityLabel` — человекочитаемый
-        // текст, запрещён наравне с `UILabel`/`titleLabel`.
+        // iOS UIKit. `accessibilityIdentifier` is the intended label source (an identifier,
+        // not on-screen text), so it is allowed. `accessibilityLabel` is human-readable
+        // text, banned just like `UILabel`/`titleLabel`.
         Regex("""\bUILabel\b"""),
         Regex("""\btitleLabel\b"""),
         Regex("""\baccessibilityLabel\b"""),
@@ -58,8 +49,7 @@ class TapLabelPrivacyTest {
             if (!dir.isDirectory) return@forEach
             dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
                 filesChecked++
-                // Комментарии вырезаем: запреты положено обсуждать в KDoc, и
-                // слово «UILabel» в объяснении, почему его тут нет, — не нарушение.
+                // Strip comments: mentioning a banned name in KDoc is not a violation.
                 val body = stripComments(file.readText())
                 forbidden.forEach { pattern ->
                     val hit = pattern.find(body)
@@ -73,12 +63,10 @@ class TapLabelPrivacyTest {
     }
 
     /**
-     * Вырезает `//`- и `/* */`-комментарии посимвольным сканером, а не
-     * регэкспом по всему файлу: наивный `//[^\n]*` стирает всё до конца
-     * строки от ПЕРВОГО `//`, даже если он лежит внутри строкового литерала —
-     * `val url = BASE + "//" + view.text` терял бы `view.text` молча.
-     * Литералы (`"..."`, `"""..."""`, `'x'`) копируются как есть, `//`/`/* */`
-     * внутри них не считаются началом комментария.
+     * Strips `//` and `/* */` comments with a char-by-char scanner rather than a regex: a naive
+     * `//[^\n]*` would also cut at a `//` inside a string literal, so
+     * `val url = BASE + "//" + view.text` would silently lose `view.text`. Literals are copied
+     * as is.
      */
     private fun stripComments(source: String): String {
         val out = StringBuilder(source.length)

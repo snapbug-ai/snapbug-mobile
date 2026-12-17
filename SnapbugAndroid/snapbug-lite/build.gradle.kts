@@ -9,7 +9,7 @@ plugins {
 // Android: a published AAR. iOS: klibs for Compose Multiplatform apps and the `SnapbugSDK`
 // XCFramework of the `Snapbug-lite` pod — the no-op surface (so the shared Swift wrapper
 // compiles unchanged) with lite's own SnapbugDebugFeedbackIos, whose report sheet is plain
-// UIKit from Kotlin (`:annotation` ReportSheetController, shared with the full SDK). No Compose UI on iOS: it would bloat release apps.
+// UIKit (`:annotation` ReportSheetController). No Compose UI on iOS: it would bloat release apps.
 kotlin {
     jvmToolchain(11)
 
@@ -18,11 +18,9 @@ kotlin {
         compileSdk = 36
         minSdk = 23
 
-        // Host (JVM) unit tests for androidMain — source set: androidHostTest
         withHostTest { isReturnDefaultValues = true }
 
-        // Enable Android resource (R class) generation — Task 7's LiteReportActivity and the
-        // API 34+ screenshot prompt dialog read strings via R.string.* (see res/values{,-ru}).
+        // LiteReportActivity and the API 34+ screenshot prompt dialog read strings via R.string.*.
         androidResources.enable = true
     }
 
@@ -59,7 +57,7 @@ kotlin {
             dependencies {
                 // api, not implementation: snapbug-all-no-op exposes :annotation as api too
                 // (app code written against io.snapbug.annotation.* via debugImplementation(snapbug)
-                // must still resolve after releaseImplementation(snapbug-lite) — see LiteApiSurfaceTest).
+                // must still resolve after releaseImplementation(snapbug-lite)).
                 // Android-only: iOS lite draws its sheet in UIKit, without Compose.
                 api(project(":annotation"))
                 api(libs.grpc.android)
@@ -70,9 +68,8 @@ kotlin {
                 implementation(project(":transport-webrtc-no-op"))
 
                 implementation(libs.androidx.activity.compose)
-                // The real report screen (Task 7): shared AnnotationScreen + a description
-                // field and Send button in LiteReportActivity. Compose itself stays
-                // `implementation` — only `:annotation` (above) needs to be `api`.
+                // The report screen: shared AnnotationScreen + a description field and Send
+                // button in LiteReportActivity. Only `:annotation` (above) needs to be `api`.
                 implementation(compose.runtime)
                 implementation(compose.foundation)
                 implementation(compose.material3)
@@ -87,7 +84,7 @@ kotlin {
             iosArm64Main.dependsOn(this)
             iosSimulatorArm64Main.dependsOn(this)
             dependencies {
-                // The UIKit report sheet shared with the full SDK (ReportSheetController, SNA-268).
+                // The UIKit report sheet shared with the full SDK (ReportSheetController).
                 // Only plain UIKit code of :annotation is reached; Kotlin/Native drops the unused
                 // Compose code at link time (Compose runtime/ui are already here via :snapbug-no-op).
                 implementation(project(":annotation"))

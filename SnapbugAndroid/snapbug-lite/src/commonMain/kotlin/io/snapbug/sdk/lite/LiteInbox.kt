@@ -2,7 +2,7 @@ package io.snapbug.sdk.lite
 
 import io.snapbug.reportcore.DeliveryOutcome
 
-/** What both platforms' lite agree on about the License Server inbox (`POST /api/inbox`). */
+/** What both platforms' lite agree on about the server inbox (`POST /api/inbox`). */
 internal object LiteInbox {
     const val DEFAULT_SERVER = "https://license.snapbug.ai"
 

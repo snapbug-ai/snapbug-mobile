@@ -14,11 +14,11 @@ import kotlinx.coroutines.withContext
 private const val TAG = "ReportImages"
 
 /**
- * Декодирует [bytes] с уменьшением (`inSampleSize`, степень двойки) так, чтобы картинка была не
- * меньше [reqWidth]×[reqHeight]; `reqHeight <= 0` — ограничивает только ширина. Список может
- * быть длинным, а скриншот — во весь экран: без уменьшения каждая ячейка держала бы полный
- * кадр в памяти. `null` — байты не декодируются или не хватило памяти. Вызывать не на главном
- * потоке.
+ * Decodes [bytes] downsampled (`inSampleSize`, a power of two) so the image is no
+ * smaller than [reqWidth]×[reqHeight]; `reqHeight <= 0` — only the width limits. The list can
+ * be long and the screenshot full-screen: without downsampling each cell would hold a full
+ * frame in memory. `null` — the bytes don't decode or memory ran out. Call off the main
+ * thread.
  */
 internal fun decodeSampledBitmap(
     bytes: ByteArray,
@@ -52,10 +52,10 @@ private fun sampleSizeFor(width: Int, height: Int, reqWidth: Int, reqHeight: Int
 }
 
 /**
- * Картинка отчёта для экрана отчёта: отрисованная копия скриншота [index], а если её в пакете
- * нет — оригинал с аннотациями этого кадра, дорисованными тем же рендерером ([drawAnnotations]),
- * что делал отрисованные копии при сборке. Ширина — не больше чем нужно для [maxWidthPx].
- * `null` — у отчёта нет скриншота или пакет не читается.
+ * The report image for the report screen: the rendered copy of screenshot [index], and if the package
+ * doesn't have it — the original with this frame's annotations drawn by the same renderer ([drawAnnotations])
+ * that produced the rendered copies at assembly. Width — no more than needed for [maxWidthPx].
+ * `null` — the report has no screenshot or the package can't be read.
  */
 internal suspend fun loadReportImage(engine: ReportsEngine, report: StoredReport, maxWidthPx: Int, index: Int = 0): Bitmap? {
     val manifest = report.manifest ?: return null
@@ -66,7 +66,7 @@ internal suspend fun loadReportImage(engine: ReportsEngine, report: StoredReport
     val original = engine.readEntry(report.reportId, PackagePaths.screenshot(index)) ?: return null
     return withContext<Bitmap?>(Dispatchers.Default) {
         val bitmap = decodeSampledBitmap(original, maxWidthPx, mutable = true) ?: return@withContext null
-        // Геометрия в манифесте нормализована — переводится по размеру уже уменьшенной картинки.
+        // Geometry in the manifest is normalized — it is mapped using the size of the already downsampled image.
         val annotations = ReportDraftFactory.pixelAnnotationsOf(
             annotations = manifest.annotations,
             screenshot = index,
@@ -77,7 +77,7 @@ internal suspend fun loadReportImage(engine: ReportsEngine, report: StoredReport
             try {
                 drawAnnotations(bitmap, annotations)
             } catch (e: Exception) {
-                // Без дорисовки лучше, чем без картинки.
+                // Better without the overlay than without the image.
                 logError(TAG, "annotations render failed for ${report.reportId}", e)
             }
         }

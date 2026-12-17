@@ -16,15 +16,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Covers the report-data-consent policy wiring added on top of
- * [SnapbugDebugFeedbackPlugin]:
- *  (a) [SnapbugDebugFeedbackPlugin.onConnectedToServer] queues a
- *      `requestPolicy` send (not `sendImmediate` — see [requestPolicySend]
- *      doc for why a queued/late replay is fine here, unlike report parts);
- *  (b) an inbound `ToDevice.debugFeedback.policy` message is forwarded
- *      verbatim onto [SnapbugDebugFeedbackPlugin.policyUpdates] for the
- *      debug-feedback-side (`mobileMain`) [io.snapbug.sdk.debugfeedback.consent.ConsentPolicyBridge]
- *      to decode/cache (this module cannot depend on debug-feedback (`mobileMain`)).
+ * Report-data-consent policy wiring of [SnapbugDebugFeedbackPlugin]:
+ *  (a) [SnapbugDebugFeedbackPlugin.onConnectedToServer] queues a `requestPolicy` send (a late
+ *      replay is fine here, unlike report parts);
+ *  (b) an inbound policy message is forwarded verbatim onto
+ *      [SnapbugDebugFeedbackPlugin.policyUpdates] for
+ *      [io.snapbug.sdk.debugfeedback.consent.ConsentPolicyBridge] to decode.
  */
 class RequestPolicyWiringTest {
 
@@ -92,8 +89,7 @@ class RequestPolicyWiringTest {
         val plugin = newPlugin(RecordingMessageSender())
         val rawBody = """{"consentCategories":[]}"""
 
-        // Emit before anyone is subscribed (mirrors the real startup race: the
-        // policy can arrive before the debug-feedback bridge (`mobileMain`) attaches).
+        // Real startup race: the policy can arrive before the consent bridge subscribes.
         plugin.onMessageReceived(Protocol.ToDevice.DebugFeedback.Method.Policy, rawBody)
 
         val received = mutableListOf<String>()

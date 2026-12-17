@@ -72,9 +72,9 @@ internal sealed class WebRtcBinaryFrame {
     }
 
     /**
-     * Кусок protocol-сообщения, не влезающего в один кадр DataChannel (SNA-168):
-     * libwebrtc закрывает канал на сообщении больше ~256 КБ. Демон склеивает
-     * [count] кусков с одним [uploadId] по [index] и обрабатывает как обычный текст.
+     * A chunk of a protocol message that doesn't fit into one DataChannel frame:
+     * libwebrtc closes the channel on a message larger than ~256 KB. The receiver glues
+     * [count] chunks with the same [uploadId] by [index] and handles the result as plain text.
      */
     @Serializable
     @ConsistentCopyVisibility

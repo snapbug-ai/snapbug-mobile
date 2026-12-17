@@ -6,18 +6,15 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Закрытый пользователем пузырь не должен возвращаться от поворота экрана.
+ * A bubble closed by the user must not come back after a screen rotation.
  *
- * Хост зовёт `Snapbug.start()` из `Activity.onCreate`, поворот пересоздаёт Activity,
- * и раньше каждый такой вызов поднимал пузырь заново через `startOverlay()`. Пузырь,
- * закрытый через «Close», возвращался от одного поворота телефона — и это выглядело
- * как сработавший шейк.
+ * The host calls `Snapbug.start()` from `Activity.onCreate`, and rotation recreates the
+ * Activity, so a plain `startOverlay()` there would bring a closed bubble back.
  *
- * Поведение держится на проводке между тремя местами: закрытие в сервисе ставит флаг,
- * `snapbug-all` стартует через вариант, который флаг уважает, no-op повторяет API.
- * Поднять `Activity` и сервис в host-тесте нечем (Robolectric в модуле нет), поэтому
- * это проверка исходного текста, как `ConfigNoOpParityTest`: она ловит, что проводку
- * разобрали, но не проверяет рантайм. Рантайм проверен на устройстве (SM-G973F).
+ * The behaviour relies on wiring between three places: closing in the service sets a flag,
+ * `snapbug-all` starts through the variant that respects the flag, the no-op mirrors the API.
+ * The Activity and the service cannot run in a host test, so this is a source-text check:
+ * it catches the wiring being taken apart, not runtime behaviour.
  */
 class ClosedOverlayStaysClosedTest {
 
@@ -36,8 +33,8 @@ class ClosedOverlayStaysClosedTest {
 
     @Test
     fun `the automatic start runs the overlay service and leaves the bubble to the mode`() {
-        // SNA-271: сервис нужен и без пузыря — уведомление с кнопками (вход без шейка) и запись.
-        // Гейт «пока шейк умеет поднять пузырь — не стартовать» убран: пузырь решает режим.
+        // The service is needed even without the bubble: it owns the notification entry and
+        // recording. Bubble visibility is decided by the mode, not by shake.
         val code = code("snapbug-all/src/androidMain/kotlin/io/snapbug/sdk/SnapbugStart.kt")
         val bubbleBranch = code.substringAfter("OverlayMode.BUBBLE -> {").substringBefore("OverlayMode.FAB")
         assertTrue(
@@ -79,8 +76,8 @@ class ClosedOverlayStaysClosedTest {
 
     @Test
     fun `the overlay service starts without the overlay permission`() {
-        // Ревью SNA-271: при alwaysShowBubble и отказе в разрешении сервис не стартовал вовсе —
-        // шейк, ярлык и уведомление снова и снова уводили на экран разрешения, отчёт не открывался.
+        // With alwaysShowBubble and a denied permission, gating the service on it would keep
+        // sending every entry to the permission screen and the report would never open.
         val sdk = code("snapbug/src/androidMain/kotlin/io/snapbug/sdk/debugfeedback/SnapbugDebugFeedbackSdk.kt")
         val service = sdk.substringAfter("private fun startOverlayService(activity: Activity): Boolean {").substringBefore("\n    }")
         assertTrue("FloatingBubbleService.start(activity)" in service, "сервис оверлея обязан стартовать")
@@ -94,8 +91,9 @@ class ClosedOverlayStaysClosedTest {
 
     @Test
     fun `the notification stop opens the recorder screen itself`() {
-        // Android 10+: сервис не может открыть экран из фона без «поверх окон» — стоп из уведомления
-        // через сервис терялся, а запись шла дальше. PendingIntent.getActivity по нажатию разрешён.
+        // Android 10+: a service cannot open a screen from the background without "draw over other
+        // apps", so a stop routed through the service gets lost. PendingIntent.getActivity on tap
+        // is allowed.
         val service = code(
             "snapbug/src/androidMain/kotlin/io/snapbug/sdk/debugfeedback/overlay/FloatingBubbleService.kt",
         )
@@ -119,9 +117,8 @@ class ClosedOverlayStaysClosedTest {
         )
         val marks = Regex("""SnapbugDebugFeedbackSdk\.onOverlayClosedByUser\(\)\s*\n\s*stopSelfService\(\)""")
             .findAll(code).count()
-        // «Close» в меню пузыря и «Exit» в уведомлении. Третий stopSelfService()
-        // (если появится) — не обязательно закрытие пользователем, поэтому считаем
-        // именно пары «флаг + остановка», а не все остановки.
+        // "Close" in the bubble menu and "Exit" in the notification. Other stopSelfService() calls
+        // are not necessarily user closes, so count "flag + stop" pairs, not all stops.
         assertTrue(marks >= 2, "ожидались отметки закрытия у Close и у Exit, найдено $marks")
 
         val exitBranch = code.substringAfter("ACTION_NOTIFICATION_EXIT ->").substringBefore("}")
@@ -158,8 +155,8 @@ class ClosedOverlayStaysClosedTest {
 
     @Test
     fun `a declined recording consent takes the recording bubble down`() {
-        // SNA-271: пузырь краснеет до системного диалога записи; «Отмена» в нём без сигнала
-        // сервису оставляла красный пузырь с таймером несуществующей записи (Galaxy S10).
+        // The bubble turns red before the system recording dialog; "Cancel" there must reach the
+        // service, or a red bubble keeps timing a recording that never started.
         val activity = code("snapbug/src/androidMain/kotlin/io/snapbug/sdk/debugfeedback/video/RecorderActivity.kt")
         assertTrue(
             Regex("""FloatingBubbleService\.recordingCancelled\(this\)""").findAll(activity).count() >= 2,
@@ -172,7 +169,7 @@ class ClosedOverlayStaysClosedTest {
         )
     }
 
-    /** Исходник без комментариев: иначе сторож находил бы токены в KDoc. */
+    /** Source without comments, so the guards don't match tokens in KDoc. */
     private fun code(relative: String): String {
         val file = File(findRepoDir(), relative)
         if (!file.isFile) fail("нет файла: ${file.path}")

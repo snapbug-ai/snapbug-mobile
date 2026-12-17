@@ -10,10 +10,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * SNA-78: a Russian device showed the whole overlay (bubble menu, Connect dialog, report
- * screen) in English. The strings were translated all along — the Android actual decided
- * the language from `Locale.getDefault()`, which the framework narrows to a language the
- * APK has Android resources for, falling back to English.
+ * The overlay language must not come from `Locale.getDefault()` alone: the framework narrows it
+ * to a language the APK has resources for, so a Russian device would fall back to English.
  */
 class OverlayLocaleTest {
 

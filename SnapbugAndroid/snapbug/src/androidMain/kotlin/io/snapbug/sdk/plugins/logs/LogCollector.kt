@@ -51,7 +51,6 @@ internal class LogCollector(
     }
 
     private suspend fun collectLogcat() = withContext(Dispatchers.IO) {
-        // Clear existing buffer and start fresh
         Runtime.getRuntime().exec(arrayOf("logcat", "-c")).waitFor()
 
         val process = Runtime.getRuntime().exec(
@@ -77,11 +76,10 @@ internal class LogCollector(
         val match = logcatRegex.matchEntire(line) ?: return null
         val linePid = match.groupValues[1].toIntOrNull() ?: return null
 
-        // Filter to current process only
         if (linePid != pid) return null
         val tag = match.groupValues[3].trim()
-        // Диагностика самого SDK пишется на каждую отправку: переслать её — значит породить
-        // новую отправку и новую строку, петля в тысячи сообщений в секунду.
+        // The SDK's own diagnostics are written on every send: forwarding them would produce
+        // a new send and a new line, a loop of thousands of messages per second.
         if (tag == SnapbugLogger.TAG) return null
 
         return LogEntryData(

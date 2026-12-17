@@ -385,8 +385,7 @@ internal class LiteReportActivity : ComponentActivity() {
         )
     }
 
-    /** Every field of [AnnotationScreenStrings], in both `values/` and `values-ru/` — see the
-     *  module's `strings.xml` and AGENTS.md's "i18n-обёртки заполняй целиком". */
+    /** Every field of [AnnotationScreenStrings], filled in both `values/` and `values-ru/`. */
     private fun liteAnnotationStrings(): AnnotationScreenStrings = AnnotationScreenStrings(
         editCommentTitle = getString(R.string.snapbug_lite_annotation_edit_comment_title),
         commentPlaceholder = getString(R.string.snapbug_lite_annotation_comment_placeholder),

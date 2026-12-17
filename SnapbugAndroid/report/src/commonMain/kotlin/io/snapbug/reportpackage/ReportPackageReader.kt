@@ -12,17 +12,17 @@ import kotlinx.io.readIntLe
 import kotlinx.io.readShortLe
 
 /**
- * Манифест и превью, прочитанные за один проход [ReportPackageReader.readHead]. Обычный
- * класс, а не data: [ByteArray] в data-классе даёт ложное `equals` (сравнение по ссылке).
+ * Manifest and thumbnail read in one pass by [ReportPackageReader.readHead]. A plain class,
+ * not a data class: a [ByteArray] in a data class gives a misleading `equals` (by reference).
  */
 class PackageHead(val manifest: ReportManifest, val thumbnail: ByteArray?)
 
 /**
- * Строгий читатель пакета. Идёт по файлу один раз от начала до конца: локальные записи
- * подряд, центральный каталог, конец архива — и ровно конец файла. Принимает только ту
- * раскладку, которую пишет [ReportPackageWriter]; всё остальное отклоняет. Пакет —
- * недоверенный вход (он приходит с устройства или файлом от кого угодно), поэтому
- * здесь нет «терпимости» распаковщиков общего назначения.
+ * Strict package reader. Walks the file once from start to end: local entries in a row, the
+ * central directory, the end record, and then exactly end of file. Accepts only the layout that
+ * [ReportPackageWriter] produces and rejects everything else. A package is untrusted input (it
+ * comes from a device or as a file from anyone), so there is none of the leniency of
+ * general-purpose unzippers.
  */
 class ReportPackageReader(
     private val fs: FileSystem = SystemFileSystem,
@@ -40,17 +40,17 @@ class ReportPackageReader(
         fun skip(count: Long) { position += count; src.skip(count) }
     }
 
-    /** Читает только заголовок пакета — манифест. Остальные записи, центральный каталог и конец архива не проверяются. */
+    /** Reads only the manifest. Other entries, the central directory and the end record are not checked. */
     fun readManifest(pkg: Path): ReportManifest = open(pkg) { cursor ->
         readManifestEntry(cursor)
     }
 
-    /** Читает только первые две записи — манифест и превью. Остальной пакет (видео, скриншоты, центральный каталог) не проверяется. */
+    /** Reads only the first two entries, manifest and thumbnail. The rest of the package is not checked. */
     fun readThumbnail(pkg: Path): ByteArray? = open(pkg) { cursor ->
         readThumbnailEntry(cursor, readManifestEntry(cursor))
     }
 
-    /** Манифест и превью за один проход — для списка отчётов. Остальной пакет не проверяется. */
+    /** Manifest and thumbnail in one pass, for report lists. The rest of the package is not checked. */
     fun readHead(pkg: Path): PackageHead = open(pkg) { cursor ->
         val manifest = readManifestEntry(cursor)
         PackageHead(manifest, readThumbnailEntry(cursor, manifest))
@@ -71,29 +71,26 @@ class ReportPackageReader(
         return bytes
     }
 
-    /** Проверяет структуру, манифест и содержимое. Не привязывает `manifest.reportId` ни
-     *  к имени файла пакета, ни к предложению передачи (`packageOffer`) — это сверяет
-     *  вызывающий: `reportId` обязан совпасть и с `<reportId>.snapbug`, и с reportId
-     *  из офера. */
+    /** Verifies structure, manifest and contents. Does not match `manifest.reportId` against
+     *  the package file name or the transfer offer (`packageOffer`); the caller must check that
+     *  `reportId` matches both `<reportId>.snapbug` and the offer's reportId. */
     fun verify(pkg: Path): ReportManifest = scan(pkg, sinkFor = null)
 
     /**
-     * Проверяет и распаковывает в [targetDir]. При отказе в каталоге остаются частично
-     * записанные файлы — вызывающий распаковывает во временный каталог и удаляет его.
-     * [targetDir] обязан быть свежим пустым временным каталогом, который создаёт сам
-     * вызывающий: символические ссылки внутри него будут разрешены при записи.
-     * [targetName] обязателен: у путей пакета (`screenshots/…`, `context/…`, `extra/…`)
-     * нет безопасного плоского имени по умолчанию — молчаливый дефолт `{ it }` упал бы
-     * на любом настоящем пакете уже после того, как часть файлов записана на диск.
-     * Как и [verify], не привязывает `manifest.reportId` к имени файла или офферу передачи —
-     * эту проверку делает вызывающий.
+     * Verifies and extracts into [targetDir]. On rejection, partially written files remain, so
+     * extract into a temporary directory and delete it on failure. [targetDir] must be a fresh,
+     * empty temporary directory created by the caller: symlinks inside it are followed on write.
+     * [targetName] is required: package paths (`screenshots/…`, `context/…`, `extra/…`) have no
+     * safe flat default, and a silent `{ it }` would fail on any real package after some files
+     * were already written. Like [verify], does not match `manifest.reportId` against the file
+     * name or the transfer offer; that is the caller's job.
      */
     fun extract(pkg: Path, targetDir: Path, targetName: (String) -> String): ReportManifest {
         val used = HashSet<String>()
         return scan(pkg) { path ->
             val name = targetName(path)
             require(FLAT_NAME.matches(name) && name != "." && name != "..") { "mapped name '$name' for $path is not a flat file name" }
-            // APFS и большинство файловых систем на iOS не различают регистр — 'a' и 'A' это один файл.
+            // APFS and most iOS file systems are case-insensitive: 'a' and 'A' are the same file.
             require(used.add(name.lowercase())) { "two entries map to '$name'" }
             fs.sink(Path(targetDir, name)).buffered()
         }
@@ -113,7 +110,7 @@ class ReportPackageReader(
             if (seen.any { it.name == entry.name }) invalid(InvalidPackageReason.BAD_PATH, "duplicate ${entry.name}")
             if (entry.name == PackagePaths.THUMBNAIL) {
                 if (seen.size != 1) invalid(InvalidPackageReason.BAD_ORDER, "thumb.jpg must be the second entry")
-                // Тот же предел, что readThumbnail: прошедший verify пакет не должен потом падать на readThumbnail по размеру.
+                // Same limit as readThumbnail: a package that passed verify must not fail readThumbnail on size.
                 if (entry.size > limits.maxThumbnailBytes) invalid(InvalidPackageReason.TOO_LARGE, "thumbnail ${entry.size} bytes")
             }
             val listed = expected[entry.name] ?: invalid(InvalidPackageReason.MANIFEST_MISMATCH, "${entry.name} is not in the manifest")
@@ -151,13 +148,13 @@ class ReportPackageReader(
         return ManifestJson.decode(bytes)
     }
 
-    /** Читает локальный заголовок после сигнатуры. Всё, чего не пишет наш писатель, — отказ. */
+    /** Reads a local header after its signature. Anything our writer doesn't produce is rejected. */
     private fun readLocalHeader(cursor: Cursor): LocalEntry {
         val offset = cursor.position - 4
         val version = cursor.u16()
         val flags = cursor.u16()
         val method = cursor.u16()
-        cursor.skip(4) // время и дата записи не проверяем
+        cursor.skip(4) // modification time and date are not checked
         val crc = cursor.u32()
         val compressed = cursor.u32()
         val size = cursor.u32()
@@ -172,7 +169,7 @@ class ReportPackageReader(
         return LocalEntry(raw.decodeToString(), crc, size, offset)
     }
 
-    /** Данные записи: CRC сверяется с заголовком здесь, sha256 возвращается для сверки с манифестом. */
+    /** Entry data: CRC is checked against the header here; sha256 is returned for the manifest check. */
     private fun stream(cursor: Cursor, entry: LocalEntry, sink: Sink?): String {
         val crc = Crc32()
         val sha = Sha256Hasher()
@@ -191,7 +188,7 @@ class ReportPackageReader(
         return sha.hexDigest()
     }
 
-    /** Центральный каталог обязан повторить локальные заголовки один в один. */
+    /** The central directory must repeat the local headers exactly. */
     private fun readCentralDirectory(cursor: Cursor, firstSignature: Long, seen: List<LocalEntry>) {
         val start = cursor.position - 4
         var signature = firstSignature

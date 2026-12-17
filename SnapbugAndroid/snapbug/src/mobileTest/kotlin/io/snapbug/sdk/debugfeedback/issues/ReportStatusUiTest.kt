@@ -86,7 +86,7 @@ class ReportStatusUiTest {
         assertEquals(SendFailure.DESKTOP_ERROR, sendFailureOf("internal_error"))
     }
 
-    /** Таблица ошибок спеки: неизвестная десктопу версия формата — «обновите десктоп», а не «отклонил». */
+    /** A format version unknown to the desktop means "update the desktop", not "rejected". */
     @Test
     fun `unsupported version asks to update the desktop`() {
         assertEquals(SendFailure.DESKTOP_OUTDATED, sendFailureOf("unsupported_version"))
@@ -95,7 +95,7 @@ class ReportStatusUiTest {
         assertEquals(Strings.issuesFailureDesktopOutdated, badge.detail)
     }
 
-    /** Сам отвергнутый отчёт больше не уходит — кнопка остаётся единственным способом повтора. */
+    /** A rejected report doesn't go out by itself, so the button is the only way to retry. */
     @Test
     fun `report rejected by the desktop keeps its reason and can be resent`() {
         val rejected = report(ReportStatus.PENDING, lastError = "too_large", rejected = true)
@@ -162,7 +162,7 @@ class ReportStatusUiTest {
         assertTrue(hasBlur(report(ReportStatus.PENDING, annotationTypes = listOf("BLUR"))))
         assertFalse(hasBlur(report(ReportStatus.PENDING, annotationTypes = listOf("arrow", "rect", "text"))))
         assertFalse(hasBlur(report(ReportStatus.PENDING)))
-        // Что скрыто в нечитаемом пакете, неизвестно — считается размытым.
+        // What an unreadable package hides is unknown, so it counts as blurred.
         assertTrue(hasBlur(report(ReportStatus.PENDING, readable = false)))
     }
 

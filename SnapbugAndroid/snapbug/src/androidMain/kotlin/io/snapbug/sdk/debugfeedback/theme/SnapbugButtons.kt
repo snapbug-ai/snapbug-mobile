@@ -18,22 +18,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Flow pill button shape (radius 999) — see `flow/.../base.css` `.btn`. */
+/** Pill button shape (radius 999). */
 val SnapbugSdkButtonShape = SnapbugSdkPillShape
 
-/** Flow pill button height (`.btn { height: 38px }`). */
+/** Pill button height. */
 val SnapbugSdkButtonHeight: Dp = 38.dp
 
-/** Pressed-state scale-down, mirrors `SnapbugDesktop`'s `SnapbugButton` (`PressedScale`). */
+/** Pressed-state scale-down. */
 private const val PressedScale = 0.97f
 
-/** Disabled-state content alpha, mirrors `SnapbugDesktop`'s `SnapbugButton` (`DisabledAlpha`). */
+/** Disabled-state content alpha. */
 private const val DisabledAlpha = 0.35f
 
 /**
- * Shared pressed-scale + disabled-alpha modifier chain for the four pill button variants.
- * Same behaviour as the (removed) inspector's `SnapbugButton`: a
- * [MutableInteractionSource] drives an animated 0.97 scale-down while pressed, and the whole
+ * Shared pressed-scale + disabled-alpha modifier chain for the four pill button variants:
+ * a [MutableInteractionSource] drives an animated 0.97 scale-down while pressed, and the whole
  * pill fades to 35% alpha when [enabled] is false (Material's own disabled-color dimming is
  * turned off below so the two effects don't stack).
  */
@@ -54,7 +53,7 @@ private fun pressableButtonModifier(
         .alpha(if (enabled) 1f else DisabledAlpha)
 }
 
-/** Filled accent primary button (`.btn-primary`) — the single accent CTA on a screen. */
+/** Filled accent primary button — the single accent CTA on a screen. */
 @Composable
 fun SnapbugPrimaryButton(
     onClick: () -> Unit,
@@ -79,7 +78,7 @@ fun SnapbugPrimaryButton(
     )
 }
 
-/** Filled neutral pill (`.btn-ghost`) — `surfaceContainerHighest` fill, `onSurface` text. */
+/** Filled neutral pill — `surfaceContainerHighest` fill, `onSurface` text. */
 @Composable
 fun SnapbugNeutralButton(
     onClick: () -> Unit,
@@ -104,7 +103,7 @@ fun SnapbugNeutralButton(
     )
 }
 
-/** Transparent quiet pill (`.btn-quiet`) — no fill, `textSecondary`-toned label. */
+/** Transparent quiet pill — no fill, `textSecondary`-toned label. */
 @Composable
 fun SnapbugGhostButton(
     onClick: () -> Unit,
@@ -127,7 +126,7 @@ fun SnapbugGhostButton(
     )
 }
 
-/** Danger pill (`.btn-danger`) — `error` wash background, `error` label. */
+/** Danger pill — `error` wash background, `error` label. */
 @Composable
 fun SnapbugDangerButton(
     onClick: () -> Unit,

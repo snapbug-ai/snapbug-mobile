@@ -22,9 +22,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * SNA-268: шторка отчёта живёт в своей задаче. Ссылки из неё обязаны ложиться поверх неё
- * (Back — к шторке), а новый снимок / стоп записи — открывать свежий экран, а не будить
- * старую шторку из спрятанной задачи со старым скриншотом.
+ * The report sheet lives in its own task. Links from it must land on top of it
+ * (Back returns to the sheet), while a new snapshot / recording stop must open a fresh screen rather
+ * than wake the old sheet with the old screenshot from a hidden task.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])

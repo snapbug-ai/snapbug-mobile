@@ -19,9 +19,9 @@ import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * «Нужно ваше решение» на Android (SNA-228): системное уведомление по [FlowDecisions.needed], тап —
- * карточка задачи ([TaskDetailActivity]), где отвечают на вопросы и принимают план. Без разрешения
- * на уведомления (Android 13+) молчит: решение по-прежнему ждёт в «Задачах».
+ * "Your decision needed" on Android: a system notification for [FlowDecisions.needed]; a tap opens
+ * the task card ([TaskDetailActivity]) where questions are answered and the plan is accepted. Without the
+ * notification permission (Android 13+) it stays silent: the decision still waits in "Tasks".
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal object DecisionNotifier {
@@ -36,8 +36,8 @@ internal object DecisionNotifier {
         scope.launch {
             FlowDecisions.needed.collect { show(app, it) }
         }
-        // Решение принято (здесь, на десктопе или автопилотом) — уведомление больше не зовёт к действию:
-        // снимаем его вместе с бейджами, по тому же набору ждущих задач.
+        // The decision was made (here, on the desktop or by autopilot), so the notification no longer calls for action:
+        // remove it together with the badges, using the same set of waiting tasks.
         scope.launch {
             var shown = emptySet<String>()
             FlowDecisions.pending.collect { waiting ->
@@ -64,7 +64,6 @@ internal object DecisionNotifier {
             TaskDetailActivity.intent(context, decision.taskId, focusRun = true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        // Вопрос планировщика — прямо в уведомлении: видно, о чём спрашивают, ещё до открытия.
         val text = decision.question
             ?: listOfNotNull(Strings.decisionGate(decision.gate), decision.title?.let { "«$it»" }).joinToString(" · ")
         val details = listOfNotNull(
@@ -86,7 +85,7 @@ internal object DecisionNotifier {
             .addAction(Notification.Action.Builder(null, Strings.decisionAnswer, open).build())
             .setAutoCancel(true)
             .build()
-        // Одно уведомление на задачу: новое ожидание того же прогона заменяет прежнее.
+        // One notification per task: a new wait of the same run replaces the previous one.
         mgr.notify(decision.taskId, 0, notification)
     }
 }

@@ -31,8 +31,6 @@ class LegacyReportsCleanupTest {
         return dir
     }
 
-    // ── WholeDir ────────────────────────────────────────────────────────
-
     @Test
     fun `deleteTree removes a nested legacy reports dir entirely`() {
         val legacy = Path(root, "snapbug_issues")
@@ -42,7 +40,7 @@ class LegacyReportsCleanupTest {
 
         val deleted = LegacyReportsCleanup.deleteTree(SystemFileSystem, legacy, noLinks)
 
-        // index.json + nested/shot.jpg + nested + сам каталог
+        // index.json + nested/shot.jpg + nested + the directory itself
         assertEquals(4, deleted)
         assertFalse(exists(legacy))
         assertTrue(exists(root), "соседние каталоги не трогаются")
@@ -58,14 +56,12 @@ class LegacyReportsCleanupTest {
         val link = Path(root, "link")
         SystemFileSystem.createDirectories(link)
         val inside = Path(link, "keep.txt").also { it.writeBytes(byteArrayOf(1)) }
-        // Каталог выдаётся за ссылку: спуска быть не должно, содержимое цели цело.
-        // Сам «ссылочный» каталог непустой, поэтому его удаление падает — это и есть проверка,
-        // что в него не спускались.
+        // The directory poses as a link: no descent, the target's contents stay intact.
+        // The "link" directory is non-empty, so deleting it fails — that's the proof nothing
+        // descended into it.
         runCatching { LegacyReportsCleanup.deleteTree(SystemFileSystem, link) { it == link } }
         assertTrue(exists(inside))
     }
-
-    // ── IndexedStore ────────────────────────────────────────────────────
 
     @Test
     fun `foreign dir without index is left untouched`() {
@@ -125,8 +121,6 @@ class LegacyReportsCleanupTest {
 
         assertTrue(exists(outside))
     }
-
-    // ── runOnce ─────────────────────────────────────────────────────────
 
     @Test
     fun `runOnce cleans only once per process`() = runTest {

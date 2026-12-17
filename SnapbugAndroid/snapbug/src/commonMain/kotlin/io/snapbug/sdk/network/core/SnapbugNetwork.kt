@@ -27,6 +27,19 @@ class SnapbugNetworkConfig : SnapbugPluginConfig {
     val mocks = mutableListOf<MockNetworkResponse>()
     var captureImageBytes: Boolean = true
     var maxImageBytesSize: Long = 512_000L
+
+    /**
+     * Headers whose values are masked before they leave the device. Matched case-insensitively.
+     * Add your own (`redactHeaders += "X-Client-Secret"`) or call `clear()` to send everything.
+     */
+    val redactHeaders: MutableSet<String> = DEFAULT_REDACTED_HEADERS.toMutableSet()
+
+    /**
+     * JSON fields, form fields and URL query parameters whose values are masked before they leave the
+     * device. Matched ignoring case, `_` and `-`. Applies to every network source, including the iOS,
+     * Flutter and React Native layers.
+     */
+    val redactFields: MutableSet<String> = DEFAULT_REDACTED_FIELDS.toMutableSet()
 }
 
 interface SnapbugNetworkPlugin : SnapbugPlugin {
@@ -65,6 +78,7 @@ object SnapbugNetwork : SnapbugPluginFactory<SnapbugNetworkConfig, SnapbugNetwor
             coroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
             captureImageBytes = pluginConfig.captureImageBytes,
             maxImageBytesSize = pluginConfig.maxImageBytesSize,
+            redactor = NetworkRedactor(pluginConfig.redactHeaders, pluginConfig.redactFields),
         )
             .also { SnapbugNetworkPluginImpl.plugin = it }
     }

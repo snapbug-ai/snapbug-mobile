@@ -136,7 +136,7 @@ class SnapbugConnectionLifecycleTest {
      * The relay hands out a single mobile slot per room. When it is taken, the relay accepts the
      * socket and closes it at once, without ever delivering a message — indistinguishable from a
      * bad room code. The device must keep retrying: the slot frees up the moment the squatter
-     * leaves, and the only other way back used to be an app restart.
+     * leaves.
      */
     @Test
     fun repeated_immediate_rejection_keeps_retrying_indefinitely() = runTest {
@@ -339,9 +339,9 @@ class SnapbugConnectionLifecycleTest {
     }
 
     /**
-     * Девайс в комнате-сироте: relay-WS открылся, а десктопа нет (демон после рестарта завёл
-     * другую комнату). Зелёная точка тут — ложь, из-за которой «на iPad подключено, в
-     * инспекторе пусто». Ждём пира на открытом сокете, не переподключаясь.
+     * Device in an orphaned room: the relay WS is open but the desktop isn't there (it opened a
+     * different room after a restart). A green dot here would be a lie ("connected on the iPad,
+     * empty in the inspector"). Wait for the peer on the open socket without reconnecting.
      */
     @Test
     fun relay_socket_to_an_empty_room_is_not_reported_as_connected() = runTest {
@@ -360,7 +360,7 @@ class SnapbugConnectionLifecycleTest {
         runCurrent()
     }
 
-    /** Демон вернулся в ту же комнату после рестарта — без переподключения девайса. */
+    /** The desktop came back to the same room after a restart, without the device reconnecting. */
     @Test
     fun desktop_joining_leaving_and_returning_drives_the_state() = runTest {
         val client = FakeClient(connectBehaviors = ArrayDeque(listOf(ConnectBehavior.Succeed)))

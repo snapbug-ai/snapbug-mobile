@@ -3,16 +3,17 @@ package io.snapbug.sdk.debugfeedback.reports
 import io.snapbug.reportpackage.AppInfo
 import io.snapbug.reportpackage.ManifestAnnotation
 import io.snapbug.reportpackage.ReportSource
+import io.snapbug.reportpackage.ReportType
 import io.snapbug.sdk.debugfeedback.consent.CollectedFile
 import kotlinx.io.files.Path
 
-/** Скриншот с индексом по порядку в [ReportDraft.screenshots]; `annotated` — отрисованная копия. */
+/** Screenshot indexed by its order in [ReportDraft.screenshots]; `annotated` is the rendered copy. */
 internal class DraftScreenshot(val original: Path, val annotated: Path? = null)
 
 /**
- * Всё, что источник знает об отчёте. Согласия ещё не применены — это делает [ReportBuilder].
- * [temporaryFiles] — файлы источника, которые после успешной сборки больше не нужны
- * (временная запись видео, файлы `ReportFileCollector`); при неудаче они остаются.
+ * Everything the source knows about the report. Consents aren't applied yet; [ReportBuilder] does that.
+ * [temporaryFiles] are source files no longer needed after a successful build (temporary video
+ * recording, `ReportFileCollector` files); on failure they're kept.
  */
 internal class ReportDraft(
     val reportId: String,
@@ -27,7 +28,7 @@ internal class ReportDraft(
     val consentCategories: List<String> = emptyList(),
     val video: Path? = null,
     val audio: Path? = null,
-    /** Клипы голоса экрана аннотации; индекс в списке — индекс клипа (`voice/<i>.m4a`). */
+    /** Annotation screen voice clips; the list index is the clip index (`voice/<i>.m4a`). */
     val voiceClips: List<Path> = emptyList(),
     val timelineJson: String? = null,
     val deviceContextJson: String? = null,
@@ -35,6 +36,10 @@ internal class ReportDraft(
     val extraFiles: List<CollectedFile> = emptyList(),
     val thumbnail: ByteArray? = null,
     val temporaryFiles: List<Path> = emptyList(),
-    /** Галочка «Автопилот» ([AutopilotPreference]) на момент отправки; уходит в манифест. */
+    /** The "Autopilot" checkbox ([AutopilotPreference]) at send time; goes into the manifest. */
     val autopilot: Boolean? = null,
+    /** "Auto · Bug · Idea" picked on the send screen ([ReportTypeChoice]); `null` = Auto. Goes into the manifest. */
+    val reportType: ReportType? = null,
+    /** Desktop project picked on the send screen ([ReportProjectChoice]); `null` = the desktop decides. Goes into the manifest. */
+    val projectId: String? = null,
 )

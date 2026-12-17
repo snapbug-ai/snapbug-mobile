@@ -12,24 +12,22 @@ internal object ZipFormat {
     const val END_OF_CENTRAL_DIRECTORY = 0x06054b50
     const val VERSION = 10
     const val METHOD_STORE = 0
-    /** 1980-01-01: время записи в пакет не пишем, чтобы одинаковый вход давал одинаковые байты. */
+    /** 1980-01-01: no real timestamps, so the same input always gives the same bytes. */
     const val DOS_DATE = (1 shl 5) or 1
     const val MAX_ENTRY_BYTES = 0xFFFFFFFFL - 1
-    /** Фиксированная часть локального заголовка без имени файла и данных: сигнатура..extra length. */
+    /** Fixed part of a local header without name and data: signature..extra length. */
     const val LOCAL_HEADER_SIZE = 30L
-    /** Фиксированная часть записи центрального каталога без имени файла. */
+    /** Fixed part of a central directory entry without the name. */
     const val CENTRAL_HEADER_SIZE = 46L
-    /** Размер записи «конец центрального каталога» без комментария (мы его не пишем). */
+    /** Size of the end of central directory record without a comment (we never write one). */
     const val EOCD_SIZE = 22L
-    /** Верхняя граница беззнакового 32-битного поля zip. */
     const val MAX_UINT32 = 0xFFFFFFFFL
 }
 
 /**
- * Низкоуровневый писатель STORE-zip. Имена не проверяет: этим занимается
- * [ReportPackageWriter], а тесты читателя через этот класс собирают заведомо плохие архивы.
- * Всё, что уходит в [out], попутно хешируется — дайджест готового файла получается без
- * второго прохода.
+ * Low-level STORE zip writer. Doesn't validate names: [ReportPackageWriter] does, and reader
+ * tests use this class to build deliberately bad archives. Everything written to [out] is hashed
+ * on the way, so the file digest needs no second pass.
  */
 internal class StoreZipWriter(private val out: Sink) {
 
@@ -72,8 +70,8 @@ internal class StoreZipWriter(private val out: Sink) {
         })
         val output = EntryOutput()
         data(output)
-        // Файл мог поменяться между замером и копированием: такой пакет врал бы в
-        // манифесте, поэтому сборка падает, а не пишет несовпадающие данные.
+        // The file may have changed between measuring and copying; the manifest would then lie,
+        // so fail instead of writing mismatched data.
         check(output.count == size) { "entry $name: declared $size bytes, wrote ${output.count}" }
         check(output.crc.value == crc) { "entry $name: content changed while writing" }
         entries += CentralEntry(nameBytes, crc, size, offset)
@@ -120,8 +118,8 @@ internal class StoreZipWriter(private val out: Sink) {
         return PackageDigest(written, sha.hexDigest())
     }
 
-    /** Проверенное сужение до беззнакового 32-битного поля zip: молчаливый .toInt() на переполнении
-     *  писал бы битую запись каталога вместо отказа. */
+    /** Checked narrowing to an unsigned 32-bit zip field: a silent .toInt() on overflow would
+     *  write a corrupt directory entry instead of failing. */
     private fun u32(value: Long): Int {
         require(value in 0..ZipFormat.MAX_UINT32) { "value $value does not fit in a 32-bit zip field" }
         return value.toInt()

@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 /**
  * Characterization tests for the polymorphic TimelineEvent wire format. The
  * `@JsonClassDiscriminator("kind")` + `@SerialName` annotations define the
- * protocol shape consumed by SnapbugDesktop, so we assert the discriminator and
+ * protocol shape consumed by the inspector, so we assert the discriminator and
  * a full round-trip per variant.
  */
 class TimelineEventTest {

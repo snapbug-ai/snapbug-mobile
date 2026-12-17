@@ -9,11 +9,10 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
 /**
- * Часть 5: пакет "rich", собранный TS-писателем расширения (write-ts-fixture.mjs
- * поверх report-package.ts из Task 1), читается строгим Kotlin-читателем без
- * поправок на «свой» формат. Байты golden/ts-rich.snapbug сверяет с той же
- * фикстурой report-package.test.mjs (пересборкой того же входа); здесь проверяется
- * именно чтение — манифест, аннотации, экспоненциальный float и распаковка.
+ * The "rich" package built by the extension's TypeScript writer (write-ts-fixture.mjs on top of
+ * report-package.ts) is read by the strict Kotlin reader with no special-casing. The bytes of
+ * golden/ts-rich.snapbug are checked on the TypeScript side; this test covers reading: manifest,
+ * annotations, exponent-form floats and extraction.
  */
 class TsWriterInteropTest {
 
@@ -71,7 +70,7 @@ class TsWriterInteropTest {
             ),
             text,
         )
-        // Писатель кладёт fromX в экспоненциальной форме (1e-7); читатель обязан принять её.
+        // The writer emits fromX in exponent form (1e-7); the reader must accept it.
         assertEquals(
             ManifestAnnotation(
                 screenshot = 1, type = "arrow",

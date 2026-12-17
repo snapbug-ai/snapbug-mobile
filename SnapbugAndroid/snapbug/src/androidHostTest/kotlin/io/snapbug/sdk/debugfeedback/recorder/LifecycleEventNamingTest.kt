@@ -7,23 +7,23 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Android и iOS обязаны писать одно и то же имя события для «на переднем плане»
- * и «в фоне» — иначе инспектор получает два словаря и фильтр по `onResume` не
- * находит iOS-отчёты (см. [LifecycleEventNames]).
+ * Android and iOS must write the same event name for "in the foreground"
+ * and "in the background", otherwise the inspector gets two vocabularies and filtering by `onResume`
+ * misses iOS reports (see [LifecycleEventNames]).
  *
- * Тест, который просто сравнивает [LifecycleEventNames.FOREGROUND] с литералом
- * `"onResume"`, ничего не фиксирует: он падает, только если константу и тест
- * правят в одном и том же коммите, — то есть никогда на практике. Здесь вместо
- * этого читается исходный текст ОБЕИХ платформенных точек эмиссии
- * ([TimelineRecorder] на Android, [IosLifecycleTimeline] на iOS) и проверяется,
- * что каждая из них передаёт в `record(...)` символ `LifecycleEventNames.*`, а
- * не собственный литерал. Это ловит именно тот регресс, который важен: если
- * кто-то на любой из двух платформ вернёт назад строковый литерал
- * (`"onResume"`/`"onPause"`) вместо общей константы, две платформы разъедутся
- * по словарю, и этот тест упадёт. Живёт в `androidHostTest`, а не в
- * `commonTest`, по той же причине, что и `TapLabelPrivacyTest` /
- * `NoOpTimelineParityTest` — `java.io.File` недоступен для Kotlin/Native
- * test-таргетов.
+ * A test that merely compares [LifecycleEventNames.FOREGROUND] to the literal
+ * `"onResume"` pins nothing: it fails only if the constant and the test
+ * are edited in the same commit, i.e. never in practice. Instead, this
+ * reads the source text of BOTH platform emission points
+ * ([TimelineRecorder] on Android, [IosLifecycleTimeline] on iOS) and checks
+ * that each passes a `LifecycleEventNames.*` symbol to `record(...)`, not
+ * its own literal. This catches exactly the regression that matters: if
+ * someone on either platform brings back a string literal
+ * (`"onResume"`/`"onPause"`) instead of the shared constant, the two platforms drift apart
+ * in vocabulary and this test fails. It lives in `androidHostTest`, not in
+ * `commonTest`, for the same reason as `TapLabelPrivacyTest` /
+ * `NoOpTimelineParityTest`: `java.io.File` is not available to Kotlin/Native
+ * test targets.
  */
 class LifecycleEventNamingTest {
 
@@ -71,13 +71,13 @@ class LifecycleEventNamingTest {
     }
 
     /**
-     * Находит строку, где встречается [marker] (объявление функции/оверрайда),
-     * и требует, чтобы та же строка содержала [expectedConstant]. Обе точки
-     * эмиссии в этом кодовом дереве однострочные (`= record(a, ...)` на
-     * Android, `= record(LifecycleEventNames...)` на iOS), поэтому «та же
-     * строка» — не хрупкое допущение, а факт текущего форматирования; если оно
-     * когда-нибудь изменится, тест упадёт с понятным сообщением, а не молча
-     * пройдёт вхолостую.
+     * Finds the line where [marker] occurs (a function/override declaration)
+     * and requires the same line to contain [expectedConstant]. Both emission
+     * points in this code tree are single-line (`= record(a, ...)` on
+     * Android, `= record(LifecycleEventNames...)` on iOS), so "the same
+     * line" is not a fragile assumption but a fact of the current formatting; if it
+     * ever changes, the test fails with a clear message instead of silently
+     * passing vacuously.
      */
     private fun assertLineReferencesConstant(
         source: String,

@@ -2,6 +2,10 @@
 
 package io.snapbug.sdk.debugfeedback.internal
 
+import io.snapbug.reportpackage.ReportSource
+import io.snapbug.sdk.debugfeedback.consent.IosConsent
+import io.snapbug.sdk.debugfeedback.reports.ReportDraftFactory
+import kotlinx.io.files.Path
 import io.snapbug.annotation.Annotation
 import io.snapbug.annotation.AnnotationColorScheme
 import io.snapbug.annotation.editorColors
@@ -24,6 +28,9 @@ import io.snapbug.sdk.debugfeedback.flow.FlowDecisions
 import io.snapbug.sdk.debugfeedback.platform.IosAudioRecorder
 import io.snapbug.sdk.debugfeedback.reports.IosReportSubmission
 import io.snapbug.sdk.debugfeedback.reports.reportSendScope
+import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
+import io.snapbug.sdk.debugfeedback.reports.resetReportChoices
+import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
 import io.snapbug.sdk.debugfeedback.sheet.SheetLink
 import io.snapbug.sdk.debugfeedback.sheet.sdkSheetStrings
 import io.snapbug.sdk.debugfeedback.sheet.sheetLinks
@@ -61,10 +68,10 @@ import platform.UIKit.UIModalPresentationFullScreen
 import platform.UIKit.UIViewController
 
 /**
- * Ссылки и переключатель шейка шторки полного SDK на iOS — двойник Android
- * `rememberSdkSheetExtras`: «Задачи» (со счётчиком решений, ждущих человека), «Спросить AI» при
- * связи с десктопом, «Подключить» без неё. Ссылки открывают экраны SDK поверх шторки (окна
- * уровнем выше) — закрыв их, человек видит шторку с тем же текстом.
+ * Links and the shake toggle of the full-SDK sheet on iOS, the twin of Android
+ * `rememberSdkSheetExtras`: "Tasks" (with a count of decisions waiting for a human), "Ask AI" when
+ * connected to the desktop, "Connect" when not. Links open SDK screens on top of the sheet (windows
+ * one level higher); after closing them the user sees the sheet with the same text.
  */
 internal class SheetLinkActions(
     val onIssues: () -> Unit,
@@ -89,7 +96,7 @@ private fun sheetLinkList(links: SheetLinkActions, connected: Boolean, pending: 
         }
     }
 
-/** Хост может запретить шейк (конфиг, нет акселерометра) — тогда и переключателя нет. */
+/** The host may disable shake (config, no accelerometer); then there is no toggle either. */
 private fun shakeSlot(onToggled: () -> Unit): ReportSheetShake? {
     val shake = SnapbugDebugFeedbackIos.shakeController()
     if (!shake.isAvailable()) return null
@@ -100,7 +107,7 @@ private fun shakeSlot(onToggled: () -> Unit): ReportSheetShake? {
 }
 
 /**
- * Пока шторка открыта, связь с десктопом и счётчик «Задач» живые: [refresh] на каждое изменение.
+ * While the sheet is open, the desktop connection and the "Tasks" count are live: [refresh] on every change.
  */
 private fun CoroutineScope.watchSheetState(refresh: () -> Unit): Job = launch {
     val connection = runCatching { Snapbug.instance?.connectionState }.getOrNull() ?: MutableStateFlow(null)
@@ -109,16 +116,15 @@ private fun CoroutineScope.watchSheetState(refresh: () -> Unit): Job = launch {
 }
 
 /**
- * Шторка отчёта со скриншотом полного SDK на iOS (SNA-268) — двойник Android `AnnotationActivity`:
- * общая UIKit-шторка `:annotation` [ReportSheetController] + слоты полного SDK. Тап по миниатюре —
- * редактор разметки ([AnnotationViewController] в режиме [SheetEditing]: «Готово» возвращает
- * отметки сюда, ✕ отменяет правку). Отметки, голос по отметкам, выбор данных к отчёту и запись
- * микрофона шторки живут здесь.
+ * Full-SDK report sheet with a screenshot on iOS, the twin of Android `AnnotationActivity`:
+ * the shared UIKit sheet from `:annotation` [ReportSheetController] + full-SDK slots. Tapping the thumbnail
+ * opens the markup editor ([AnnotationViewController] in [SheetEditing] mode: "Done" returns
+ * the marks here, ✕ cancels the edit). Marks, per-mark voice, choosing report data and the sheet's
+ * microphone recording live here.
  *
- * «Отправить» — путь прежней кнопки редактора: согласие (сид из хранилища, правки в листе
- * «Данные к отчёту», локальный override), клипы по отметкам, описание с комментариями стрелок,
- * [IosReportSubmission.screenshotDraft]; запись микрофона уходит звуком отчёта, как раньше
- * «Голосовая заметка» меню пузыря.
+ * "Send": consent (seed from storage, edits in the
+ * "Report data" sheet, local override), per-mark clips, description with arrow comments,
+ * [IosReportSubmission.screenshotDraft]; the microphone recording goes out as the report audio.
  */
 internal class ScreenshotReportSheet(
     private val taskId: String,
@@ -128,10 +134,15 @@ internal class ScreenshotReportSheet(
     private val links: SheetLinkActions,
     private val onAskAiWithScreenshot: (path: String) -> Unit,
     private val onRecordVideo: () -> Unit,
-    /** Шторка закрыта (любой исход) — хост убирает её окно и возвращает пузырь. */
+    /** Sheet closed (any outcome): the host removes its window and brings the bubble back. */
     private val onClosed: () -> Unit,
     private val onResult: (String) -> Unit,
 ) {
+    init {
+        // The sheet is created as it opens: no type/project left by another screen rides along.
+        resetReportChoices()
+    }
+
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     private val consentStore = createConsentStore()
     private val seedChecks: Map<ReportDataCategory, Boolean> =
@@ -139,26 +150,24 @@ internal class ScreenshotReportSheet(
     private var checks: Map<ReportDataCategory, Boolean> = seedChecks
     private var marks: List<Annotation> = emptyList()
     private val voice = AnnotationVoice()
-    /** Открытый редактор разметки; `null` — закрыт. */
     private var editor: UIViewController? = null
     private var sending = false
     private var closed = false
 
-    // Микрофон шторки — бывшая «Голосовая заметка».
     private val noteRecorder = IosAudioRecorder()
     private var noteRecording = false
     private var noteStartedAt = 0.0
     private var noteSeconds = 0
     private var noteTimer: NSTimer? = null
     private var notePath: String? = null
-    /** Десктоп распознаёт запись шторки — текст ляжет в описание ([transcribeNote]). */
+    /** The desktop transcribes the sheet recording; the text goes into the description ([transcribeNote]). */
     private var noteTranscribing = false
-    /** Растёт на каждую новую/выброшенную запись: опоздавший текст старой записи не вставляется. */
+    /** Bumped on every new/discarded recording: late text from an old recording is not inserted. */
     private var noteGeneration = 0
 
     /**
-     * Ссылки открывают экраны SDK поверх шторки: запись микрофона шторки сначала
-     * останавливается (и остаётся в черновике) — иначе она писала бы под «Задачами» до потолка.
+     * Links open SDK screens on top of the sheet: the sheet's microphone recording is stopped
+     * first (and stays in the draft), otherwise it would keep recording under "Tasks" until the cap.
      */
     private val linksStoppingNote = SheetLinkActions(
         onIssues = { endNote(); links.onIssues() },
@@ -205,18 +214,16 @@ internal class ScreenshotReportSheet(
         if (!closed) controller.setExtras(extras())
     }
 
-    // ── Редактор ────────────────────────────────────────────────────────
-
     private fun openEditor() {
         if (sending || closed || editor != null) return
         endNote()
-        // ✕ откатывает и голос: клипы этой правки в отчёт не идут, как и её отметки.
+        // ✕ also rolls back voice: this edit's clips do not go into the report, same as its marks.
         val beforeEdit = voice.checkpoint()
         val opened = AnnotationViewController(
             screenshotImage = image,
             initialChecks = checks,
             onSend = { _, _, _, _, _, _ -> },
-            // ✕ — отмена правки: отметки и клипы остаются как до неё.
+            // ✕ cancels the edit: marks and clips stay as they were before it.
             onDismiss = {
                 voice.rollback(beforeEdit)
                 closeEditor()
@@ -236,18 +243,18 @@ internal class ScreenshotReportSheet(
                 },
             ),
             colors = sheetEditorColors(),
-            // Видео вместо скриншота — та же кнопка шторки «Записать видео».
+            // Video instead of a screenshot: the same "Record video" button as on the sheet.
             onRecordVideo = { recordVideoInstead() },
         )
-        // Колбэки редактора ссылаются на шторку, а не на сам редактор: ссылка на него — только
-        // это поле, оно обнуляется при закрытии (иначе редактор держал бы сам себя через ObjC).
+        // Editor callbacks refer to the sheet, not to the editor itself: the only reference to it is
+        // this field, cleared on close (otherwise the editor would retain itself through ObjC).
         editor = opened
         opened.modalPresentationStyle = UIModalPresentationFullScreen
         controller.presentViewController(opened, animated = true, completion = null)
     }
 
     private fun closeEditor() {
-        // Голос снова считает отметки шторки, а не редактора.
+        // Voice counts the sheet's marks again, not the editor's.
         voice.currentAnnotations = { marks }
         voice.onRecordingChanged = null
         val opened = editor ?: return
@@ -255,7 +262,7 @@ internal class ScreenshotReportSheet(
         opened.dismissViewControllerAnimated(true, completion = null)
     }
 
-    /** Миниатюра с отметками — рисуются в размер скриншота, как в отчёте. */
+    /** Thumbnail with marks, drawn at the screenshot size, as in the report. */
     private fun refreshPreview() {
         val drawn = marks
         if (drawn.isEmpty()) {
@@ -268,9 +275,7 @@ internal class ScreenshotReportSheet(
         }
     }
 
-    // ── Микрофон шторки ─────────────────────────────────────────────────
-
-    /** Новая запись заменяет прежнюю. Нет разрешения — спросим; отказали — подсказка. */
+    /** A new recording replaces the previous one. No permission: we ask; denied: a hint. */
     private fun startNote() {
         if (noteRecording || sending) return
         val session = AVAudioSession.sharedInstance()
@@ -298,11 +303,11 @@ internal class ScreenshotReportSheet(
         noteRecording = true
         noteSeconds = 0
         noteStartedAt = NSProcessInfo.processInfo.systemUptime
-        // ~16 Гц: живая волна под полем описания едет от громкости микрофона.
+        // ~16 Hz: the live waveform under the description field follows the microphone level.
         noteTimer = NSTimer.scheduledTimerWithTimeInterval(NOTE_METER_INTERVAL, repeats = true) { _ ->
             val elapsed = NSProcessInfo.processInfo.systemUptime - noteStartedAt
             val seconds = elapsed.toInt()
-            // Потолок прежней заметки: забытая запись не пишет звук бесконечно.
+            // Cap: a forgotten recording does not record audio forever.
             if (elapsed >= NOTE_MAX_SECONDS) {
                 endNote()
                 return@scheduledTimerWithTimeInterval
@@ -317,7 +322,7 @@ internal class ScreenshotReportSheet(
         controller.pushVoiceLevel(Strings.voiceRecording, 0f, formatRecordingTime(0))
     }
 
-    /** Стоп записи шторки; пустой файл (запись не пошла) выбрасывается. */
+    /** Stops the sheet recording; an empty file (recording never started) is discarded. */
     private fun endNote() {
         if (!noteRecording) return
         noteTimer?.invalidate()
@@ -332,8 +337,8 @@ internal class ScreenshotReportSheet(
     }
 
     /**
-     * Текст записи — в поле описания, как на лендинге. Распознаёт десктоп/сервер (Whisper демона),
-     * поэтому только при связи; запись всё равно уходит в отчёт звуком.
+     * The recording's text goes into the description field. The desktop transcribes it, so this
+     * works only when connected; the recording is sent as audio anyway.
      */
     private fun transcribeNote(path: String) {
         if (!connectedNow()) return
@@ -366,8 +371,6 @@ internal class ScreenshotReportSheet(
         notePath = null
     }
 
-    // ── Отправка и закрытие ─────────────────────────────────────────────
-
     private fun send() {
         if (sending) return
         sending = true
@@ -376,13 +379,13 @@ internal class ScreenshotReportSheet(
         val annotations = marks
         val checksSnapshot = checks
         val consentCategories = ConsentSelectionMapper.fromChecks(checksSnapshot).consentCategories
-        // Клипы закрываются по отметкам шторки и упаковываются подряд.
+        // Clips are closed by the sheet's marks and packed in sequence.
         val finished = voice.finish(annotations)
         val description = annotationReportDescription(controller.reportText, annotations)
         val audio = notePath
         notePath = null
-        // Не [scope] шторки: dispose() (скрытие оверлея посреди отправки) отменил бы сборку, и
-        // отчёт, на который уже нажали «Отправить», пропал бы. Отправка доходит до конца сама.
+        // Not the sheet's [scope]: dispose() (hiding the overlay mid-send) would cancel the build, and
+        // a report the user already pressed "Send" on would be lost. Sending runs to completion on its own.
         reportSendScope.launch(Dispatchers.IO) {
             var message: String? = null
             try {
@@ -405,12 +408,14 @@ internal class ScreenshotReportSheet(
                         annotations = finished.annotations,
                         audioPath = audio,
                         voiceClipPaths = finished.clipPaths,
+                        reportType = reportTypeChoice.take(),
+                        projectId = reportProjectChoice.take()?.id,
                     )
                 }
                 message = IosReportSubmission.messageFor(result)
             } finally {
-                // Шторка закрывается в любом исходе, как прежде экран аннотации (уже закрытая
-                // снаружи — только итог).
+                // The sheet closes in any outcome (if it was already closed from outside, only the outcome
+                // is shown).
                 withContext(NonCancellable + Dispatchers.Main) {
                     close(animated = true)
                     message?.let(onResult)
@@ -419,7 +424,7 @@ internal class ScreenshotReportSheet(
         }
     }
 
-    /** «Записать видео»: этот отчёт бросается, запись ведёт пузырь (тап — стоп и шторка с видео). */
+    /** "Record video": this report is dropped, the bubble records (tap stops and shows the sheet with the video). */
     private fun recordVideoInstead() {
         if (sending) return
         voice.release()
@@ -427,14 +432,14 @@ internal class ScreenshotReportSheet(
         close(animated = true) { onRecordVideo() }
     }
 
-    /** ✕ и свайп вниз: клипы и запись выбрасываются. */
+    /** ✕ and swipe down: clips and the recording are discarded. */
     private fun discardAndClose() {
         voice.release()
         discardNote()
         finish()
     }
 
-    /** Снаружи: скрытие оверлея / новый отчёт поверх. */
+    /** From outside: overlay hidden / a new report on top. */
     fun dispose() {
         if (closed) return
         voice.release()
@@ -472,27 +477,30 @@ internal class ScreenshotReportSheet(
 }
 
 /**
- * Шторка отчёта с видео (SNA-268) — двойник Android `RecorderActivity` в состоянии `Sheet`: первый
- * кадр, описание, «Отправить». Тап по кадру — просмотр с ключевыми моментами ([onOpenPreview]),
- * «Отправить» — черновик на десктопе и ревью ([onSend]); моменты возвращаются в [setMarkers].
+ * Video report sheet, the twin of Android `RecorderActivity` in the `Sheet` state: first
+ * frame, description, "Send". Send packs the whole video; the desktop cuts it into frames by the
+ * voice track, so the phone does no frame work.
  */
 internal class VideoReportSheet(
     private val videoPath: String,
     private val links: SheetLinkActions,
-    private val onOpenPreview: (markers: List<Long>, description: String) -> Unit,
-    private val onSend: (markers: List<Long>, description: String) -> Unit,
     private val onClosed: () -> Unit,
+    private val onResult: (String) -> Unit,
 ) {
+    init {
+        // The sheet is created as it opens: no type/project left by another screen rides along.
+        resetReportChoices()
+    }
+
     private val scope = CoroutineScope(Dispatchers.Main + Job())
-    private var markers: List<Long> = emptyList()
     private var closed = false
-    private val frame: UIImage = videoFrame(videoPath) ?: placeholderFrame()
+    private var sending = false
 
     val controller: ReportSheetController = ReportSheetController(
-        preview = frame,
+        preview = videoFrame(videoPath) ?: placeholderFrame(),
         strings = sdkSheetStrings(video = true),
-        onMarkUp = { onOpenPreview(markers, controller.reportText) },
-        onSend = { description -> onSend(markers, description) },
+        onMarkUp = null,
+        onSend = ::send,
         onDismissed = ::finish,
         extras = extras(),
         previewIsVideo = true,
@@ -510,20 +518,48 @@ internal class VideoReportSheet(
         videoAttached = Strings.sheetVideoAttached,
     )
 
-    fun setMarkers(value: List<Long>) {
-        markers = value
-        controller.setPreview(frame, value.size)
+    private fun send(description: String) {
+        if (sending) return
+        sending = true
+        controller.setSending(true)
+        val config = SnapbugDebugFeedbackIos.currentConfig()
+        // Not the sheet's [scope]: hiding the overlay mid-send must not lose a report already sent.
+        reportSendScope.launch(Dispatchers.IO) {
+            var message: String? = null
+            try {
+                val result = IosReportSubmission.buildAndSubmit { temporary ->
+                    temporary.add(videoPath)
+                    val reportId = IosReportSubmission.reportIdFor(generateTaskId())
+                    val consentCategories = IosConsent.resolveCategories()
+                    val extraFiles = IosConsent.collect(reportId, consentCategories)
+                    extraFiles.forEach { temporary.add(it.localPath) }
+                    ReportDraftFactory.draft(
+                        reportId = reportId,
+                        source = ReportSource.IOS_SDK,
+                        config = config,
+                        description = description,
+                        consentCategories = consentCategories,
+                        video = Path(videoPath),
+                        extraFiles = extraFiles,
+                        temporaryFiles = temporary.toList(),
+                        reportType = { reportTypeChoice.take() },
+                        projectId = { reportProjectChoice.take()?.id },
+                    )
+                }
+                message = IosReportSubmission.messageFor(result)
+            } finally {
+                withContext(NonCancellable + Dispatchers.Main) {
+                    dispose()
+                    message?.let(onResult)
+                }
+            }
+        }
     }
 
-    /** Описание, правленое на экране видео, — обратно в поле шторки. */
-    fun setDescription(value: String) {
-        controller.setReportText(value)
-    }
-
-    /** Экран видео закрыт (отправлено или брошено) — шторка уходит вместе с ним. */
+    /** From outside (overlay hidden, a new report on top) or after sending: the sheet goes away. */
     fun dispose() {
         if (closed) return
-        controller.presentingViewController?.dismissViewControllerAnimated(false, completion = null)
+        controller.presentingViewController?.dismissViewControllerAnimated(true, completion = null)
         finish()
     }
 
@@ -535,7 +571,7 @@ internal class VideoReportSheet(
     }
 }
 
-/** Скриншот с вшитыми отметками — для миниатюры шторки. */
+/** Screenshot with baked-in marks, for the sheet thumbnail. */
 private fun renderedImage(path: String, annotations: List<Annotation>): UIImage? {
     val data = NSFileManager.defaultManager.contentsAtPath(path) ?: return null
     val bytes = ByteArray(data.length.toInt())
@@ -546,7 +582,7 @@ private fun renderedImage(path: String, annotations: List<Annotation>): UIImage?
     return UIImage.imageWithData(out)
 }
 
-/** Первый кадр видео для миниатюры; не вышел — `null`. */
+/** First video frame for the thumbnail; `null` if it could not be taken. */
 private fun videoFrame(path: String): UIImage? = runCatching {
     val asset = AVURLAsset(uRL = NSURL.fileURLWithPath(path), options = null)
     val generator = AVAssetImageGenerator(asset = asset).apply {
@@ -557,7 +593,6 @@ private fun videoFrame(path: String): UIImage? = runCatching {
     UIImage.imageWithCGImage(image).also { CGImageRelease(image) }
 }.getOrNull()
 
-/** Графитовая заглушка 9:16, когда кадр не достать. */
 private fun placeholderFrame(): UIImage =
     UIGraphicsImageRenderer(size = CGSizeMake(90.0, 160.0)).imageWithActions { context ->
         SnapbugInk.colorWithAlphaComponent(0.2).setFill()
@@ -573,12 +608,12 @@ private fun isNonEmptyFile(path: String): Boolean {
     return ((attrs[platform.Foundation.NSFileSize] as? platform.Foundation.NSNumber)?.longLongValue ?: 0L) > 0L
 }
 
-/** Потолок записи из шторки — тот же, что был у голосовой заметки пузыря. */
+/** Cap on a sheet recording. */
 private const val NOTE_MAX_SECONDS = 5 * 60.0
 private const val NOTE_METER_INTERVAL = 0.06
 
 /**
- * Цвета редактора разметки (SNA-272) — ровно как на Android: графит общего экрана с акцентом темы
- * шторки хоста (`editorColors()`); без своего акцента — [io.snapbug.annotation.AnnotationColorScheme.dark].
+ * Markup editor colors, exactly as on Android: graphite shared screen with the accent of the host
+ * sheet's theme (`editorColors()`); without its own accent, [io.snapbug.annotation.AnnotationColorScheme.dark].
  */
 private fun sheetEditorColors(): AnnotationColorScheme = SnapbugDebugFeedbackIos.resolvedSheetTheme().editorColors()

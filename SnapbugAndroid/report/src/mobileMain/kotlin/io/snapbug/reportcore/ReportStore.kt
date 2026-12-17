@@ -22,7 +22,7 @@ import kotlin.time.Clock
 class StoredReport(
     val reportId: String,
     val state: ReportState,
-    /** `null` — пакет не читается: показать «повреждён», дать удалить. */
+    /** `null` if the package can't be read: show it as corrupt and let the user delete it. */
     val manifest: ReportManifest?,
     val thumbnail: ByteArray?,
 ) {
@@ -32,14 +32,14 @@ class StoredReport(
 @InternalSnapbugApi
 class ReportListing(
     val reports: List<StoredReport>,
-    /** Неотправленные одни занимают больше лимита: «мало места, есть неотправленные». */
+    /** Unsent reports alone exceed the size limit ("low space, unsent reports"). */
     val lowSpaceWithPending: Boolean,
 )
 
 /**
- * Готовые пакеты `<reportId>.snapbug` и их состояние отправки (`state.json`). Отдельного
- * индекса с копией данных нет: список строится из голов пакетов. Все операции
- * сериализованы мьютексом и идут на IO-диспетчере.
+ * Finished `<reportId>.snapbug` packages and their delivery state (`state.json`). There is no
+ * separate index with copied data: the list is built from package heads. All operations are
+ * serialized by a mutex and run on the IO dispatcher.
  */
 @InternalSnapbugApi
 class ReportStore(
@@ -53,7 +53,6 @@ class ReportStore(
     private val reader = ReportPackageReader(fs)
     private val stateFile = ReportStateFile(fs, Path(dir, STATE_FILE))
     private var states: MutableMap<String, ReportState> = mutableMapOf()
-    /** Пока `false`, прочие публичные методы отказывают: состояние ещё не считано с диска. */
     private var opened = false
 
     fun packagePath(reportId: String): Path {
@@ -61,7 +60,7 @@ class ReportStore(
         return Path(dir, reportId + EXTENSION)
     }
 
-    /** Сверка с диском: `.tmp` удаляются, `sending` → `pending`, пакеты без состояния подхватываются, состояние без пакета выбрасывается. */
+    /** Reconciles with disk: deletes `.tmp`, resets `sending` → `pending`, adopts packages without state, drops state without a package. */
     suspend fun open() = locked {
         fs.createDirectories(dir)
         val onDisk = HashSet<String>()
@@ -91,14 +90,21 @@ class ReportStore(
         opened = true
     }
 
-    suspend fun add(written: WrittenPackage) = locked {
+    /** [projectRoom]: see [ReportState.projectRoom]. */
+    suspend fun add(written: WrittenPackage, projectRoom: String? = null) = locked {
         checkOpened()
         val id = written.manifest.reportId
         require(written.path == packagePath(id)) { "package ${written.path} is not at ${packagePath(id)}" }
-        // Save-before-mutate: `states` меняется только после успешного save, иначе провал
-        // записи на диск оставил бы память с записью, которой на диске ещё нет.
+        // Save-before-mutate: `states` changes only after a successful save, otherwise a failed
+        // write would leave an in-memory entry that isn't on disk.
         val updated = states.toMutableMap()
-        updated[id] = ReportState(ReportStatus.PENDING, written.digest.size, written.digest.sha256, written.manifest.createdAtMs)
+        updated[id] = ReportState(
+            ReportStatus.PENDING,
+            written.digest.size,
+            written.digest.sha256,
+            written.manifest.createdAtMs,
+            projectRoom = projectRoom?.takeIf { written.manifest.projectId != null },
+        )
         stateFile.save(updated)
         states = updated
     }
@@ -112,9 +118,9 @@ class ReportStore(
     }
 
     /**
-     * Кандидаты на отправку, старые первыми. Исключены повреждённые ([ReportState.corrupt]) —
-     * битый файл не должен стопорить очередь остальным — и отвергнутые десктопом
-     * ([ReportState.rejected]) — их повтор только по кнопке, через [clearRejected].
+     * Send candidates, oldest first. Excludes corrupt reports ([ReportState.corrupt]), so a broken
+     * file can't block the queue, and reports rejected by the desktop ([ReportState.rejected]),
+     * which are retried only via [clearRejected].
      */
     suspend fun pendingOldestFirst(): List<String> = locked {
         checkOpened()
@@ -128,23 +134,22 @@ class ReportStore(
         states[reportId]
     }
 
-    /** Безусловный перевод в `sending` (для тестов состояния); очередь берёт отчёт через [claimForSending]. */
+    /** Unconditionally marks `sending` (for state tests); the queue uses [claimForSending]. */
     suspend fun markSending(reportId: String) = update(reportId) { it.copy(status = ReportStatus.SENDING) }
 
     /**
-     * Берёт отчёт в отправку: `pending` (не `corrupt` и не `rejected`) → `sending` одним захватом
-     * мьютекса и возвращает новое состояние; иначе (удалён, уже `sending`/`sent`, повреждён,
-     * отвергнут десктопом) — `null`.
-     * Отдельные `state()` и [markSending] оставляли окно: [deleteUnlessSending] между ними
-     * удалял ещё `pending` отчёт, а транспорт получал size/sha256 уже удалённого пакета.
-     * Вызывает только очередь.
+     * Claims a report for sending: `pending` (not `corrupt`, not `rejected`) → `sending` under one
+     * mutex hold, returning the new state; otherwise (deleted, already `sending`/`sent`, corrupt,
+     * rejected) returns `null`. Separate `state()` and [markSending] calls would leave a window in
+     * which [deleteUnlessSending] removes the report and the transport gets size/sha256 of a
+     * deleted package. Called only by the queue.
      */
     suspend fun claimForSending(reportId: String): ReportState? = locked {
         checkOpened()
         val current = states[reportId] ?: return@locked null
         if (!current.isSendable()) return@locked null
         val claimed = current.copy(status = ReportStatus.SENDING)
-        // Save-before-mutate, как в update().
+        // Save-before-mutate, as in update().
         val updated = states.toMutableMap()
         updated[reportId] = claimed
         stateFile.save(updated)
@@ -152,7 +157,7 @@ class ReportStore(
         claimed
     }
 
-    /** Ставит `sent` и сразу применяет лимит объёма: старейшие уже отправленные могут быть удалены. */
+    /** Marks `sent` and applies the size limit right away: the oldest sent reports may be deleted. */
     suspend fun markSent(reportId: String) = locked {
         checkOpened()
         val current = states[reportId] ?: return@locked
@@ -161,30 +166,29 @@ class ReportStore(
         stateFile.save(states)
     }
 
-    /** Временная неудача: `pending` с причиной, автоматический проход повторит отчёт на следующем подключении. */
+    /** Transient failure: `pending` with a reason; the next connection retries it automatically. */
     suspend fun markFailed(reportId: String, error: String) = update(reportId) {
         it.copy(status = ReportStatus.PENDING, attempts = it.attempts + 1, lastError = error, rejected = false)
     }
 
     /**
-     * Окончательный отказ десктопа: `pending` с причиной и признаком [ReportState.rejected] —
-     * одной записью, чтобы между «pending» и «rejected» не было окна, в котором проход очереди
-     * успел бы взять отчёт снова.
+     * Final rejection by the desktop: `pending` with a reason and [ReportState.rejected] in one
+     * write, so a queue pass can't pick the report up between the two.
      */
     suspend fun markRejected(reportId: String, reason: String) = update(reportId) {
         it.copy(status = ReportStatus.PENDING, attempts = it.attempts + 1, lastError = reason, rejected = true)
     }
 
     /**
-     * «Отправить снова»: снимает [ReportState.rejected] со всех отвергнутых, и следующий проход
-     * очереди берёт их наравне с остальными `pending`. [ReportState.lastError] остаётся — бейдж
-     * «не отправлено» с причиной держится до новой попытки. Ничего не поменялось — диск не трогается.
+     * "Send again": clears [ReportState.rejected], so the next queue pass treats those reports like
+     * any other `pending`. [ReportState.lastError] is kept so the "not sent" badge shows the reason
+     * until the next attempt. Does not touch disk if nothing changed.
      */
     suspend fun clearRejected(reportId: String? = null) = locked {
         checkOpened()
         fun targets(id: String, state: ReportState) = state.rejected && (reportId == null || id == reportId)
         if (states.none { (id, state) -> targets(id, state) }) return@locked
-        // Save-before-mutate, как в update().
+        // Save-before-mutate, as in update().
         val updated = states.mapValues { (id, state) -> if (targets(id, state)) state.copy(rejected = false) else state }
             .toMutableMap()
         stateFile.save(updated)
@@ -198,9 +202,9 @@ class ReportStore(
     }
 
     /**
-     * Как [delete], но отказывает (`false`), если отчёт сейчас `sending`. Проверка и удаление —
-     * под одним мьютексом: между ними очередь не успеет взять отчёт в отправку
-     * ([claimForSending] ждёт того же мьютекса), и транспорт не останется без файла посреди передачи.
+     * Like [delete], but refuses (`false`) if the report is `sending`. Check and delete run under one
+     * mutex hold, so the queue can't claim the report in between ([claimForSending] waits on the
+     * same mutex) and the transport never loses its file mid-transfer.
      */
     suspend fun deleteUnlessSending(reportId: String): Boolean = locked {
         checkOpened()
@@ -213,8 +217,8 @@ class ReportStore(
     private suspend fun update(reportId: String, change: (ReportState) -> ReportState) = locked {
         checkOpened()
         val current = states[reportId] ?: return@locked
-        // Save-before-mutate, как в add(): провал stateFile.save() не должен оставить states
-        // с записью, которой на диске ещё нет.
+        // Save-before-mutate, as in add(): a failed stateFile.save() must not leave `states`
+        // with an entry that isn't on disk.
         val updated = states.toMutableMap()
         updated[reportId] = change(current)
         stateFile.save(updated)
@@ -225,12 +229,12 @@ class ReportStore(
 
     private fun ReportState.isSendable(): Boolean = status == ReportStatus.PENDING && !corrupt && !rejected
 
-    /** Удаляет старейшие `sent`, пока общий объём больше лимита. `pending`/`sending` не трогает никогда. */
+    /** Deletes the oldest `sent` reports while the total exceeds the limit. Never touches `pending`/`sending`. */
     private fun enforceLimit() {
         var total = states.values.sumOf { it.size }
         if (total <= maxBytes) return
-        // Пары, а не Map.Entry: запись в Kotlin/Native HashMap становится недействительной после
-        // states.remove, и чтение её ключа в цикле бросает ConcurrentModificationException.
+        // Pairs, not Map.Entry: a Kotlin/Native HashMap entry becomes invalid after states.remove,
+        // and reading its key in the loop throws ConcurrentModificationException.
         val victims = states.filter { it.value.status == ReportStatus.SENT }
             .map { it.key to it.value }
             .sortedBy { it.second.sentAtMs ?: 0L }
@@ -244,9 +248,8 @@ class ReportStore(
 
     private fun adopt(id: String): ReportState {
         val path = packagePath(id)
-        // Повреждённый или недоступный файл не должен ронять open(): подхватываем как pending
-        // с нулевым отпечатком, помечаем corrupt (очередь его не отправляет), list() покажет
-        // его повреждённым через read().
+        // A broken or unreadable file must not crash open(): adopt it as pending with an empty
+        // digest and mark it corrupt (the queue never sends it); list() shows it as corrupt.
         val digest = try {
             PackageDigest.of(path, fs)
         } catch (e: IOException) {

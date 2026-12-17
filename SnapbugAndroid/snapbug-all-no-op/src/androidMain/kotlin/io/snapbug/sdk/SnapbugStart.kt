@@ -31,6 +31,7 @@ class SnapbugStartConfig internal constructor() {
     fun database(configure: DatabaseNoOpConfig.() -> Unit) {}
     fun debugFeedback(configure: DebugFeedbackNoOpConfig.() -> Unit) {}
     fun deeplinks(configure: DeeplinksNoOpConfig.() -> Unit) {}
+    fun network(configure: NetworkNoOpConfig.() -> Unit) {}
 }
 
 /** No-op stub matching [SnapbugDeeplinksConfig] API surface. */
@@ -48,6 +49,16 @@ class DeeplinkNoOpBuilder {
     var label: String? = null
     var description: String? = null
     fun param(name: String, autoComplete: List<String> = emptyList()) = Unit
+}
+
+/** No-op stub matching [SnapbugNetworkConfig] API surface. */
+class NetworkNoOpConfig {
+    var badQualityConfig: io.snapbug.sdk.network.core.model.BadQualityConfig? = null
+    val mocks = mutableListOf<io.snapbug.sdk.network.core.model.MockNetworkResponse>()
+    var captureImageBytes: Boolean = true
+    var maxImageBytesSize: Long = 512_000L
+    val redactHeaders: MutableSet<String> = mutableSetOf()
+    val redactFields: MutableSet<String> = mutableSetOf()
 }
 
 /** No-op stub matching [SnapbugCrashReporterConfig] API surface. */
@@ -81,7 +92,7 @@ class DebugFeedbackNoOpConfig {
     var showBubbleOnStart: Boolean by this::alwaysShowBubble
 
     /**
-     * Colors of the report sheet (SNA-272): `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
+     * Colors of the report sheet: `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
      * (follows the device's dark mode) or `ReportSheetTheme.fromAccent(0xFF0A84FF)` — a palette
      * around your brand color, its text kept ≥ 4.5:1. The accent also tints the annotation editor.
      * `null` (default) — `<meta-data>` `ai.snapbug.SHEET_THEME` / `ai.snapbug.ACCENT`, else graphite.

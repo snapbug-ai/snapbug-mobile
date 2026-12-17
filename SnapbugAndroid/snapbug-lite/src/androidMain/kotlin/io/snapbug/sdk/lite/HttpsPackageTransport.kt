@@ -15,17 +15,12 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Uploads a `.snapbug` package to the License Server inbox (`POST /api/inbox?reportId=…`),
- * the only delivery path `snapbug-lite` has — there is no desktop/relay channel in the
- * release build. The `sha256` parameter of [PackageTransport.deliver] is accepted for
- * interface compatibility but unused: the server does not ask for it.
+ * Uploads a `.snapbug` package to the server inbox (`POST /api/inbox?reportId=…`), the only
+ * delivery path `snapbug-lite` has. `sha256` is unused: the server does not ask for it.
  *
- * Outcome mapping drives [io.snapbug.reportcore.ReportQueue] retry behaviour: 2xx is the only
- * [DeliveryOutcome.Delivered]; 4xx other than 408/429 is a [DeliveryOutcome.Rejected] (a
- * malformed or unauthenticated request can never succeed by retrying); 3xx, 408, 429, 5xx and
- * any [IOException] (including "connection refused") are [DeliveryOutcome.Failed] — transient,
- * the package stays `pending` for the next attempt. Redirects are never followed
- * (`instanceFollowRedirects = false`) — a 3xx is just another transient failure.
+ * 2xx is [DeliveryOutcome.Delivered]; 4xx other than 408/429 is [DeliveryOutcome.Rejected]
+ * (retrying cannot help); 3xx, 408, 429, 5xx and any [IOException] are transient
+ * [DeliveryOutcome.Failed], and the package stays pending. Redirects are never followed.
  */
 internal class HttpsPackageTransport(
     private val serverUrl: String,
@@ -40,7 +35,6 @@ internal class HttpsPackageTransport(
             try {
                 connection.requestMethod = "POST"
                 connection.doOutput = true
-                // A 3xx on a POST is never silently followed — it is mapped to Failed below.
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = timeoutMs
                 connection.readTimeout = timeoutMs
@@ -83,14 +77,13 @@ internal class HttpsPackageTransport(
         }
     }
 
-    /** Reads (and discards) the response/error stream so the connection can be released
-     *  back to the pool — a connection whose stream is never consumed is never released. */
+    /** A connection whose stream is never consumed is never released back to the pool. */
     private fun drainQuietly(connection: HttpURLConnection) {
         runCatching {
             (connection.errorStream ?: connection.inputStream)?.use { stream ->
                 val buffer = ByteArray(COPY_BUFFER)
                 while (stream.read(buffer) != -1) {
-                    // discard — only draining to let the connection be released
+                    // discard
                 }
             }
         }

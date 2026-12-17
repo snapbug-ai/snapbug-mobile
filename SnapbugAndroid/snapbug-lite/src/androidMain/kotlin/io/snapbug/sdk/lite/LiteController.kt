@@ -34,19 +34,15 @@ import java.util.WeakHashMap
 
 private const val TAG = "SnapbugLite"
 
-/** Normal, install-time permission the HOST app must declare (not `snapbug-lite`'s own
- *  manifest — that stays INTERNET-only) to use `ai.snapbug.SCREENSHOT_PROMPT` on API 34+. */
+/** Install-time permission the host app must declare itself (`snapbug-lite`'s manifest stays
+ *  INTERNET-only) to use `ai.snapbug.SCREENSHOT_PROMPT` on API 34+. */
 private const val PERMISSION_DETECT_SCREEN_CAPTURE = "android.permission.DETECT_SCREEN_CAPTURE"
 
 /**
- * Tracks whether the host app is currently in the foreground, counting started-but-not-yet-
- * stopped activities — the same shape `androidx.lifecycle.ProcessLifecycleOwner` uses, kept as
- * a tiny local copy so `snapbug-lite` does not need a new dependency for it. A rotation or an
- * activity-to-activity handoff starts the new activity before stopping the old one, so the
- * count never touches zero in between — only the LAST started activity stopping flips it back.
- *
- * Pure counting logic, deliberately separated from [LiteController] so it is unit-testable
- * without any Android framework class.
+ * Tracks whether the host app is in the foreground by counting started-but-not-stopped
+ * activities, like `ProcessLifecycleOwner` but without the extra dependency. Rotations and
+ * activity handoffs start the new activity before stopping the old one, so the count never
+ * hits zero in between.
  */
 internal class ForegroundTracker {
     private var startedCount = 0
@@ -68,21 +64,13 @@ internal class ForegroundTracker {
 
 /**
  * Process-singleton runtime for `snapbug-lite`: shake/`report()` → screenshot → annotate →
- * `.snapbug` package → durable queue → HTTPS upload. One instance for the whole process —
- * [start] is idempotent, and the delivery pipeline ([store]/[queue]/[runtime]) is built once
- * and lives in an app-scoped [scope] for as long as the process does, independent of any one
- * `Activity` (including `LiteReportActivity` itself opening and closing).
+ * `.snapbug` package → durable queue → HTTPS upload. [start] is idempotent; the delivery
+ * pipeline lives in an app-scoped [scope], independent of any `Activity`.
  *
- * Connectivity has exactly one signal here, [connected]: "the host app is currently in the
- * foreground" (see [ForegroundTracker]). There is no `ACCESS_NETWORK_STATE` permission in this
- * release-only manifest (by design — see `constraints.md`/`AGENTS.md`), so actual reachability
- * is simply discovered by trying: [io.snapbug.reportcore.ReportQueue.launchIn] flushes once on
- * every `false→true` transition of [connected] (foreground), and
- * [io.snapbug.reportcore.ReportQueue.onReportAdded] flushes immediately when a new report is
- * submitted while already in the foreground. A transient [io.snapbug.reportcore.DeliveryOutcome.Failed]
- * (including "no network") therefore retries on the NEXT foreground transition (background
- * then foreground again) and on the next `submit()` call made while foreground — both already
- * covered without any extra polling or timer.
+ * The only connectivity signal is [connected] = "app is in the foreground". The manifest has
+ * no `ACCESS_NETWORK_STATE` by design, so reachability is discovered by trying: the queue
+ * flushes on every background→foreground transition and on each submit while in the
+ * foreground. A failed delivery (including "no network") retries on the next of either.
  */
 internal object LiteController {
 
@@ -92,12 +80,8 @@ internal object LiteController {
     private lateinit var queue: ReportQueue
     private lateinit var runtime: LiteRuntime
 
-    /** Catches any exception that otherwise escapes a child of [scope] uncaught (e.g. from
-     *  [android.app.Application.ActivityLifecycleCallbacks] launches) — without this, an
-     *  uncaught exception here (disk full, corrupt state file, …) would propagate past
-     *  [SupervisorJob] and crash the HOST app, which never asked for any of this. [startInternal]
-     *  additionally wraps [ReportStore.open] itself in try/catch (see [storeOpenFailed]) so a
-     *  failure there is handled, not merely logged after already escaping. */
+    /** Without this, an uncaught exception in [scope] (disk full, corrupt state file, …) would
+     *  propagate past [SupervisorJob] and crash the host app. */
     private val exceptionHandler = CoroutineExceptionHandler { _, e ->
         Log.w(TAG, "snapbug-lite: uncaught exception in its app-scoped coroutine", e)
     }
@@ -107,71 +91,46 @@ internal object LiteController {
     private val foregroundTracker = ForegroundTracker()
     private val shake = LiteShake(onShake = { onShake() })
 
-    /** Completed once, by [startInternal]'s coroutine, with whether [ReportStore.open] actually
-     *  succeeded. `report()`/`sendReport` await this (see [awaitUsableRuntime]/
-     *  [awaitUsableStoreDir]) instead of racing it — a send right after
-     *  [ensureStartedForProcessDeath] (which returns before `open()` has necessarily finished)
-     *  must not fail with a generic "store is not available" error just because it ran first. */
+    /** Completed with whether [ReportStore.open] succeeded. Senders await it instead of racing
+     *  it: [ensureStartedForProcessDeath] returns before `open()` has finished. */
     private val storeOpened = CompletableDeferred<Boolean>()
 
-    /** `true` once [ReportStore.open] has failed — from then on `snapbug-lite` is permanently
-     *  inert for this process: [report] logs and no-ops, same as "not started" (see
-     *  [isUsable]). There is no retry: a failed `open()` almost always means a broken
-     *  filesystem (disk full, permissions) that will not fix itself mid-process. */
+    /** Once [ReportStore.open] fails, `snapbug-lite` stays inert for the process. No retry: a
+     *  failed `open()` almost always means a broken filesystem that will not fix itself. */
     @Volatile private var storeOpenFailed = false
 
-    /** Whether the delivery pipeline is actually usable right now — [started] alone is not
-     *  enough: it is set as soon as the config/store/queue/runtime objects exist, before
-     *  [ReportStore.open] (async, in [startInternal]'s coroutine) has even run once. */
+    /** [started] alone is not enough: it is set before the async [ReportStore.open] has run. */
     private fun isUsable(): Boolean = started && !storeOpenFailed
 
-    /** Weak: a resumed `Activity` must never be kept alive by this singleton. `null` once the
-     *  activity it points to has paused and nothing has resumed yet (app backgrounded, or mid
-     *  transition) — [report] treats that the same as "resumed activity is `LiteReportActivity`":
-     *  nothing to screenshot. */
+    /** Weak so this singleton never leaks an `Activity`; `null` while nothing is resumed. */
     @Volatile private var resumedActivity: WeakReference<Activity>? = null
 
-    /** Only populated on API 34+, and only while [LiteConfig.screenshotPrompt] is on — see
-     *  [registerScreenCapturePrompt]. */
     private val screenCaptureCallbacks = WeakHashMap<Activity, Any>()
 
-    /** Logs the missing-permission warning (see [shouldRegisterScreenCapturePrompt]) once per
-     *  process rather than on every single `onActivityResumed`. */
     @Volatile private var warnedMissingScreenCapturePermission = false
 
-    /** Logs the non-`https://` `ai.snapbug.SERVER` warning (see [LiteConfig.isInsecureServerUrl])
-     *  once per process, in [startInternal]. */
     @Volatile private var warnedInsecureServer = false
-
-    // --- Shake debounce — pure, test-seamed state -------------------------------------------
 
     private var clock: () -> Long = { System.currentTimeMillis() }
     private var reportAction: () -> Unit = { report() }
     private var lastReportMs: Long? = null
     private const val DEBOUNCE_MS = 2_000L
 
-    /** Test-only seam: lets `LiteControllerTest` drive [onShake]'s debounce with a fake clock
-     *  and without triggering the real screenshot → activity flow. Resets the debounce window
-     *  so tests do not leak state into one another. */
+    /** Test seam for [onShake]'s debounce; also resets the debounce window. */
     internal fun configureForTest(clock: () -> Long, reportAction: () -> Unit) {
         this.clock = clock
         this.reportAction = reportAction
         this.lastReportMs = null
     }
 
-    /** Pure: whether [config] has everything [start] needs to actually run. The only thing that
-     *  can be missing is the ingest key — `serverUrl` always has a default (see [LiteConfig]). */
+    /** Only the ingest key can be missing; `serverUrl` always has a default. */
     internal fun shouldStart(config: LiteConfig): Boolean = config.ingestKey != null
 
     /**
-     * Pure: whether an activity whose [Lifecycle.State] is [currentState] (`null` if it is not
-     * a [LifecycleOwner]) should be treated as "already resumed" for seeding purposes.
-     *
-     * Prefers the real lifecycle state over [hasWindowFocus] — `start()` can be called from
-     * `onResume` while a dialog (or any other window) temporarily has window focus, in which
-     * case [hasWindowFocus] alone would wrongly report "not resumed" and seeding would skip the
-     * one `started()` call this activity's eventual single real `onActivityStopped` expects to
-     * balance (see [startInternal]'s seeding comment).
+     * Whether an activity counts as already resumed for seeding ([currentState] is `null` for a
+     * non-[LifecycleOwner]). Prefers the lifecycle state over [hasWindowFocus]: a dialog can
+     * hold window focus while the activity is resumed, and a missed seed would unbalance the
+     * activity's later `onActivityStopped`.
      */
     internal fun isEffectivelyResumed(currentState: Lifecycle.State?, hasWindowFocus: Boolean): Boolean =
         currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: hasWindowFocus
@@ -187,26 +146,20 @@ internal object LiteController {
         reportAction()
     }
 
-    // --- Public API ---------------------------------------------------------------------------
-
-    /** Idempotent: a second call (even from a different `Activity`) is a no-op — one
-     *  `Application`-wide `ActivityLifecycleCallbacks` registration already tracks every
-     *  activity in the process, not just the one passed to [start]. */
+    /** Idempotent: one `Application`-wide callback registration tracks every activity. */
     fun start(activity: Activity) {
         startInternal(activity.application, seedActivity = activity)
     }
 
-    /** Set in code (`debugFeedback { sheetTheme = … }`, SNA-272); wins over the `<meta-data>`. */
+    /** Set in code (`debugFeedback { sheetTheme = … }`); wins over the `<meta-data>`. */
     @Volatile var codeSheetTheme: ReportSheetTheme? = null
 
     /** The report sheet's colors: [codeSheetTheme], else `<meta-data>` ([LiteConfig.sheetTheme]), else graphite. */
     fun sheetTheme(): ReportSheetTheme =
         codeSheetTheme ?: (if (::config.isInitialized) config.sheetTheme else null) ?: ReportSheetTheme.Dark
 
-    /** Captures the currently-resumed activity's window, writes it to a temporary PNG, and
-     *  opens [LiteReportActivity] on it. A no-op (logged, not thrown) when there is nothing
-     *  reportable resumed: either nothing is resumed (app backgrounded) or the resumed activity
-     *  IS [LiteReportActivity] — reporting the report screen itself makes no sense. */
+    /** Screenshots the resumed activity and opens [LiteReportActivity] on it. Logs and no-ops
+     *  when nothing reportable is resumed (app backgrounded, or the report screen itself). */
     fun report() {
         if (!isUsable()) {
             Log.w(TAG, "Snapbug.report() ignored: snapbug-lite is not started (or its report store failed to open)")
@@ -241,16 +194,10 @@ internal object LiteController {
         }
     }
 
-    // --- Used by LiteReportActivity ------------------------------------------------------------
-
     /**
-     * `LiteReportActivity` can be recreated by the system in a fresh process (task resumed from
-     * recents after the app was killed) where nothing has called [start] yet — there is no
-     * `Activity` available to call [start] with at that point, only the recreated activity's
-     * `applicationContext`. This starts the pipeline from that context's `<application>`
-     * meta-data if possible; returns `false` (caller must `finish()`, not crash) if there is no
-     * valid ingest key, or [Context.getApplicationContext] is for some reason not an
-     * [Application].
+     * `LiteReportActivity` can be recreated in a fresh process (resumed from recents after the
+     * app was killed) where [start] was never called. Starts the pipeline from the
+     * `<application>` meta-data; returns `false` (caller must `finish()`) if that is impossible.
      */
     internal fun ensureStartedForProcessDeath(context: Context): Boolean {
         if (started) return true
@@ -262,13 +209,7 @@ internal object LiteController {
 
     internal fun storeDirOrNull(): Path? = if (isUsable()) store.dir else null
 
-    /**
-     * Suspends until [ReportStore.open] has actually finished (succeeded or failed) before
-     * deciding, instead of only checking the synchronous [started] flag like [runtimeOrNull].
-     * [LiteReportActivity.sendReport] uses this: [ensureStartedForProcessDeath] can return
-     * before `open()` has necessarily completed, and a send landing in that window must wait
-     * for the real outcome rather than fail with a generic "store is not available" error.
-     */
+    /** Like [runtimeOrNull], but first waits for [ReportStore.open] to finish. */
     internal suspend fun awaitUsableRuntime(): LiteRuntime? {
         if (!started) return null
         storeOpened.await()
@@ -283,20 +224,14 @@ internal object LiteController {
     }
 
     /**
-     * Runs [block] in the controller's own app-scoped, `Dispatchers.IO` [scope] — NOT the
-     * caller's composition/lifecycle scope. [LiteReportActivity]'s Send handler uses this so
-     * that leaving the report screen (back press, `onDismiss`, the activity finishing for any
-     * reason) cannot cancel an in-flight package write/upload halfway through; a
-     * `rememberCoroutineScope()` in that activity would be cancelled the moment its composition
-     * leaves. Returns `null` (does nothing) if `snapbug-lite` is not started — there is no
-     * `queue`/`runtime` to submit to.
+     * Runs [block] in the app-scoped [scope], not the caller's composition scope, so leaving
+     * the report screen cannot cancel a package write/upload halfway. Returns `null` if not
+     * started.
      */
     internal fun launchInProcessScope(block: suspend CoroutineScope.() -> Unit): Job? {
         if (!started) return null
         return scope.launch(block = block)
     }
-
-    // --- Internals ------------------------------------------------------------------------------
 
     @Synchronized
     private fun startInternal(application: Application, seedActivity: Activity?): Boolean {
@@ -317,8 +252,8 @@ internal object LiteController {
             )
         }
         val dir = Path(File(application.noBackupFilesDir, "snapbug-lite/reports").absolutePath)
-        // Decision: capped at LiteRuntime.DEFAULT_CAP_BYTES (20 MB), not ReportStore's own
-        // 500 MB default — a release build has no report list UI justifying that much history.
+        // Capped well below ReportStore's 500 MB default: a release build has no report list UI
+        // that would justify that much history.
         val newStore = ReportStore(dir, maxBytes = LiteRuntime.DEFAULT_CAP_BYTES)
         val transport = HttpsPackageTransport(cfg.serverUrl, cfg.ingestKey!!)
         val newQueue = ReportQueue(newStore, transport, log = { message, throwable -> Log.w(TAG, message, throwable) })
@@ -332,9 +267,7 @@ internal object LiteController {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Disk full, permissions, a corrupt state file, … — never let this escape and
-                // crash the HOST app (see the exceptionHandler KDoc). snapbug-lite becomes
-                // permanently inert for this process instead: report() logs and no-ops.
+                // Never crash the host app; snapbug-lite becomes inert for this process instead.
                 Log.w(TAG, "snapbug-lite: ReportStore.open failed; snapbug-lite is inert for this process", e)
                 storeOpenFailed = true
                 storeOpened.complete(false)
@@ -344,17 +277,10 @@ internal object LiteController {
             newRuntime.start(connected)
         }
         application.registerActivityLifecycleCallbacks(lifecycleCallbacks)
-        // start()'s Activity may already be resumed (e.g. called later than onCreate, or any
-        // call site past onResume) by the time this registration takes effect — the
-        // Application-wide callbacks above only fire for FUTURE transitions, so a
-        // currently-resumed activity's onStart/onResume are never (re-)delivered.
-        // isEffectivelyResumed prefers the real lifecycle state (correct even with another
-        // window — e.g. a dialog — temporarily stealing window focus, where hasWindowFocus()
-        // would wrongly say "not resumed" and skip seeding); it falls back to hasWindowFocus()
-        // only for a plain Activity that is not a LifecycleOwner. Seeding is exactly ONE
-        // started() call, correctly balanced by that same activity's eventual single real
-        // onActivityStopped — it must NOT be seeded when the activity is merely in onCreate
-        // (neither signal is true there), or the later real onActivityStarted would double-count.
+        // The callbacks only fire for future transitions, so an activity that is already
+        // resumed is seeded with exactly one started() call, balanced by its later
+        // onActivityStopped. Not seeded from onCreate: the real onActivityStarted would then
+        // double-count.
         if (seedActivity != null && isEffectivelyResumed(seedActivity)) {
             resumedActivity = WeakReference(seedActivity)
             connected.value = foregroundTracker.started()
@@ -371,8 +297,7 @@ internal object LiteController {
         null
     }
 
-    /** `false` from [Bitmap.compress] means the file is unusable (or absent) — never hand a
-     *  partially/un-written PNG to [LiteReportActivity]. */
+    /** Returns `null` rather than a partially written PNG. */
     private fun writeScreenshotPng(context: Context, reportId: String, bitmap: Bitmap): File? {
         val dir = File(context.cacheDir, "snapbug-lite").apply { mkdirs() }
         val file = File(dir, "$reportId.png")
@@ -394,13 +319,9 @@ internal object LiteController {
     }
 
     /**
-     * Pure: whether [LiteController] should register the API 34+ screenshot-capture callback.
-     * `registerScreenCaptureCallback` requires the host app to declare the (normal,
-     * install-time) `android.permission.DETECT_SCREEN_CAPTURE` permission — `snapbug-lite`'s own
-     * manifest stays INTERNET-only (see `LiteManifestGuardTest`/`AGENTS.md`), so a host that
-     * turns on `ai.snapbug.SCREENSHOT_PROMPT` without declaring that permission itself must be
-     * degraded gracefully, not crash on every resume (`SecurityException`). See
-     * [LiteConfig.screenshotPrompt]'s KDoc.
+     * `registerScreenCaptureCallback` (API 34+) requires the host app to declare
+     * `DETECT_SCREEN_CAPTURE`; `snapbug-lite`'s manifest stays INTERNET-only. Without the
+     * permission the prompt is skipped instead of throwing `SecurityException` on every resume.
      */
     internal fun shouldRegisterScreenCapturePrompt(
         screenshotPromptEnabled: Boolean,
@@ -433,8 +354,7 @@ internal object LiteController {
             activity.registerScreenCaptureCallback(activity.mainExecutor, callback)
             screenCaptureCallbacks[activity] = callback
         } catch (e: SecurityException) {
-            // Defensive: the permission check above can race a runtime revoke on some OEM
-            // builds (or simply be wrong about a device's enforcement) — never crash for this.
+            // The permission check can be wrong on some OEM builds; never crash for this.
             Log.w(TAG, "registerScreenCaptureCallback denied: ${e.message}")
         }
     }

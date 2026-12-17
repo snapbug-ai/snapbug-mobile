@@ -4,21 +4,21 @@ import io.snapbug.annotation.report.ReportDataCategory
 import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.reportcore.StoredReport
 
-/** Что можно отдать наружу из отчёта через системное «Поделиться». */
+/** What can be handed out of a report via the system "Share". */
 internal enum class ReportShareAction {
-    /** Пакет целиком, файлом `sb_*.zip` ([sharedPackageFileName]) — десктоп импортирует его перетаскиванием в окно. */
+    /** The whole package as an `sb_*.zip` file ([sharedPackageFileName]); the desktop imports it by drag and drop. */
     PACKAGE,
 
-    /** Картинка первого скриншота ([shareableScreenshotPath]). */
+    /** The first screenshot image ([shareableScreenshotPath]). */
     SCREENSHOT,
 }
 
 /**
- * Доступные действия «Поделиться» для отчёта, в порядке показа в меню.
- * Пакет — любому неповреждённому отчёту, в том числе тому, что сейчас отправляется: наружу уходит
- * копия, очередь её не видит. Повреждённый ([isDamaged]) пакет наружу не отдаётся: десктоп его всё
- * равно не примет. Скриншот — только если есть что показать без раскрытия скрытого
- * ([shareableScreenshotPath] не `null`).
+ * "Share" actions available for a report, in menu order.
+ * Package: any undamaged report, including one being sent — a copy goes out, the queue doesn't see
+ * it. A damaged ([isDamaged]) package isn't shared: the desktop wouldn't accept it anyway.
+ * Screenshot: only if there's something to show without revealing hidden content
+ * ([shareableScreenshotPath] not `null`).
  */
 internal fun shareActions(report: StoredReport): List<ReportShareAction> = buildList {
     if (!report.isDamaged) add(ReportShareAction.PACKAGE)
@@ -26,25 +26,23 @@ internal fun shareActions(report: StoredReport): List<ReportShareAction> = build
 }
 
 /**
- * Имя файла пакета в «Поделиться»: `sb_<время>-<хвост>.zip`. Внутри это тот же пакет, что лежит в
- * хранилище как `<reportId>.snapbug`; десктоп принимает оба расширения и узнаёт отчёт по
- * `manifest.json`, а не по имени. `.zip` — чтобы получатель без Snapbug открыл файл архиватором.
+ * Package file name for "Share": `sb_<time>-<tail>.zip`. It's the same package stored as
+ * `<reportId>.snapbug`; the desktop accepts both extensions and recognizes a report by
+ * `manifest.json`, not by name. `.zip` lets a recipient without Snapbug open it with an archiver.
  */
 internal fun sharedPackageFileName(reportId: String): String = "${sharedFileStem(reportId)}.zip"
 
-/** Имя JPEG в «Поделиться скриншотом» — с той же основой, что у пакета. */
 internal fun sharedScreenshotFileName(reportId: String): String = "${sharedFileStem(reportId)}.jpg"
 
-/** `fb-1790524816264-af568c` → `sb_1790524816264-af568c`: префикс Snapbug вместо внутреннего `fb-`. */
+/** `fb-1790524816264-af568c` → `sb_1790524816264-af568c`: a Snapbug prefix instead of the internal `fb-`. */
 private fun sharedFileStem(reportId: String): String = "sb_" + reportId.removePrefix("fb-")
 
-/** MIME пакета в «Поделиться»: это обычный zip. */
 internal const val SHARED_PACKAGE_MIME_TYPE = "application/zip"
 
 /**
- * Категория согласия из манифеста (`consentCategories`, имя [ReportDataCategory]) по-человечески.
- * Незнакомое имя (категория новее этой версии SDK) показывается как есть: в предупреждении
- * о приватности лучше сырое имя, чем молчание.
+ * Human-readable consent category from the manifest (`consentCategories`, a [ReportDataCategory] name).
+ * An unknown name (a category newer than this SDK) is shown as is: in a privacy warning a raw name
+ * beats silence.
  */
 internal fun consentCategoryLabel(name: String): String =
     when (ReportDataCategory.entries.firstOrNull { it.name == name }) {
@@ -58,11 +56,10 @@ internal fun consentCategoryLabel(name: String): String =
     }
 
 /**
- * Текст подтверждения перед отдачей пакета наружу. Пакет несёт исходные скриншоты и данные,
- * согласие на которые давалось для десктопа, — пользователь должен видеть, что именно уйдёт.
- * Скриншоты уже названы в начале текста, поэтому категория `SCREENSHOT` в перечень данных не
- * попадает. Если в отчёте есть размытие ([hasBlur]) — отдельная строка: размыта только
- * отрисованная копия, исходный скриншот в пакете лежит как был.
+ * Confirmation text before handing the package out. The package carries the original screenshots
+ * and data consented for the desktop, so the user must see exactly what leaves. Screenshots are
+ * named at the start, so `SCREENSHOT` isn't repeated in the data list. With blur ([hasBlur]) there's
+ * an extra line: only the rendered copy is blurred, the original screenshot is in the package as is.
  */
 internal fun packageShareWarning(report: StoredReport): String {
     val categories = report.manifest?.consentCategories.orEmpty()

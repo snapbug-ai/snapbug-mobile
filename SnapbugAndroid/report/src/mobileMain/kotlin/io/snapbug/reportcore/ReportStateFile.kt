@@ -10,9 +10,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /**
- * `state.json`: reportId → [ReportState]. Пишется во временный файл и переименовывается.
- * Нечитаемый файл даёт пустую карту: хранилище при открытии пересчитает состояние по
- * самим пакетам (все станут `pending`; десктоп идемпотентен по reportId, повтор безвреден).
+ * `state.json`: reportId → [ReportState]. Written to a temp file and renamed. An unreadable file
+ * yields an empty map: on open the store rebuilds state from the packages themselves (all become
+ * `pending`; the desktop is idempotent by reportId, so a resend is harmless).
  */
 @InternalSnapbugApi
 class ReportStateFile(private val fs: FileSystem, private val file: Path) {
@@ -28,8 +28,8 @@ class ReportStateFile(private val fs: FileSystem, private val file: Path) {
         } catch (e: IllegalArgumentException) {
             emptyMap()
         } catch (e: IOException) {
-            // Файл существует, но не читается (гонка с delete, повреждённая файловая система) —
-            // тот же исход, что и для битого JSON: пустая карта, состояние пересчитается по пакетам.
+            // The file exists but can't be read (race with delete, damaged file system): same as
+            // broken JSON, an empty map; state is rebuilt from the packages.
             emptyMap()
         }
     }

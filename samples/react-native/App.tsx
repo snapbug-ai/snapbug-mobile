@@ -12,17 +12,10 @@ import {
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 
-// NOTE: snapbug-react-native bridge requires native Snapbug SDK to be
-// initialized in the host app's Application class via startSnapbug().
-// For now the demo works standalone — network/analytics/crash calls
-// are sent through the bridge and silently no-op if Snapbug is not init.
-
 import {
   Snapbug,
   patchFetch,
 } from 'snapbug-react-native';
-
-// ─── Snapbug Brand Colors ───────────────────────────────────────────
 
 const SnapbugColors = {
   primary: '#006e2f',
@@ -35,20 +28,16 @@ const SnapbugColors = {
   error: '#ba1a1a',
 };
 
-// ─── Init SDK ───────────────────────────────────────────────────────
-
 Snapbug.start();
 patchFetch();
 
-// Демо Logs-плагина: на iOS console.* форвардится JS-хуком (os_log мимо stdout),
-// на Android то же самое ловится нативным SDK из logcat.
+// Logs plugin demo: on iOS console.* is forwarded by a JS hook (os_log bypasses stdout);
+// on Android the native SDK captures the same output from logcat.
 setTimeout(() => {
   console.log('RN sample: Logs plugin demo — console.log after launch');
   console.warn('RN sample: Logs plugin demo — console.warn after launch');
   console.error('RN sample: Logs plugin demo — console.error after launch');
 }, 3000);
-
-// ─── Data ───────────────────────────────────────────────────────────
 
 interface Product {
   id: number;
@@ -85,8 +74,6 @@ const reviewsFor = (_productId: number): Review[] => [
   {id: 6, author: 'Frank', rating: 4, text: 'Solid build quality. Using it daily.'},
 ];
 
-// ─── Helpers ────────────────────────────────────────────────────────
-
 function logAnalytics(event: string, props: Record<string, string> = {}) {
   Snapbug.analytics('firebase').logEvents([{eventName: event, properties: props}]);
 }
@@ -102,8 +89,6 @@ function Stars({rating, size = 16}: {rating: number; size?: number}) {
     </View>
   );
 }
-
-// ─── App ────────────────────────────────────────────────────────────
 
 type Route =
   | {screen: 'ProductList'}
@@ -152,7 +137,6 @@ function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.container}>
-        {/* Action Buttons */}
         <View style={styles.actionRow}>
           <ActionBtn label="HTTP test" onPress={runHttpTest} />
           <ActionBtn label="POST test" onPress={runPostTest} />
@@ -173,7 +157,6 @@ function App() {
           />
         </View>
 
-        {/* Current Screen */}
         {route.screen === 'ProductList' && (
           <ProductListScreen
             onProductClick={id => navigate({screen: 'ProductDetail', productId: id})}
@@ -207,7 +190,6 @@ function App() {
         )}
         {route.screen === 'About' && <AboutScreen onBack={() => navigate({screen: 'Settings'})} />}
 
-        {/* Toast */}
         {toast && (
           <View style={styles.toast}>
             <Text style={styles.toastText}>{toast}</Text>
@@ -217,8 +199,6 @@ function App() {
     </SafeAreaProvider>
   );
 }
-
-// ─── Screens ────────────────────────────────────────────────────────
 
 function ProductListScreen({onProductClick, onSettingsClick}: {onProductClick: (id: number) => void; onSettingsClick: () => void}) {
   return (
@@ -421,8 +401,6 @@ function AboutScreen({onBack}: {onBack: () => void}) {
   );
 }
 
-// ─── Shared Components ──────────────────────────────────────────────
-
 function BackHeader({title, onBack}: {title: string; onBack: () => void}) {
   return (
     <View style={{flexDirection: 'row', alignItems: 'center', padding: 8}}>
@@ -452,8 +430,6 @@ function SettingRow({label, value, onChange}: {label: string; value: boolean; on
     </View>
   );
 }
-
-// ─── Styles ─────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: SnapbugColors.surface},

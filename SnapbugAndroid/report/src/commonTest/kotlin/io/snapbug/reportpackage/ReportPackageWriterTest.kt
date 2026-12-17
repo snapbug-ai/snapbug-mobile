@@ -82,7 +82,7 @@ class ReportPackageWriterTest {
     @Test
     fun `a failed rename removes the fully written temp file`() {
         val target = Path(dir, "x.snapbug")
-        // Переименование падает, потому что целевой путь это непустая директория.
+        // The rename fails because the target path is a non-empty directory.
         SystemFileSystem.createDirectories(target)
         Path(target, "keep.txt").writeBytes(byteArrayOf(9))
         assertFailsWith<Exception> {
@@ -118,7 +118,7 @@ class ReportPackageWriterTest {
     @Test
     fun `a manifest above limits maxManifestBytes is rejected before anything is written`() {
         val target = Path(dir, "x.snapbug")
-        // Обычный манифест из sampleManifest() (описание, app, source) уже больше 32 байт.
+        // The plain sampleManifest() (description, app, source) is already over 32 bytes.
         val writer = ReportPackageWriter(limits = PackageLimits(maxManifestBytes = 32))
         val e = assertFailsWith<InvalidPackageException> {
             writer.write(sampleManifest(), listOf(PackageEntry.FromBytes(PackagePaths.VIDEO, byteArrayOf(1))), target)
@@ -196,7 +196,7 @@ class ReportPackageWriterTest {
     }
 }
 
-/** Имена локальных заголовков по порядку — без читателя, чтобы тест писателя от него не зависел. */
+/** Local header names in order, parsed without the reader so writer tests don't depend on it. */
 internal fun localEntryNames(bytes: ByteArray): List<String> {
     fun u16(at: Int) = (bytes[at].toInt() and 0xFF) or ((bytes[at + 1].toInt() and 0xFF) shl 8)
     fun u32(at: Int) = u16(at).toLong() or (u16(at + 2).toLong() shl 16)

@@ -46,10 +46,9 @@ dependencies {
     // debug-feedback, …), so listing those separately is redundant — and harmful: they
     // resolve to the real artifacts in release, land next to the no-op twins that
     // snapbug-no-op pulls in, and assembleRelease dies on "Duplicate class".
-    // Пример — наша локальная площадка, поэтому здесь `version`, а не `published`:
-    // он должен собираться с тем, что мы сейчас разрабатываем и положили в mavenLocal.
-    // Значение ведёт scripts/sync-versions.mjs из корневого versions.json.
-    def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.10'
+    // The example builds against the SDK under development (from mavenLocal), not the published
+    // one. scripts/sync-versions.mjs sets the value from the root versions.json.
+    def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.17'
     debugImplementation("ai.snapbug:snapbug:$snapbugSdk")
     releaseImplementation("ai.snapbug:snapbug-no-op:$snapbugSdk")
 }

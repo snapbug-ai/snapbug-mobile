@@ -43,12 +43,6 @@ internal fun DashboardConfig.toJson(
     }
 }
 
-//  {
-//      "name" : "container name",
-//      "containerType" : "SECTION",
-//      "elements" : [ ... ],
-//      "containerConfig" : ...
-//  }
 internal fun ContainerConfig.toJson(
     registerCallback: (DashboardCallback) -> Unit,
     dashboardId: String,
@@ -126,7 +120,6 @@ private fun parseElementConfig(
 
 private fun createActionId(dashboardId: String, elementId: String) = dashboardId + "_" + elementId
 
-/** Form specific config*/
 private fun FormConfig.toJson(
     dashboardId: String,
     registerCallback: (DashboardCallback) -> Unit,
@@ -147,17 +140,10 @@ private fun FormConfig.toJson(
     }
 }
 
-/** Section specific config */
 private fun SectionConfig.toJson(): JsonObject = buildJsonObject {
     put("containerType", containerType.name)
 }
 
-// {
-//     "button" : {
-//         "text": "click me",
-//         "id": "1"
-//     }
-// }
 internal fun ButtonConfig.toJson(actionId: String): JsonObject = buildJsonObject {
     putJsonObject("button") {
         put("text", text)
@@ -165,11 +151,6 @@ internal fun ButtonConfig.toJson(actionId: String): JsonObject = buildJsonObject
     }
 }
 
-// {
-//     "label" : {
-//         "label": "user id",
-//     }
-// }
 internal fun LabelConfig.toJson(): JsonObject = buildJsonObject {
     putJsonObject("label") {
         put("label", label)
@@ -177,12 +158,6 @@ internal fun LabelConfig.toJson(): JsonObject = buildJsonObject {
     }
 }
 
-// {
-//     "text" : {
-//         "label": "user id",
-//         "value": "01010101010"
-//     }
-// }
 internal fun TextConfig.toJson(): JsonObject = buildJsonObject {
     putJsonObject("text") {
         put("label", label)
@@ -191,14 +166,6 @@ internal fun TextConfig.toJson(): JsonObject = buildJsonObject {
     }
 }
 
-// {
-//     "textField" : {
-//         "id": "1",
-//         "label": "update name",
-//         "placeHolder": "new name",
-//         "value: "florent",
-//     }
-// }
 internal fun TextFieldConfig.toJson(actionId: String): JsonObject = buildJsonObject {
     putJsonObject("textField") {
         put("id", actionId)
@@ -208,14 +175,6 @@ internal fun TextFieldConfig.toJson(actionId: String): JsonObject = buildJsonObj
     }
 }
 
-
-// {
-//     "checkBox" : {
-//         "id": "1",
-//         "label": "update name",
-//         "value: "florent",
-//     }
-// }
 internal fun CheckBoxConfig.toJson(actionId: String) = buildJsonObject {
     putJsonObject("checkBox") {
         put("id", actionId)
@@ -224,13 +183,6 @@ internal fun CheckBoxConfig.toJson(actionId: String) = buildJsonObject {
     }
 }
 
-// {
-//     "plainText" : {
-//         "label": "user id",
-//         "value": "01010101010",
-//         "type": "text" / "json"
-//     }
-// }
 internal fun PlainTextConfig.toJson() = buildJsonObject {
     putJsonObject("plainText") {
         put("label", label)
@@ -239,12 +191,6 @@ internal fun PlainTextConfig.toJson() = buildJsonObject {
     }
 }
 
-// {
-//     "markdown" : {
-//         "label": "Release note",
-//         "value": "# V 1.0",
-//     }
-// }
 internal fun MarkdownConfig.toJson() = buildJsonObject {
     putJsonObject("markdown") {
         put("label", label)
@@ -252,12 +198,6 @@ internal fun MarkdownConfig.toJson() = buildJsonObject {
     }
 }
 
-// {
-//     "html" : {
-//         "label": "Formatted Text",
-//         "value": "<h1>Title</h1>",
-//     }
-// }
 internal fun HtmlConfig.toJson() = buildJsonObject {
     putJsonObject("html") {
         put("label", label)

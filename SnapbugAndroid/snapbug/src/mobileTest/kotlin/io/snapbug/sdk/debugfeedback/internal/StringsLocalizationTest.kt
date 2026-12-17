@@ -9,14 +9,9 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * Guards the one i18n defect this repo keeps re-introducing: a user-facing string that
- * silently stays English on a Russian device.
- *
- * [AnnotationScreenStrings] carries English defaults for every field, so a mapper that
- * forgets one compiles cleanly and ships an English label into the middle of a Russian
- * screen. That has happened twice — first for the annotation list ("#1 Arrow", "Add
- * label"), then for the consent checkbox ("Don't ask again"). Comparing the Russian
- * mapping against the defaults turns "forgot a field" from invisible into a red test.
+ * Guards against user-facing strings that silently stay English on a Russian device.
+ * [AnnotationScreenStrings] has English defaults for every field, so a mapper that forgets
+ * one still compiles; comparing the Russian mapping against the defaults catches it.
  */
 class StringsLocalizationTest {
 
@@ -55,12 +50,7 @@ class StringsLocalizationTest {
         assertNotEquals(defaults.commentOptionalPlaceholder, ru.commentOptionalPlaceholder, "commentOptionalPlaceholder")
     }
 
-    /**
-     * The strings added for the Ask AI screen, the update banner and the two
-     * foreground-service notifications — all of which shipped English-only.
-     * Notifications matter as much as in-app text: they sit in the system shade
-     * of the host app.
-     */
+    /** Notifications count too: they sit in the host app's system shade. */
     @Test
     fun `strings added after the audit have a real Russian column`() {
         Strings.forceRussianForTests = true

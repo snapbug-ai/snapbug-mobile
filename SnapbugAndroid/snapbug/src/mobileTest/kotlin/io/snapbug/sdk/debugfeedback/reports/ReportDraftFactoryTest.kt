@@ -7,8 +7,10 @@ import io.snapbug.reportpackage.ManifestAnnotation
 import io.snapbug.reportpackage.ManifestGeometry
 import io.snapbug.reportpackage.PackagePaths
 import io.snapbug.reportpackage.ReportSource
+import io.snapbug.reportpackage.ReportType
 import io.snapbug.sdk.debugfeedback.DebugFeedbackConfig
 import kotlinx.coroutines.test.runTest
+import io.snapbug.sdk.debugfeedback.flow.ProjectRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -48,7 +50,7 @@ class ReportDraftFactoryTest {
 
     @Test
     fun `manifest annotations translate back to the same pixel annotations`() {
-        // Размеры — степени двойки: нормализация и обратное масштабирование точны во float.
+        // Power-of-two sizes: normalization and scaling back are exact in float.
         val original = listOf(
             Annotation.Arrow(fromX = 32f, fromY = 16f, toX = 128f, toY = 64f, label = "тут", colorArgb = 0xFFFF0000.toInt()),
             Annotation.Rect(x = 64f, y = 32f, width = 128f, height = 64f, label = "рамка"),
@@ -67,7 +69,7 @@ class ReportDraftFactoryTest {
         val arrow = Annotation.Arrow(fromX = 32f, fromY = 16f, toX = 128f, toY = 64f)
         val manifest = ReportDraftFactory.annotationsOf(listOf(arrow), screenshot = 0, imageWidth = 256, imageHeight = 128)
 
-        // Картинку декодировали вдвое меньше — стрелка указывает на то же место.
+        // The image was decoded at half size; the arrow points at the same spot.
         val restored = ReportDraftFactory.pixelAnnotationsOf(manifest, screenshot = 0, imageWidth = 128, imageHeight = 64)
 
         assertEquals(listOf<Annotation>(Annotation.Arrow(fromX = 16f, fromY = 8f, toX = 64f, toY = 32f)), restored)
@@ -85,7 +87,7 @@ class ReportDraftFactoryTest {
 
         val restored = ReportDraftFactory.pixelAnnotationsOf(manifest, screenshot = 0, imageWidth = 8, imageHeight = 8)
 
-        // Битый цвет не роняет перевод: стрелка рисуется цветом по умолчанию.
+        // A broken color doesn't break the conversion: the arrow uses the default color.
         assertEquals(listOf<Annotation>(Annotation.Arrow(fromX = 2f, fromY = 2f, toX = 4f, toY = 4f)), restored)
     }
 
@@ -125,7 +127,7 @@ class ReportDraftFactoryTest {
             threadDump = { dumps++; "main thread" },
         )
         assertNull(draft.stacktrace)
-        // Без согласия дамп даже не снимается, а не снимается и выбрасывается.
+        // Without consent the dump isn't even taken (not taken and then dropped).
         assertEquals(0, dumps)
         assertEquals("r1", draft.reportId)
         assertEquals("описание", draft.description)
@@ -212,7 +214,66 @@ class ReportDraftFactoryTest {
         )
         assertEquals(true, draftFrom(ReportSource.ANDROID_SDK).autopilot)
         assertEquals(true, draftFrom(ReportSource.IOS_SDK).autopilot)
-        // У рекордера «Починить» с телефона нет — признак не уезжает.
+        // The recorder has no "Fix" from the phone, so the flag isn't sent.
         assertNull(draftFrom(ReportSource.RECORDER_APP).autopilot)
+    }
+
+    @Test
+    fun `report type reaches the draft from the SDK and the recorder`() = runTest {
+        suspend fun draftFrom(source: ReportSource) = ReportDraftFactory.draft(
+            reportId = "r1", source = source, config = DebugFeedbackConfig(),
+            description = "", consentCategories = emptyList(), reportType = { ReportType.IDEA },
+        )
+        assertEquals(ReportType.IDEA, draftFrom(ReportSource.ANDROID_SDK).reportType)
+        assertEquals(ReportType.IDEA, draftFrom(ReportSource.IOS_SDK).reportType)
+        assertEquals(ReportType.IDEA, draftFrom(ReportSource.RECORDER_APP).reportType)
+    }
+
+    @Test
+    fun `project choice reaches the draft and is taken once`() = runTest {
+        val choice = ReportProjectChoice()
+        assertNull(choice.take())
+        choice.set(ProjectRef("p1", "Alpha"))
+        val draft = ReportDraftFactory.draft(
+            reportId = "r1", source = ReportSource.ANDROID_SDK, config = DebugFeedbackConfig(),
+            description = "", consentCategories = emptyList(), projectId = { choice.take()?.id },
+        )
+        assertEquals("p1", draft.projectId)
+        assertNull(choice.take())
+        val plain = ReportDraftFactory.draft(
+            reportId = "r2", source = ReportSource.ANDROID_SDK, config = DebugFeedbackConfig(),
+            description = "", consentCategories = emptyList(),
+        )
+        assertNull(plain.projectId)
+    }
+
+    @Test
+    fun `a send screen opening clears both one-shot choices`() {
+        reportTypeChoice.set(ReportType.BUG)
+        reportProjectChoice.set(ProjectRef("p1", "Alpha"))
+        resetReportChoices()
+        assertNull(reportTypeChoice.get())
+        assertNull(reportProjectChoice.get())
+    }
+
+    @Test
+    fun `without an explicit type the draft goes out as auto`() = runTest {
+        val draft = ReportDraftFactory.draft(
+            reportId = "r1", source = ReportSource.ANDROID_SDK, config = DebugFeedbackConfig(),
+            description = "", consentCategories = emptyList(),
+        )
+        assertNull(draft.reportType)
+    }
+
+    @Test
+    fun `the choice is taken once and the next report starts from auto`() {
+        val choice = ReportTypeChoice()
+        assertNull(choice.take())
+        choice.set(ReportType.IDEA)
+        assertEquals(ReportType.IDEA, choice.take())
+        assertNull(choice.take())
+        choice.set(ReportType.BUG)
+        choice.reset()
+        assertNull(choice.get())
     }
 }

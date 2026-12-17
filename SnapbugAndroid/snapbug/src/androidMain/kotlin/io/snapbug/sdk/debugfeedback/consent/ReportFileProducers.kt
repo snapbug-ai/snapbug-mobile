@@ -10,13 +10,9 @@ import io.snapbug.sdk.plugins.logs.SnapbugLogsPlugin
 import java.io.File
 
 /**
- * Single shared source of extra-report-file producers, used identically by BOTH
- * Android send paths ([io.snapbug.sdk.debugfeedback.internal.DebugFeedbackOverlayImpl]
- * and [io.snapbug.sdk.debugfeedback.overlay.AnnotationActivity]) so they can never drift.
- *
- * Tasks 4-8 populate this map with one [ReportFileProducer] per consent
- * category (analytics, logs, network, prefs). Currently: SHARED_PREFS (Task 4),
- * ANALYTICS (Task 5), NETWORK_BODIES (Task 6), LOGS (Task 7).
+ * One [ReportFileProducer] per consent category, shared by both Android send paths
+ * ([io.snapbug.sdk.debugfeedback.internal.DebugFeedbackOverlayImpl] and
+ * [io.snapbug.sdk.debugfeedback.overlay.AnnotationActivity]) so they can never drift.
  */
 internal fun reportFileProducers(): Map<String, ReportFileProducer> = mapOf(
     "SHARED_PREFS" to ReportFileProducer { taskId ->
@@ -48,14 +44,9 @@ internal fun reportFileProducers(): Map<String, ReportFileProducer> = mapOf(
 )
 
 /**
- * Writes [content] to `cacheDir/snapbug-debug-feedback/${taskId}_${name}` (mirrors
- * [io.snapbug.sdk.debugfeedback.internal.ScreenshotCapture]'s cache-dir layout) and
- * returns the absolute path of the written file.
- *
- * Throws if the app [android.content.Context] is not currently bound
- * (see [SnapbugDebugFeedbackSdk.currentAppContext]) or if the write fails — callers
- * (report-file producers) are expected to wrap this in `runCatching`/best-effort,
- * matching [ReportFileCollector]'s failure-tolerant contract.
+ * Writes [content] to `cacheDir/snapbug-debug-feedback/${taskId}_${name}` and returns the
+ * absolute path. Throws if no app context is bound or the write fails; producers are
+ * best-effort and wrapped by [ReportFileCollector].
  */
 internal fun writeReportTempFile(taskId: String, name: String, content: String): String {
     val context = SnapbugDebugFeedbackSdk.currentAppContext()

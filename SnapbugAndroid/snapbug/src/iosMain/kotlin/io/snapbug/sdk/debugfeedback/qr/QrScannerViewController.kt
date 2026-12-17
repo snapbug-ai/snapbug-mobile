@@ -70,8 +70,6 @@ internal class QrScannerViewController(
         stopSession()
     }
 
-    // -- Cancel button --
-
     private fun addCancelButton() {
         val btn = UIButton.buttonWithType(UIButtonTypeSystem) as UIButton
         btn.setFrame(CGRectMake(16.0, 54.0, 80.0, 44.0))
@@ -93,8 +91,6 @@ internal class QrScannerViewController(
         stopSession()
         onDismiss()
     }
-
-    // -- Camera authorization --
 
     private fun checkCameraAuthorization() {
         // Touching the camera without NSCameraUsageDescription makes iOS SIGKILL the host app,
@@ -143,8 +139,6 @@ internal class QrScannerViewController(
         view.addSubview(label)
     }
 
-    // -- Capture session --
-
     private fun setupCaptureSession() {
         val session = AVCaptureSession()
         session.sessionPreset = AVCaptureSessionPresetHigh
@@ -182,7 +176,6 @@ internal class QrScannerViewController(
         metadataOutput.setMetadataObjectsDelegate(delegate, queue = dispatch_get_main_queue())
         metadataOutput.metadataObjectTypes = listOf(AVMetadataObjectTypeQRCode)
 
-        // Preview layer
         val preview = AVCaptureVideoPreviewLayer(session = session)
         preview.videoGravity = AVLayerVideoGravityResizeAspectFill
         preview.setFrame(view.bounds)
@@ -191,12 +184,10 @@ internal class QrScannerViewController(
 
         captureSession = session
 
-        // Start session on background queue
         dispatch_async(dispatch_get_main_queue()) {
             session.startRunning()
         }
 
-        // Re-bring cancel button to front
         for (subview in view.subviews) {
             if (subview is UIButton) {
                 view.bringSubviewToFront(subview as UIButton)

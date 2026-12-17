@@ -65,7 +65,6 @@ internal class SnapbugWebSocketClientIOs() : SnapbugWebSocketClient {
             session = wsSession
             SnapbugLogger.log("✅ WebSocket connected at $url")
 
-            // Lancer un job pour écouter les messages entrants
             CoroutineScope(Dispatchers.Default).launch {
                 try {
                     for (frame in wsSession.incoming) {
@@ -141,8 +140,8 @@ internal class SnapbugWebSocketClientIOs() : SnapbugWebSocketClient {
         }
     }
 
-    // Ktor не отдаёт размер исходящей очереди: send() сам подвешивает корутину,
-    // пока канал сессии занят, — давление возникает естественно.
+    // Ktor doesn't expose the outgoing queue size: send() suspends while the session channel is
+    // busy, so backpressure happens naturally.
     override fun queuedBytes(): Long = 0L
 
     override suspend fun sendBinaryFrame(bytes: ByteArray): Boolean {

@@ -6,69 +6,62 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Инвариант: КАЖДЫЙ `makeKeyAndVisible()` в `iosMain` обязан идти ПОСЛЕ
- * `SnapbugOwnedWindows.register(...)` для того же окна, а не до.
+ * Invariant: EVERY `makeKeyAndVisible()` in `iosMain` must come AFTER
+ * `SnapbugOwnedWindows.register(...)` for the same window, not before.
  *
- * `UIWindowDidBecomeKeyNotification` доставляется СИНХРОННО, инлайн внутри
- * самого `makeKeyAndVisible()` (подтверждено на симуляторе отдельным
- * минимальным UIKit-приложением) — значит `UiKitTapCapture` увидит окно в
- * реестре [SnapbugOwnedWindows] только если регистрация случилась СТРОГО ДО
- * вызова. Один statement не по ту сторону — и окно Snapbug на секунду
- * становится «окном хоста» с точки зрения перехвата: тапы во время
- * аннотирования (набор описания, нажатие Send) улетают в баг-репорт, а
- * `dismiss*()` ни разу не возвращает `keyWindow` хосту, так что перехват
- * дальше не восстанавливается до конца процесса.
+ * `UIWindowDidBecomeKeyNotification` is delivered SYNCHRONOUSLY, inline inside
+ * `makeKeyAndVisible()` itself (confirmed on the simulator with a separate
+ * minimal UIKit app), so `UiKitTapCapture` sees the window in the
+ * [SnapbugOwnedWindows] registry only if registration happened STRICTLY BEFORE
+ * the call. One statement on the wrong side and the Snapbug window briefly
+ * becomes a "host window" as far as capture is concerned: taps made while
+ * annotating (typing the description, pressing Send) leak into the bug report, and
+ * `dismiss*()` never hands `keyWindow` back to the host, so capture
+ * does not recover until the process ends.
  *
- * Этот класс регрессии уже произошёл дважды подряд в одной и той же задаче
- * (`register` стоял ПОСЛЕ `makeKeyAndVisible()` на 6 из 9 сайтов) — обычный
- * ревью на глаз пропускает такое, потому что обе строки рядом и выглядят
- * взаимозаменяемо. Приём тот же, что у `IosTimelineWiringTest` и
- * `OverlayWindowNativeScopeTest`: сторож на исходники, а не тест поведения,
- * которое неоткуда пощупать без симулятора.
+ * Both lines sit next to each other and look interchangeable, so review misses it. Same
+ * technique as `IosTimelineWiringTest` and `OverlayWindowNativeScopeTest`: a guard over the
+ * sources rather than a behavior test, which would need a simulator.
  *
- * Ресивер разбирается в ЛЮБОЙ форме: `window.makeKeyAndVisible()`,
+ * The receiver is parsed in ANY form: `window.makeKeyAndVisible()`,
  * `window?.makeKeyAndVisible()`, `requireWindow().makeKeyAndVisible()`,
- * `checkNotNull(w).makeKeyAndVisible()`. Ранняя версия сторожа требовала
- * `\w` прямо перед точкой и поэтому НЕ ВИДЕЛА безопасный вызов `?.` — самую
- * идиоматичную здесь форму, ведь все окна лежат в nullable-полях
- * (`annotationWindow?.setHidden(true)` рядом в тех же функциях). Достаточно
- * было переписать один сайт на `?.` и удалить его `register`, чтобы сторож
- * отрапортовал «0 нарушителей» на заведомо сломанном коде.
+ * `checkNotNull(w).makeKeyAndVisible()`. The safe call `?.` is the most idiomatic form here,
+ * since all windows live in nullable fields.
  *
- * Сравнение ресивера с аргументом `register(...)` идёт по ПОСЛЕДНЕМУ
- * идентификатору выражения — так `register(w)` засчитывается для
- * `checkNotNull(w).makeKeyAndVisible()`, но `register(bubbleWindow)` НЕ
- * засчитывается для `annotationWindow.makeKeyAndVisible()` (проверка
- * остаётся адресной, а не «где-то рядом был какой-нибудь register»).
+ * The receiver is matched against the `register(...)` argument by the LAST
+ * identifier of the expression, so `register(w)` counts for
+ * `checkNotNull(w).makeKeyAndVisible()`, but `register(bubbleWindow)` does NOT
+ * count for `annotationWindow.makeKeyAndVisible()` (the check
+ * stays targeted, not "some register was somewhere nearby").
  *
- * Сканирование идёт по исходнику с ВЫРЕЗАННЫМИ комментариями и ЗАТЁРТЫМ
- * содержимым строковых/char-литералов (см. [stripCommentsPreservingLines]) —
- * иначе KDoc, объясняющий этот же инвариант прозой (как этот файл, как сам
- * [UiKitTapCapture]), сам бы себя триггерил, а лог вида
- * `logWarning("…", "… call window.makeKeyAndVisible() last")` давал бы
- * фантомного нарушителя. Количество строк не меняется, чтобы репортинг
- * file:line остался точным.
+ * Scanning runs over the source with comments STRIPPED and the contents of
+ * string/char literals BLANKED (see [stripCommentsPreservingLines]);
+ * otherwise a KDoc explaining this same invariant in prose (like this file, like
+ * [UiKitTapCapture] itself) would trigger itself, and a log like
+ * `logWarning("…", "… call window.makeKeyAndVisible() last")` would produce
+ * a phantom violation. The line count does not change, so file:line
+ * reporting stays accurate.
  *
- * Чего сторож НЕ проверяет сознательно: `setHidden(false)` и
- * `makeKeyWindow()`. Их ресивер сплошь и рядом регистрируется в ДРУГОЙ
- * функции (`overlayWindow` — в `attach()`, а показывают его обратно все
- * `dismiss*()`), так что такая проверка была бы стабильно ложноположительной
- * и её бы ослабили первым же коммитом. Инвариант «зарегистрировать раньше,
- * чем окно вообще может стать видимым» держится в коде тем, что `register`
- * стоит сразу за конструктором `UIWindow(...)`, до всякой настройки.
+ * What the guard deliberately does NOT check: `setHidden(false)` and
+ * `makeKeyWindow()`. Their receiver is routinely registered in a DIFFERENT
+ * function (`overlayWindow` in `attach()`, while every `dismiss*()` shows it
+ * again), so such a check would be consistently false-positive
+ * and would get weakened in the very first commit. The invariant "register before
+ * the window can become visible at all" is held in code by `register`
+ * sitting right after the `UIWindow(...)` constructor, before any setup.
  */
 class SnapbugOwnedWindowsRegistrationOrderTest {
 
-    /** Вызов `makeKeyAndVisible()` с ресивером — любым выражением перед точкой. */
+    /** A `makeKeyAndVisible()` call with a receiver: any expression before the dot. */
     private val callPattern = Regex("""\??\.\s*makeKeyAndVisible\s*\(\s*\)""")
 
-    /** Тот же вызов без ресивера вообще (голым, внутри `apply { … }`). */
+    /** The same call with no receiver at all (bare, inside `apply { … }`). */
     private val bareCallPattern = Regex("""(?<![.\w])makeKeyAndVisible\s*\(\s*\)""")
 
-    /** Последний идентификатор выражения: `checkNotNull(w)` → `w`, `win?` → `win`. */
+    /** Last identifier of an expression: `checkNotNull(w)` → `w`, `win?` → `win`. */
     private val trailingIdentifierPattern = Regex("""([A-Za-z_]\w*)[^A-Za-z0-9_]*$""")
 
-    /** Заголовок функции — граница, до которой ищем парный `register(...)`. */
+    /** Function header: the boundary up to which we look for the matching `register(...)`. */
     private val funHeaderPattern = Regex("""^\s*(?:[\w@]+\s+)*fun\b""")
 
     private val registerMarker = "SnapbugOwnedWindows.register("
@@ -110,12 +103,11 @@ class SnapbugOwnedWindowsRegistrationOrderTest {
     }
 
     /**
-     * Голый `makeKeyAndVisible()` без ресивера (внутри `apply { … }`) сторож
-     * выше не разбирает вообще — он не может понять, какое окно стало
-     * ключевым, и молча пропустил бы такой сайт мимо всех проверок. Эта
-     * задача сознательно вынесла все такие сайты наружу именно поэтому;
-     * если кто-то вернёт голую форму, пусть тест провалится явно, а не
-     * притворяется, что всё проверено.
+     * A bare `makeKeyAndVisible()` with no receiver (inside `apply { … }`) is not
+     * parsed by the guard above at all: it cannot tell which window became
+     * key, and would silently let such a site slip past every check. This
+     * is why no such sites exist; if the bare form comes back, the test fails explicitly rather than
+     * pretending everything was checked.
      */
     @Test
     fun `no makeKeyAndVisible call site hides its receiver inside an apply block`() {
@@ -134,7 +126,7 @@ class SnapbugOwnedWindowsRegistrationOrderTest {
         assertTrue(offenders.isEmpty(), "bare makeKeyAndVisible() with no explicit receiver:\n${offenders.joinToString("\n")}")
     }
 
-    /** Индекс первой строки тела объемлющей функции (или 0, если заголовок не найден). */
+    /** Index of the first body line of the enclosing function (or 0 if no header is found). */
     private fun enclosingFunctionStart(lines: List<String>, index: Int): Int {
         for (i in index - 1 downTo 0) {
             if (funHeaderPattern.containsMatchIn(lines[i])) return i
@@ -146,9 +138,9 @@ class SnapbugOwnedWindowsRegistrationOrderTest {
         trailingIdentifierPattern.find(expression.trim())?.groupValues?.get(1)
 
     /**
-     * Имена окон, переданных в `SnapbugOwnedWindows.register(...)` на этой
-     * строке. Аргумент вычитывается по балансу скобок (а не регэкспом), чтобы
-     * `register(checkNotNull(w))` разбирался так же, как `register(w)`.
+     * Names of windows passed to `SnapbugOwnedWindows.register(...)` on this
+     * line. The argument is read by bracket balance (not a regex), so that
+     * `register(checkNotNull(w))` parses the same as `register(w)`.
      */
     private fun registeredNamesIn(line: String): List<String> {
         val names = mutableListOf<String>()
@@ -175,20 +167,20 @@ class SnapbugOwnedWindowsRegistrationOrderTest {
     }
 
     /**
-     * Построчный вырезатель `//`- и `/* */`-комментариев, ЗАТИРАЮЩИЙ ПРОБЕЛАМИ
-     * и содержимое строковых/char-литералов (кавычки остаются на месте).
-     * Количество строк и длина каждой строки сохраняются 1:1 с оригиналом —
-     * этому сторожу, в отличие от `TapLabelPrivacyTest.stripComments`, нужны
-     * точные индексы строк для репортинга file:line.
+     * Line-by-line stripper of `//` and `/* */` comments that also BLANKS WITH SPACES
+     * the contents of string/char literals (the quotes stay in place).
+     * Line count and the length of every line are kept 1:1 with the original:
+     * unlike `TapLabelPrivacyTest.stripComments`, this guard needs
+     * exact line indices for file:line reporting.
      *
-     * Затирать содержимое литералов обязательно: без этого лог вида
+     * Blanking literal contents is mandatory: without it a log like
      * `logWarning("OverlayWindow", "remember to call window.makeKeyAndVisible() last")`
-     * даёт нарушителя на ровном месте, а сторож, падающий на тексте сообщения,
-     * будет «починен» ослаблением.
+     * produces a violation out of nowhere, and a guard that fails on message text
+     * will get "fixed" by weakening it.
      *
-     * Не претендует на полный Kotlin-парсер (тройные кавычки, вложенные block
-     * comments не поддержаны) — этого достаточно для реальных исходников
-     * `iosMain`, где `makeKeyAndVisible()` не встречается внутри raw string.
+     * Does not pretend to be a full Kotlin parser (triple quotes, nested block
+     * comments are not supported); this is enough for the real `iosMain`
+     * sources, where `makeKeyAndVisible()` never appears inside a raw string.
      */
     private fun stripCommentsPreservingLines(lines: List<String>): List<String> {
         val result = ArrayList<String>(lines.size)

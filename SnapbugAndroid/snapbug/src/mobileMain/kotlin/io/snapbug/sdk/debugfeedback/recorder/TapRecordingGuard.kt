@@ -1,21 +1,16 @@
 package io.snapbug.sdk.debugfeedback.recorder
 
 /**
- * Решает, должен ли платформенный View/UIKit-путь записать тап сам.
+ * Whether the platform View/UIKit path should record the tap itself.
  *
- * Пока смонтирован `SnapbugTimelineRoot` ([TapTargetRegistry.isComposeRootActive]
- * поднят), тап уже записывает сама Compose-обёртка — с точной подписью из
- * [TapTargetRegistry]. Если вдобавок запишет и платформенный перехватчик
- * (Android — `Window.Callback` в `TimelineRecorder`, iOS —
- * `UITapGestureRecognizer` в `UiKitTapCapture`), один тап задвоится: раз с
- * полезной подписью, раз с бесполезной `AndroidComposeView`/`null`. На хостах
- * без обёртки флаг всегда опущен, и платформенный путь работает как раньше.
+ * While `SnapbugTimelineRoot` is mounted ([TapTargetRegistry.isComposeRootActive] is set), the
+ * Compose wrapper already records the tap, with a precise label from [TapTargetRegistry]. If the
+ * platform interceptor (Android: `Window.Callback` in `TimelineRecorder`, iOS:
+ * `UITapGestureRecognizer` in `UiKitTapCapture`) recorded it too, one tap would be duplicated —
+ * once with a useful label, once with a useless `AndroidComposeView`/`null`. Hosts without the
+ * wrapper always have the flag cleared.
  *
- * Общая для Android и iOS намеренно: до этой правки оба перехватчика несли
- * одну и ту же инвертированную-булеву проверку каждый по отдельности —
- * Android её выделял в чистую функцию и закреплял тестом, iOS ту же проверку
- * держал инлайном внутри `@ObjCAction`-обработчика без единого теста. Один
- * источник истины закрывает класс регрессий «будущий рефакторинг тихо роняет
- * проверку на одной из двух платформ, а зелёный сьют молчит».
+ * Shared by Android and iOS on purpose: a single source of truth, so a refactor can't silently drop
+ * the check on one platform while the test suite stays green.
  */
 internal fun shouldRecordPlatformTap(composeRootActive: Boolean): Boolean = !composeRootActive

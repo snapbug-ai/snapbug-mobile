@@ -8,11 +8,11 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
 /**
- * Эталонный пакет в репозитории. Ловит две вещи: писатель незаметно поменял байты
- * формата (эталон перестал совпадать) и читатель перестал принимать ранее выпущенный
- * пакет. Часть 4 (TS-писатель расширения) сверяется с этим же файлом.
+ * Golden package checked into the repo. Catches two things: the writer silently changed the
+ * format bytes (the golden file no longer matches), and the reader stopped accepting a package
+ * written earlier. The extension's TypeScript writer is checked against the same file.
  *
- * Обновить эталон осознанно: `./gradlew :report:jvmTest -Dsnapbug.updateGolden=true`.
+ * To update the golden file deliberately: `./gradlew :report:jvmTest -Dsnapbug.updateGolden=true`.
  */
 class GoldenPackageTest {
 

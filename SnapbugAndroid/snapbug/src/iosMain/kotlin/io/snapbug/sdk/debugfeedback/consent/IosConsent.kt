@@ -3,7 +3,7 @@ package io.snapbug.sdk.debugfeedback.consent
 /**
  * Shared consent resolution + file collection for BOTH iOS send flows, so the
  * screenshot flow and the video flow never drift. The screenshot flow overrides
- * the resolved categories with the user's interactive toggles (Plan 4 Task 5);
+ * the resolved categories with the user's interactive toggles;
  * the video flow uses the resolved seed silently.
  */
 internal object IosConsent {

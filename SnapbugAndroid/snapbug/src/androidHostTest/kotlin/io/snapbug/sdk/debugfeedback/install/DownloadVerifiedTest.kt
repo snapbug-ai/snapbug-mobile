@@ -18,7 +18,7 @@ class DownloadVerifiedTest {
 
     @AfterTest fun cleanup() { out.delete() }
 
-    /** Демон, отвечающий сразу на каждый запрос. */
+    /** A daemon that answers every request immediately. */
     private val daemon = object : FixApkChannel {
         override val chunks = MutableSharedFlow<FixApkChunk>(extraBufferCapacity = 64)
         override suspend fun request(runId: String, offset: Long, length: Int) {

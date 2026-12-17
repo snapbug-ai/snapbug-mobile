@@ -66,11 +66,6 @@ public class SnapbugFlutterPlugin: NSObject, FlutterPlugin {
     /// Boots the native SDK with every plugin installed, so a Flutter app needs no Swift of
     /// its own: `Snapbug.start()` in Dart is the whole integration.
     ///
-    /// Previously the plugin only bridged an SDK someone else had already started, and every
-    /// host app had to paste ~35 lines of `startSnapbug(...)` into its AppDelegate. That is
-    /// not an integration a Flutter developer should have to write — and getting it wrong
-    /// left the plugin silently inert, since every method here no-ops on a nil instance.
-    ///
     /// Returns `false` when the SDK was already running (a host that still calls
     /// `startSnapbug` itself keeps working, and a repeated `Snapbug.start()` is harmless).
     private func startNativeSdk(_ args: [String: Any]) -> Bool {
@@ -85,10 +80,9 @@ public class SnapbugFlutterPlugin: NSObject, FlutterPlugin {
         let timelineMaxAgeSeconds = args["timelineMaxAgeSeconds"] as? Int ?? 60
         let appVersion = args["appVersion"] as? String
             ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-        // registerHomeScreenShortcut is deliberately not read here. Registering the icon is
-        // only half of it — the tap arrives at the app delegate's performActionForShortcutItem,
-        // which a plugin cannot claim without the host wiring it up. Registering alone would
-        // add a menu entry that does nothing. Android-only, and documented as such.
+        // registerHomeScreenShortcut is deliberately ignored on iOS: the tap arrives at the app
+        // delegate's performActionForShortcutItem, which a plugin cannot claim, so registering
+        // alone would add a menu entry that does nothing.
 
         SnapbugConfigurationKt.startSnapbug(
             context: SnapbugContext(),
@@ -112,8 +106,7 @@ public class SnapbugFlutterPlugin: NSObject, FlutterPlugin {
             }
         )
 
-        // shakeToOpen / shakeSensitivity are deliberately not read from args — flag
-        // plumbing to Flutter is out of scope for shake-to-open. SDK defaults apply.
+        // shakeToOpen / shakeSensitivity are not exposed to Flutter; SDK defaults apply.
         let overlayConfig = DebugFeedbackConfig(
             enabled: enabled,
             screenNameProvider: nil,

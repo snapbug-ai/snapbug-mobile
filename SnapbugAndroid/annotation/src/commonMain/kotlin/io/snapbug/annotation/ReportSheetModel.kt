@@ -13,13 +13,13 @@ data class ReportSheetStrings(
     val send: String = "Send",
 )
 
-/** «Записать видео» — a full-width secondary button under the description field. */
+/** "Record video": a full-width secondary button under the description field. */
 class ReportSheetRecordVideo(val label: String, val onClick: () -> Unit)
 
 /**
  * Microphone inside the description field. [recording] swaps it for a stop glyph; [attachedLabel]
- * («Аудио 0:12») shows under the field once a recording is attached. While recording, the live
- * voice meter replaces that label: [recordingLabel] («Запись»), the [elapsedSeconds] timer and the
+  * ("Audio 0:12") shows under the field once a recording is attached. While recording, the live
+  * voice meter replaces that label: [recordingLabel] ("Recording"), the [elapsedSeconds] timer and the
  * microphone [levels] (oldest → newest, 0..1 — a [VoiceLevelHistory]; empty = flat bars).
  */
 class ReportSheetMic(
@@ -33,12 +33,12 @@ class ReportSheetMic(
     val levels: List<Float> = emptyList(),
 )
 
-/** «Встряхнуть, чтобы сообщить» switch row. */
+/** "Shake to report" switch row. */
 class ReportSheetShake(val label: String, val enabled: Boolean, val onToggle: (Boolean) -> Unit)
 
 /**
  * What a link of the bottom row is — it picks the icon and the look: [CONNECT] is the accent-tinted
- * call to action while there is no desktop, [ASK_AI] carries a green «connected» dot, [ISSUES] and
+  * call to action while there is no desktop, [ASK_AI] carries a green "connected" dot, [ISSUES] and
  * [OTHER] are neutral.
  */
 enum class ReportSheetLinkKind { ISSUES, ASK_AI, CONNECT, OTHER }

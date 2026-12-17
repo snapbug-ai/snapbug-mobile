@@ -13,7 +13,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 
 /**
- * Обёртка корня приложения: пишет тапы в таймлайн багрепорта.
+ * App root wrapper that records taps into the bug report timeline.
  *
  * ```kotlin
  * SnapbugTimelineRoot {
@@ -21,24 +21,20 @@ import androidx.compose.ui.layout.onGloballyPositioned
  * }
  * ```
  *
- * События берутся в **Initial**-фазе и НЕ потребляются, поэтому на поведение
- * хоста обёртка не влияет: тап доезжает до кнопки как раньше. Подпись ищется в
- * [TapTargetRegistry] — там лежат только идентификаторы и роли, текста с экрана
- * в отчёт не попадает.
+ * Events are read in the **Initial** pass and NOT consumed, so the wrapper doesn't affect the host:
+ * the tap reaches the button as before. The label comes from [TapTargetRegistry], which holds only
+ * ids and roles; no on-screen text gets into the report.
  *
- * `Box` + `pointerInput` + `DisposableEffect` монтируются ВСЕГДА, независимо от
- * того, включён ли таймлайн ([TimelineStore.isActive]) — намеренно: таймлайн
- * может быть сконфигурирован уже ПОСЛЕ того, как обёртка вошла в композицию, и
- * ждать перекомпозиции, чтобы начать работать, не нужно. Гейт по активности
- * стоит ниже по потоку, в [recordComposeTap]: пока таймлайн выключен, тап
- * долетает до обработчика и тут же отбрасывается, без записи и без стоимости
- * лишней композиции/декомпозиции обёртки.
+ * The wrapper is mounted ALWAYS, whether or not the timeline is on ([TimelineStore.isActive]): the
+ * timeline may be configured after the wrapper entered composition, and it shouldn't need a
+ * recomposition to start working. The activity gate is downstream in [recordComposeTap]: while the
+ * timeline is off, the tap is dropped there at no recomposition cost.
  */
 @Composable
 public fun SnapbugTimelineRoot(content: @Composable () -> Unit) {
     val rootCoordinates = remember { RootCoordinatesHolder() }
-    // Пока обёртка стоит, платформенные перехватчики тапов молчат — иначе один
-    // тап у Compose-хоста запишется дважды.
+    // While the wrapper is mounted, platform tap interceptors stay silent; otherwise a single tap
+    // in a Compose host would be recorded twice.
     DisposableEffect(Unit) {
         TapTargetRegistry.setComposeRootActive(true)
         onDispose { TapTargetRegistry.setComposeRootActive(false) }
@@ -53,28 +49,22 @@ public fun SnapbugTimelineRoot(content: @Composable () -> Unit) {
                         if (event.type != PointerEventType.Press) continue
                         val change = event.changes.firstOrNull() ?: continue
                         val coordinates = rootCoordinates.value
-                        // Позиция приходит в координатах этого узла, а цели
-                        // регистрируются в координатах окна — переводим, иначе
-                        // подпись промахивается на величину системных вставок.
-                        // Обёрнуто в try/catch: LayoutCoordinates может успеть
-                        // отсоединиться (isAttached == false) между чтением из
-                        // холдера и вызовом — SDK не имеет права уронить хост
-                        // или проглотить сам тап из-за сбоя своей бухгалтерии,
-                        // только деградировать до менее точного события.
+                        // The position is in this node's coordinates, but targets are registered
+                        // in window coordinates — convert, or the label misses by the system insets.
+                        // try/catch: LayoutCoordinates may detach (isAttached == false) between
+                        // reading from the holder and the call. The SDK must not crash the host or
+                        // swallow the tap over its own bookkeeping, only degrade to a less precise event.
                         val window = try {
                             coordinates?.localToWindow(change.position) ?: change.position
                         } catch (_: Throwable) {
                             change.position
                         }
-                        // Токен корня для TapTargetRegistry.labelAt — ОБЯЗАТЕЛЬНО
-                        // findRootCoordinates(), а не сами coordinates: snapbugTap
-                        // регистрирует цели под тем же вызовом на своей стороне
-                        // (см. TapTargetRegistry, SnapbugTapModifier), и только
-                        // так оба конца получают идентичный (`===`) токен для
-                        // одного и того же окна. Если координаты ещё не
-                        // доставлены (первый кадр) или сам вызов упал — root
-                        // остаётся null, событие всё равно пишется, просто без
-                        // подписи.
+                        // Root token for TapTargetRegistry.labelAt — MUST be findRootCoordinates(),
+                        // not the coordinates themselves: snapbugTap registers targets with the same
+                        // call (see TapTargetRegistry, SnapbugTapModifier), and only that way both
+                        // ends get an identical (`===`) token for the same window. If coordinates
+                        // aren't delivered yet (first frame) or the call fails, root stays null and
+                        // the event is still recorded, just without a label.
                         val root = try {
                             coordinates?.findRootCoordinates()
                         } catch (_: Throwable) {
@@ -94,13 +84,12 @@ private class RootCoordinatesHolder {
 }
 
 /**
- * Тело обработчика, вынесенное из композабла, чтобы его мог проверить тест.
+ * The handler body, extracted from the composable so a test can check it.
  *
- * @param root Токен корня окна/дерева, в котором произошёл тап —
- * `coordinates.findRootCoordinates()` со стороны обёртки. `null`, если
- * координаты корня ещё не доставлены (например, самый первый кадр): событие
- * всё равно записывается, с координатами, но без подписи — искать цель без
- * токена нельзя, [TapTargetRegistry.labelAt] требует ненулевой корень.
+ * @param root Root token of the window/tree where the tap happened (`coordinates.findRootCoordinates()`
+ * on the wrapper side). `null` if root coordinates aren't delivered yet (e.g. the very first frame):
+ * the event is still recorded with coordinates but no label, since [TapTargetRegistry.labelAt]
+ * needs a non-null root.
  */
 internal fun recordComposeTap(windowX: Float, windowY: Float, root: Any?) {
     if (!TimelineStore.isActive()) return

@@ -45,12 +45,12 @@ interface WebRtcTransportBridge {
     fun sendBinary(bytes: ByteArray): Boolean
 
     /**
-     * Сколько байт ждут отправки в буфере DataChannel (`bufferedAmount`). По нему
-     * отправитель бинарных кадров пакета держит backpressure. 0 — канала нет или
-     * реализация не отдаёт размер буфера.
+     * How many bytes are waiting to be sent in the DataChannel buffer (`bufferedAmount`). The
+     * sender of the package's binary frames uses it for backpressure. 0 means there is no channel
+     * or the implementation does not report the buffer size.
      *
-     * Реализации по умолчанию нет намеренно: каждая реализация обязана явно решить, что
-     * она отдаёт, — молчаливый 0 выключил бы backpressure незаметно.
+     * There is deliberately no default implementation: each implementation must explicitly
+     * decide what it returns; a silent 0 would turn off backpressure unnoticed.
      */
     fun bufferedAmount(): Long
 

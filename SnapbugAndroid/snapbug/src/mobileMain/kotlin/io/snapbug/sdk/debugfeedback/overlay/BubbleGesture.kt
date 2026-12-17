@@ -3,24 +3,24 @@ package io.snapbug.sdk.debugfeedback.overlay
 import io.snapbug.sdk.debugfeedback.internal.BubbleHold
 
 /**
- * Разбор одного касания пузыря: тап, перетаскивание или удержание.
+ * Parses a single bubble touch: tap, drag or hold.
  *
- * Удержание засчитывается по таймеру, пока палец стоит на месте (сдвиг не больше
- * [dragThresholdSq]). Ушёл дальше порога до таймера — это перетаскивание. Дальше решает
- * [BubbleHold]: отпустил до второго таймера — снимок, додержал без движения — запись экрана.
- * После засчитанного удержания пузырь не едет. Что делать с итогом касания — [bubbleActionFor].
+ * A hold counts on a timer while the finger stays put (moving no more than [dragThresholdSq]).
+ * Moving past the threshold before the timer makes it a drag. Then [BubbleHold] decides: released
+ * before the second timer — screenshot, held still — screen recording. After a counted hold the
+ * bubble doesn't move. What to do with the result is [bubbleActionFor].
  *
- * Таймеры ведёт вызывающий: первый ставит на [onDown] (если [onDown] вернул `true`) и по
- * срабатыванию зовёт [onLongPressTimeout]; вернул `true` — ставит второй и по нему зовёт
- * [onRecordTimeout]. Оба снимает на любом исходе.
+ * The caller runs the timers: the first is set on [onDown] (if it returned `true`) and on firing
+ * calls [onLongPressTimeout]; if that returns `true`, it sets the second and calls
+ * [onRecordTimeout]. Both are cleared on any outcome.
  */
 internal class BubbleGesture(private val dragThresholdSq: Float) {
 
     sealed interface Move {
-        /** Палец в пределах порога или жест уже отдан удержанию. */
+        /** The finger is within the threshold, or the gesture already belongs to the hold. */
         data object None : Move
 
-        /** Перетаскивание: смещение от точки касания. [started] — первый шаг за порогом. */
+        /** Drag: offset from the touch point. [started] marks the first step past the threshold. */
         data class Drag(val dx: Float, val dy: Float, val started: Boolean) : Move
     }
 
@@ -33,7 +33,7 @@ internal class BubbleGesture(private val dragThresholdSq: Float) {
     private var longPressed = false
     private var longPressArmed = false
 
-    /** @return `true`, если для этого касания нужно завести таймер удержания. */
+    /** @return `true` if a hold timer should be started for this touch. */
     fun onDown(x: Float, y: Float, longPressEnabled: Boolean): Boolean {
         downX = x
         downY = y
@@ -60,7 +60,7 @@ internal class BubbleGesture(private val dragThresholdSq: Float) {
         return if (dragging) Move.Drag(dx, dy, started) else Move.None
     }
 
-    /** @return `true`, если удержание засчитано: отклик пальцу и таймер записи. */
+    /** @return `true` if the hold counts: haptic feedback and the recording timer. */
     fun onLongPressTimeout(): Boolean {
         if (!longPressArmed || dragging || longPressed) return false
         longPressed = true
@@ -69,7 +69,7 @@ internal class BubbleGesture(private val dragThresholdSq: Float) {
         return true
     }
 
-    /** @return `true`, если палец додержал на месте и пора включать запись экрана. */
+    /** @return `true` if the finger held still long enough to start screen recording. */
     fun onRecordTimeout(): Boolean = longPressed && hold.recordTimeout()
 
     fun onUp(): Up {
@@ -81,7 +81,7 @@ internal class BubbleGesture(private val dragThresholdSq: Float) {
         }
     }
 
-    /** Жест отобран системой: тапом это не считается, начатое перетаскивание доводим. */
+    /** The system took the gesture: it's not a tap, but a started drag is finished. */
     fun onCancel(): Up {
         longPressArmed = false
         hold.cancel()
@@ -90,41 +90,41 @@ internal class BubbleGesture(private val dragThresholdSq: Float) {
 }
 
 /**
- * Что сервис пузыря делает по итогу касания. В SDK меню нет (SNA-268): тап — сразу отчёт.
- * У RecorderApp пузырь — единственный вход поверх чужого приложения, поэтому тап там
- * открывает меню действий ([BubbleServiceConfig.tapOpensMenu]).
+ * What the bubble service does with a touch result. The SDK has no menu: a tap opens the report
+ * right away. In RecorderApp the bubble is the only entry point over another app, so a tap opens
+ * the action menu there ([BubbleServiceConfig.tapOpensMenu]).
  */
 internal enum class BubbleAction {
-    /** Снимок экрана → шторка отчёта: тап (без меню) и удержание 0,5 с. */
+    /** Screenshot → report sheet: a tap (without menu) or a 0.5 s hold. */
     OPEN_REPORT,
 
-    /** Тап при [BubbleServiceConfig.tapOpensMenu]: открыть/закрыть меню пузыря. */
+    /** A tap with [BubbleServiceConfig.tapOpensMenu]: open/close the bubble menu. */
     TOGGLE_MENU,
 
-    /** Тап во время записи экрана: стоп → шторка с видео. */
+    /** A tap during screen recording: stop → sheet with the video. */
     STOP_RECORDING,
 
-    /** Перетаскивание закончено мимо крестика: к ближайшему краю. */
+    /** Drag ended away from the dismiss target: snap to the nearest edge. */
     SNAP_TO_EDGE,
 
-    /** Перетаскивание закончено на крестике: пузырь скрыт (вернуть — шейком). Не во время записи. */
+    /** Drag ended on the dismiss target: the bubble is hidden (a shake brings it back). Not during recording. */
     DISMISS,
 
     NONE,
 }
 
 /**
- * Показывать ли крестик-мишень, пока пузырь тащат. Во время записи — нет: пузырь тогда
- * единственная кнопка «Стоп», и спрятанный пузырь бросил бы запись без хозяина.
+ * Whether to show the dismiss target while the bubble is dragged. Not during recording: the bubble
+ * is then the only "Stop" button, and hiding it would orphan the recording.
  */
 internal fun showsDismissTarget(isRecording: Boolean): Boolean = !isRecording
 
 /**
- * Итог касания [up] → действие. [overDismissTarget] — центр пузыря над крестиком внизу экрана
- * в момент отпускания ([isOverDismissTarget]); при отмене жеста системой (`onCancel`) его не
- * передают: случайно отобранный жест пузырь не прячет. Во время записи крестика нет
- * ([showsDismissTarget]) — брошенный куда угодно пузырь просто едет к краю. [tapOpensMenu] —
- * режим RecorderApp: тап вне записи открывает меню; удержание 0,5 с остаётся быстрым снимком.
+ * Touch result [up] → action. [overDismissTarget] means the bubble center was over the target at
+ * release ([isOverDismissTarget]); it isn't passed when the system cancels the gesture (`onCancel`),
+ * so an accidentally stolen gesture doesn't hide the bubble. During recording there's no target
+ * ([showsDismissTarget]): a bubble dropped anywhere just snaps to the edge. [tapOpensMenu] is the
+ * RecorderApp mode: a tap outside recording opens the menu; the 0.5 s hold stays a quick screenshot.
  */
 internal fun bubbleActionFor(
     up: BubbleGesture.Up,
@@ -134,12 +134,12 @@ internal fun bubbleActionFor(
 ): BubbleAction =
     when (up) {
         BubbleGesture.Up.TAP -> when {
-            // Во время записи тап — всегда «Стоп», и в режиме меню: так запись кончается одним касанием.
+            // During recording a tap is always "Stop", even in menu mode, so recording ends with one touch.
             isRecording -> BubbleAction.STOP_RECORDING
             tapOpensMenu -> BubbleAction.TOGGLE_MENU
             else -> BubbleAction.OPEN_REPORT
         }
-        // Удержание во время записи не взводится вовсе (longPressEnabled = false), снимка тут не бывает.
+        // Holds aren't armed during recording (longPressEnabled = false), so no screenshot here.
         BubbleGesture.Up.SCREENSHOT -> BubbleAction.OPEN_REPORT
         BubbleGesture.Up.DRAG_END ->
             if (overDismissTarget && showsDismissTarget(isRecording)) BubbleAction.DISMISS else BubbleAction.SNAP_TO_EDGE

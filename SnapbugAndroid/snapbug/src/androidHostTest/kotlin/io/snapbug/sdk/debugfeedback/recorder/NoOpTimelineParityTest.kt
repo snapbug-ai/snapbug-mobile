@@ -6,25 +6,23 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
- * Публичный API живого модуля и no-op обязаны совпадать: потребитель меняет
- * артефакт `debugImplementation`/`releaseImplementation` и не трогает код.
- * Рассинхрон двойника ломает ТОЛЬКО release-сборку — то есть у потребителя,
- * а не у нас.
+ * The public API of the live module and the no-op must match: the consumer swaps the
+ * `debugImplementation`/`releaseImplementation` artifact and does not touch code.
+ * A drifted twin breaks ONLY the release build, i.e. on the consumer's side,
+ * not ours.
  *
- * Это ПРОВЕРКА ИСХОДНОГО ТЕКСТА, а не скомпилированного ABI. Она читает
- * объявление каждой функции из ОБОИХ модулей, схлопывает пробелы и сравнивает
- * их целиком — имя, receiver, каждый параметр (имя, тип, дефолт) и тип
- * возврата, плюс отдельно наличие `@Composable` прямо над объявлением. Она
- * не гоняет компилятор и ничего не знает о семантически идентичных, но
- * по-разному написанных объявлениях за пределами схлопывания пробелов (иначе
- * говоря — ложноотрицательный дрейф теоретически возможен на экзотическом
- * форматировании, которого сейчас в этих файлах нет).
+ * This is a SOURCE TEXT CHECK, not a compiled ABI check. It reads the
+ * declaration of each function from BOTH modules, collapses whitespace and compares
+ * them whole: name, receiver, every parameter (name, type, default) and return
+ * type, plus whether `@Composable` sits right above the declaration. It does not run
+ * the compiler, so differently formatted but equivalent declarations could in theory
+ * drift unnoticed.
  *
- * Ожидаемые сигнатуры НЕ хардкодятся здесь второй копией — они читаются из
- * ЖИВОГО модуля. Так тест не стареет, когда живой API меняется легитимно: он
- * начинает падать, только если no-op ЗАБЫЛИ обновить следом. Если извлечь
- * сигнатуру из живого модуля не удалось (ноль совпадений), тест падает
- * громко, а не проходит вхолостую.
+ * Expected signatures are NOT hardcoded here as a second copy: they are read from the
+ * LIVE module. That way the test does not go stale when the live API changes legitimately: it
+ * starts failing only if someone FORGOT to update the no-op afterwards. If the signature
+ * cannot be extracted from the live module (zero matches), the test fails
+ * loudly instead of passing vacuously.
  */
 class NoOpTimelineParityTest {
 
@@ -58,7 +56,7 @@ class NoOpTimelineParityTest {
         }
     }
 
-    /** Нормализованный текст объявления плюс наличие `@Composable` над ним. */
+    /** Normalized declaration text plus whether `@Composable` is above it. */
     private data class Signature(val declaration: String, val isComposable: Boolean)
 
     private fun readSources(dir: File): String =
@@ -67,14 +65,14 @@ class NoOpTimelineParityTest {
             .joinToString("\n") { it.readText() }
 
     /**
-     * Извлекает сигнатуру функции [functionName] из исходного текста: от
-     * модификаторов видимости и `fun` (включая receiver, если есть) через
-     * список параметров — со скобками, учитывая вложенные (например, лямбда-тип
-     * параметра `@Composable () -> Unit`) — и, если есть, тип возврата, до
-     * `{`/`=` тела. Пробелы схлопываются в один. `@Composable` над объявлением
-     * определяется отдельным проходом строк назад: пропускаются только пустые
-     * строки, KDoc и другие аннотации, первая «настоящая» строка кода
-     * останавливает проход — так аннотация ПРЕДЫДУЩЕЙ функции не подмешивается.
+     * Extracts the signature of function [functionName] from source text: from
+     * visibility modifiers and `fun` (including the receiver, if any) through
+     * the parameter list, with brackets, accounting for nested ones (e.g. a lambda-typed
+     * parameter `@Composable () -> Unit`), and the return type, if any, up to
+     * the body's `{`/`=`. Whitespace is collapsed to one space. `@Composable` above the declaration
+     * is detected by a separate backward pass over lines: only blank
+     * lines, KDoc and other annotations are skipped; the first "real" line of code
+     * stops the pass, so the PREVIOUS function's annotation does not leak in.
      */
     private fun extractSignature(source: String, functionName: String): Signature? {
         val funRegex = Regex(

@@ -55,7 +55,7 @@ internal class AudioRecorderHelper {
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to start MediaRecorder", t)
             runCatching { r.release() }
-            // prepare() мог уже создать пустой файл — без записи он никому не нужен.
+            // prepare() may already have created an empty file — without a recording nobody needs it.
             runCatching { file.delete() }
             recorder = null
             outputFile = null
@@ -82,8 +82,8 @@ internal class AudioRecorderHelper {
     }
 
     /**
-     * Пик громкости с прошлого вызова, 0..1 — для живого графика записи (SNA-272). Лог-шкала
-     * ([voiceLevelFromAmplitude], общая с iOS): линейная амплитуда почти всё время у нуля.
+     * Volume peak since the previous call, 0..1 — for the live recording graph (SNA-272). Log scale
+     * ([voiceLevelFromAmplitude], shared with iOS): linear amplitude sits near zero almost all the time.
      */
     fun level(): Float {
         val amplitude = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)

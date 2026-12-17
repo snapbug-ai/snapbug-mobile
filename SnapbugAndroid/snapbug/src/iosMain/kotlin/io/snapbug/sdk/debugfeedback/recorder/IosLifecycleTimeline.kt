@@ -6,16 +6,16 @@ import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 
 /**
- * События жизненного цикла iOS в таймлайн. На Android их даёт
- * `Application.ActivityLifecycleCallbacks`; на iOS Activity нет, поэтому
- * поле `activity` заполняется именем процесса-приложения.
+ * iOS lifecycle events into the timeline. On Android they come from
+ * `Application.ActivityLifecycleCallbacks`; iOS has no Activity, so the
+ * `activity` field is filled with the app process name.
  *
- * Токен наблюдателя хранится как `Any?`, а не как конкретный протокольный
- * тип: и `addObserverForName`, и `removeObserver` в этом дереве исходников
- * (`OverlayWindow.kt`, `AppLifecycle.ios.kt`) уже используют ровно этот тип
- * для того же самого API — он безопасен независимо от точного типа,
- * который cinterop генерирует для `id<NSObjectProtocol>`, потому что
- * `removeObserver` принимает `Any`.
+ * The observer token is stored as `Any?`, not as a concrete protocol
+ * type: both `addObserverForName` and `removeObserver` in this source tree
+ * (`OverlayWindow.kt`, `AppLifecycle.ios.kt`) already use exactly this type
+ * for the same API — it's safe regardless of the exact type
+ * cinterop generates for `id<NSObjectProtocol>`, because
+ * `removeObserver` takes `Any`.
  */
 internal object IosLifecycleTimeline {
 
@@ -25,12 +25,8 @@ internal object IosLifecycleTimeline {
     private var backgroundObserver: Any? = null
 
     /**
-     * Идемпотентен: гвардия проверяет ОБА поля, а не только одно, — если бы
-     * оба наблюдателя выставлялись двумя раздельными присваиваниями и что-то
-     * (маловероятно, но не невозможно) не задало бы одно из них, проверка
-     * только по [foregroundObserver] пропустила бы повторный [start] и
-     * задвоила бы [backgroundObserver]. Проверка по обоим полям исключает
-     * дублирование наблюдателя в любом случае.
+     * Idempotent. The guard checks BOTH observers: checking only [foregroundObserver] would let a
+     * repeated [start] through if one of them was somehow left unset, duplicating [backgroundObserver].
      */
     fun start() {
         if (foregroundObserver != null || backgroundObserver != null) return

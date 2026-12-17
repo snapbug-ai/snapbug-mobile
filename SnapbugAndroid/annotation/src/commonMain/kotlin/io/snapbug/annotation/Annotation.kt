@@ -8,7 +8,7 @@ sealed interface Annotation {
     /** ARGB color used to draw this annotation. 0 means "use default". */
     val colorArgb: Int get() = 0
 
-    /** Индекс клипа голоса, во время которого нарисована отметка; `null` — без голоса. */
+    /** Index of the voice clip recorded while this mark was drawn; `null` means no voice. */
     val voiceClip: Int? get() = null
 
     data class Arrow(
@@ -28,7 +28,7 @@ sealed interface Annotation {
     data class TextLabel(val x: Float, val y: Float, val text: String) : Annotation
 }
 
-/** Та же отметка с другим клипом голоса; типы без голоса не меняются. */
+/** The same mark with another voice clip; types without voice are returned unchanged. */
 fun Annotation.withVoiceClip(clip: Int?): Annotation = when (this) {
     is Annotation.Arrow -> copy(voiceClip = clip)
     is Annotation.Rect -> copy(voiceClip = clip)

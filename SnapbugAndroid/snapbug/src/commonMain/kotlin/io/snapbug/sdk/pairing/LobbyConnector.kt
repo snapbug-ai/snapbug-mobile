@@ -49,9 +49,9 @@ internal fun buildLobbyUrl(host: String, key: String, id: LobbyIdentity): String
 }
 
 /**
- * Keeps the phone in its project's lobby (spec 2026-11-24-org-key-auto-pairing) and reports the
- * room a desktop assigned. A close before any state = this host doesn't know the key → next
- * candidate (the key lives in exactly one environment's DB); a host that answered is pinned.
+ * Keeps the phone in its project's lobby and reports the room a desktop assigned. A close before
+ * any state means this host doesn't know the key → try the next candidate (the key lives in
+ * exactly one environment); a host that answered is pinned.
  */
 internal class LobbyConnector(
     private val projectKey: String,
@@ -116,7 +116,7 @@ internal class LobbyConnector(
  * Applies lobby events to the SDK's relay pairing. Precedence rule: a MANUAL pairing (QR scan,
  * typed code, `snapbug://connect` deeplink, public `Snapbug.updateRelay`) always wins — while one
  * exists, `bound` is ignored, also after an app restart (the source is persisted with the
- * pairing; JSON from before the lobby has no source and counts as manual).
+ * pairing; a stored pairing without a source counts as manual).
  *
  * The lobby regains control only when the manual pairing is gone: `Snapbug.updateRelay(null, null)`
  * calls [onManualCleared], which applies the latest assignment at once (the connector reports a

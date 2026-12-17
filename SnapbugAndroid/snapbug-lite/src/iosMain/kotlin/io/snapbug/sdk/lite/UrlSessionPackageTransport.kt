@@ -71,8 +71,7 @@ internal class UrlSessionPackageTransport(
                 }
                 if (cont.isActive) cont.resume(outcome)
             }
-            // One handler only: a continuation rejects a second one with IllegalStateException,
-            // which failed every upload before it started.
+            // One handler only: a continuation rejects a second one with IllegalStateException.
             cont.invokeOnCancellation {
                 task.cancel()
                 endBackground()

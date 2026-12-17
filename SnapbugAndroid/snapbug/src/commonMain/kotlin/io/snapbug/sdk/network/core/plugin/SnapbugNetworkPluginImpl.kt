@@ -13,6 +13,7 @@ import io.snapbug.sdk.network.core.mapper.parseBadQualityConfig
 import io.snapbug.sdk.network.core.mapper.parseMockResponses
 import io.snapbug.sdk.network.core.mapper.parseWebSocketMockMessage
 import io.snapbug.sdk.network.core.mapper.webSocketIdsToJsonArray
+import io.snapbug.sdk.network.core.NetworkRedactor
 import io.snapbug.sdk.network.core.NetworkRingBuffer
 import io.snapbug.sdk.network.core.SnapbugNetworkPlugin
 import io.snapbug.sdk.network.core.model.BadQualityConfig
@@ -36,6 +37,7 @@ internal class SnapbugNetworkPluginImpl(
     private val coroutineScope: CoroutineScope,
     override val captureImageBytes: Boolean = true,
     override val maxImageBytesSize: Long = 512_000L,
+    val redactor: NetworkRedactor = NetworkRedactor(),
 ) : SnapbugPlugin, SnapbugNetworkPlugin {
     override val key: String = "NETWORK"
 
@@ -58,7 +60,7 @@ internal class SnapbugNetworkPluginImpl(
 
     override fun logRequest(request: SnapbugNetworkCallRequest) {
         try {
-            val json = request.snapbugNetworkCallRequestToJson()
+            val json = redactor.redactMessage(request.snapbugNetworkCallRequestToJson())
             ringBuffer.addRaw(json, json.encodeToByteArray().size)
             coroutineScope.launch {
                 sender.send(
@@ -74,7 +76,7 @@ internal class SnapbugNetworkPluginImpl(
 
     override fun logResponse(response: SnapbugNetworkCallResponse) {
         val json = try {
-            response.snapbugNetworkCallResponseToJson().also {
+            redactor.redactMessage(response.snapbugNetworkCallResponseToJson()).also {
                 ringBuffer.addRaw(it, it.encodeToByteArray().size)
             }
         } catch (t: Throwable) {
@@ -107,7 +109,7 @@ internal class SnapbugNetworkPluginImpl(
                 sender.send(
                     plugin = Protocol.FromDevice.Network.Plugin,
                     method = Protocol.FromDevice.Network.Method.LogWebSocketEvent,
-                    body = event.snapbugNetworkWebSocketEventToJson(),
+                    body = redactor.redactMessage(event.snapbugNetworkWebSocketEventToJson()),
                 )
             } catch (t: Throwable) {
                 SnapbugLogger.logError("Network json mapping error", t)
@@ -165,5 +167,15 @@ internal class SnapbugNetworkPluginImpl(
 
     companion object {
         var plugin: SnapbugNetworkPlugin? = null
+
+        /**
+         * Masks a network message that arrived through the bridge (iOS URLSession, Flutter, React
+         * Native) with the same rules as the native integrations; default rules if the network plugin
+         * is not installed.
+         */
+        internal fun redactBridgeMessage(body: String): String =
+            ((plugin as? SnapbugNetworkPluginImpl)?.redactor ?: defaultRedactor).redactMessage(body)
+
+        private val defaultRedactor by lazy { NetworkRedactor() }
     }
 }

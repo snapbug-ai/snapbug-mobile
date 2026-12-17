@@ -8,7 +8,7 @@ private object IosAutopilotPreference : AutopilotPreference {
     private val defaults = NSUserDefaults.standardUserDefaults
     private val KEY = "snapbug_$AUTOPILOT_PREFERENCE_KEY"
 
-    // boolForKey для незаписанного ключа — false, это и есть дефолт.
+    // boolForKey for an unwritten key returns false, which is the default.
     override fun isEnabled(): Boolean = defaults.boolForKey(KEY)
 
     override fun setEnabled(value: Boolean) {

@@ -68,9 +68,9 @@ internal data class TimelineSnapshotBody(
 )
 
 /**
- * Имена событий жизненного цикла. Общие для платформ: iOS даёт только «в фоне /
- * не в фоне», и если назвать их по-своему, инспектор получит два словаря вместо
- * одного и фильтр по `onResume` перестанет находить iOS-отчёты.
+ * Lifecycle event names, shared across platforms: iOS only reports "background / foreground", and
+ * naming them differently would give the inspector two vocabularies, so filtering by `onResume`
+ * would miss iOS reports.
  */
 internal object LifecycleEventNames {
     const val FOREGROUND = "onResume"

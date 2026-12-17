@@ -16,8 +16,8 @@ Snapbug Android — основной Kotlin Multiplatform SDK, который и
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.10")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.10")
+    debugImplementation("ai.snapbug:snapbug:1.0.17")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.17")
 }
 ```
 
@@ -25,7 +25,7 @@ Version catalog:
 
 ```toml
 [versions]
-snapbug = "1.0.10"
+snapbug = "1.0.17"
 
 [libraries]
 snapbug = { module = "ai.snapbug:snapbug", version.ref = "snapbug" }
@@ -86,5 +86,6 @@ SDK подключается к приложению Snapbug на компьют
 - `network/` - OkHttp и Apollo interceptors
 - `grpc/` - gRPC interceptors
 - `database/` - Room integrations
+- `artboard-gradle-plugin/`, `artboard-renderer/`, `artboard-renderer-android/` - Gradle-плагин `ai.snapbug.artboard`: снимает кадры `@Preview` приложения для вкладки «Артборд» Инспектора; работает только в сборке, в приложение не попадает ([docs/artboard.md](../docs/artboard.md))
 
 Пользовательская документация и platform docs находятся в корневой директории [`docs/`](../docs/).

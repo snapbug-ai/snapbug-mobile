@@ -11,10 +11,9 @@ import io.snapbug.reportcore.deviceShakeThresholdScale
 import io.snapbug.reportcore.selectSampleTimestampNanos
 
 /**
- * Accelerometer-driven shake detector for `snapbug-lite`. A minimal, self-contained twin of
- * `:snapbug`'s `ShakeMonitor.android.kt` — that class lives in `:snapbug`, which
- * `snapbug-lite` must never depend on (only its `-no-op` twin; see `LiteManifestGuardTest`), so
- * the small amount of `SensorManager` wiring is duplicated here rather than shared. The actual
+ * Accelerometer-driven shake detector for `snapbug-lite`. A minimal twin of `:snapbug`'s
+ * `ShakeMonitor.android.kt`: `snapbug-lite` must never depend on `:snapbug` (only its `-no-op`
+ * twin), so the small amount of `SensorManager` wiring is duplicated here. The actual
  * detection math ([ShakeAlgorithm]), the tablet threshold scale ([deviceShakeThresholdScale])
  * and the sample-timestamp choice ([selectSampleTimestampNanos]) *are* shared — they already
  * live in `:report`, a real dependency of this module.

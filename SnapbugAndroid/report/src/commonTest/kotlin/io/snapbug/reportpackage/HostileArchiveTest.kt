@@ -20,7 +20,7 @@ class HostileArchiveTest {
 
     private fun sha(bytes: ByteArray) = Sha256Hasher().apply { update(bytes) }.hexDigest()
 
-    /** Манифест, честно описывающий [listed], и архив из [entries] в заданном порядке. */
+    /** A manifest that honestly lists [listed], and an archive of [entries] in the given order. */
     private fun archive(listed: List<Raw>, entries: List<Raw>, manifestFirst: Boolean = true): Path {
         val manifest = ManifestJson.encode(sampleManifest().copy(files = listed.map { ManifestFile(it.name, it.bytes.size.toLong(), sha(it.bytes)) }))
         val all = if (manifestFirst) listOf(Raw("manifest.json", manifest)) + entries else entries + Raw("manifest.json", manifest)
@@ -87,7 +87,7 @@ class HostileArchiveTest {
     fun `deflate method flag is rejected`() {
         val path = archive(listOf(video), listOf(video))
         val bytes = path.readBytes()
-        bytes[8] = 8 // метод записи manifest.json: DEFLATE
+        bytes[8] = 8 // manifest.json compression method: DEFLATE
         path.writeBytes(bytes)
         assertRejected(InvalidPackageReason.UNSUPPORTED_ENTRY, path)
     }
@@ -96,7 +96,7 @@ class HostileArchiveTest {
     fun `data descriptor flag is rejected`() {
         val path = archive(listOf(video), listOf(video))
         val bytes = path.readBytes()
-        bytes[6] = 0x08 // флаг «размеры в дескрипторе после данных»
+        bytes[6] = 0x08 // "sizes in a data descriptor after the data" flag
         path.writeBytes(bytes)
         assertRejected(InvalidPackageReason.UNSUPPORTED_ENTRY, path)
     }
@@ -105,7 +105,7 @@ class HostileArchiveTest {
     fun `central directory that disagrees with local headers is rejected`() {
         val path = archive(listOf(video), listOf(video))
         val bytes = path.readBytes()
-        // Смещение последней центральной записи смотрит не туда (последние 4 байта перед именем).
+        // Point the last central entry's offset elsewhere (the 4 bytes before its name).
         val eocd = bytes.size - 22
         val centralStart = u32(bytes, eocd + 16).toInt()
         val secondCentral = centralStart + 46 + "manifest.json".length
@@ -120,7 +120,7 @@ class HostileArchiveTest {
         val bytes = path.readBytes()
         val eocd = bytes.size - 22
         val centralStart = u32(bytes, eocd + 16).toInt()
-        bytes[centralStart + 41] = 0xA0.toByte() // старший байт external attributes: S_IFLNK (0xA000 << 16)
+        bytes[centralStart + 41] = 0xA0.toByte() // high byte of external attributes: S_IFLNK (0xA000 << 16)
         path.writeBytes(bytes)
         assertRejected(InvalidPackageReason.UNSUPPORTED_ENTRY, path)
     }
@@ -147,7 +147,7 @@ class HostileArchiveTest {
         val path = archive(listOf(video), listOf(video))
         val bytes = path.readBytes()
         val eocd = bytes.size - 22
-        bytes[eocd + 16] = (bytes[eocd + 16] + 1).toByte() // смещение центрального каталога, младший байт
+        bytes[eocd + 16] = (bytes[eocd + 16] + 1).toByte() // central directory offset, low byte
         path.writeBytes(bytes)
         assertRejected(InvalidPackageReason.CORRUPT_STRUCTURE, path)
     }
@@ -157,7 +157,7 @@ class HostileArchiveTest {
         val path = archive(listOf(video), listOf(video))
         val bytes = path.readBytes()
         val eocd = bytes.size - 22
-        bytes[eocd + 10] = (bytes[eocd + 10] + 1).toByte() // total entries: заявлено одной больше настоящего
+        bytes[eocd + 10] = (bytes[eocd + 10] + 1).toByte() // total entries: one more than actual
         path.writeBytes(bytes)
         assertRejected(InvalidPackageReason.CORRUPT_STRUCTURE, path)
     }
@@ -167,7 +167,7 @@ class HostileArchiveTest {
         val path = archive(listOf(video), listOf(video))
         val bytes = path.readBytes()
         val eocd = bytes.size - 22
-        bytes[eocd + 20] = 1 // comment length, младший байт: сам комментарий мы не дописываем
+        bytes[eocd + 20] = 1 // comment length, low byte; the comment itself is not appended
         path.writeBytes(bytes)
         assertRejected(InvalidPackageReason.CORRUPT_STRUCTURE, path)
     }
@@ -176,7 +176,7 @@ class HostileArchiveTest {
     fun `local extra field is rejected`() {
         val path = archive(listOf(video), listOf(video))
         val bytes = path.readBytes()
-        bytes[28] = 1 // extra field length локального заголовка manifest.json
+        bytes[28] = 1 // extra field length of the manifest.json local header
         path.writeBytes(bytes)
         assertRejected(InvalidPackageReason.UNSUPPORTED_ENTRY, path)
     }

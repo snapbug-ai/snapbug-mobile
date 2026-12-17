@@ -17,8 +17,8 @@ struct SampleApp: App {
 
     init() {
         #if DEBUG
-        // На симуляторе host не нужен (по умолчанию localhost);
-        // на физическом устройстве укажите LAN-IP вашего Mac: serverHost: "192.168.x.x"
+        // The simulator needs no host (defaults to localhost); on a physical device
+        // pass your Mac's LAN IP: serverHost: "192.168.x.x"
         Snapbug.start(config: .init(
             screenNameProvider: { SampleAppState.shared.currentScreen },
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String

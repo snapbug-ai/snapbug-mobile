@@ -8,20 +8,20 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 
 /**
- * Акселерометр через [CMMotionManager]. Разрешения не требует: `NSMotionUsageDescription`
- * нужен для `CMMotionActivityManager` и шагомера, а сырой акселерометр отдаётся без него.
+ * Accelerometer via [CMMotionManager]. No permission needed: `NSMotionUsageDescription`
+ * is required for `CMMotionActivityManager` and the pedometer, but the raw accelerometer works without it.
  *
- * CoreMotion возвращает ускорение в **g**, а не в м/с², поэтому перед передачей в
- * [ShakeAlgorithm] значения умножаются на [ShakeAlgorithm.EARTH_G] — алгоритм ждёт
- * м/с² и делит обратно сам. Знак оси Y инвертирован относительно Android, но
- * алгоритм смотрит только на магнитуду, так что это безразлично.
+ * CoreMotion reports acceleration in **g**, not m/s², so before passing to
+ * [ShakeAlgorithm] the values are multiplied by [ShakeAlgorithm.EARTH_G] — the algorithm expects
+ * m/s² and divides back itself. The Y axis sign is inverted relative to Android, but
+ * the algorithm only looks at the magnitude, so it doesn't matter.
  *
- * Апдейты приходят на main queue: [ShakeAlgorithm] не потокобезопасен, а вся реакция
- * на шейк всё равно обязана быть на main (работа с UIKit-окнами).
+ * Updates arrive on the main queue: [ShakeAlgorithm] isn't thread-safe, and the whole reaction
+ * to a shake has to be on main anyway (working with UIKit windows).
  *
- * Замыкание апдейта удерживается [motionManager], которым владеет сам монитор:
- * уронить монитор, не вызвав [stop], — значит оставить его живым вместе со всем,
- * что захватил `onShake`.
+ * The update closure is retained by [motionManager], which the monitor itself owns:
+ * dropping the monitor without calling [stop] keeps it alive together with everything
+ * `onShake` captured.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal actual class ShakeMonitor actual constructor(

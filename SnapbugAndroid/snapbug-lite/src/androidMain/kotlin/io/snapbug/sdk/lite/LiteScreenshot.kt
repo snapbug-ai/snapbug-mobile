@@ -17,21 +17,17 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "SnapbugLite"
 
-/** Outcome of one capture attempt — [TIMED_OUT] is kept distinct from [FAILED] because it is
- *  the one case where recycling the destination [Bitmap] would be unsafe (see [LiteScreenshot.capture]). */
+/** [TIMED_OUT] is distinct from [FAILED]: only then is recycling the destination [Bitmap] unsafe. */
 private enum class CaptureOutcome { SUCCESS, FAILED, TIMED_OUT }
 
 /**
- * Captures the current window contents of [activity]. A twin of `:snapbug`'s
- * `ScreenshotCapture.kt` (`:snapbug`, which `snapbug-lite` must never depend on).
- * `PixelCopy.request(Window)` leaves every [SurfaceView] — video, maps, camera, a Flutter/React
- * Native render surface — as a transparent hole, so each visible one is copied on its own and
- * the window capture is laid over it: the UI drawn above a video stays in the shot. Downscaling (see [ScreenshotScale], shared with `debug-feedback`)
- * IS needed — a full-resolution decorView capture, encoded twice (original + annotated) by
- * [LiteReportActivity], can alone exceed the inbox's 10 MiB limit.
+ * Captures the current window contents of [activity] (a copy of the full SDK's capture, which
+ * `snapbug-lite` must not depend on). `PixelCopy.request(Window)` leaves every [SurfaceView]
+ * (video, maps, camera, Flutter/React Native surfaces) as a transparent hole, so each visible one
+ * is copied separately and the window capture laid over it. Downscaling is required: a
+ * full-resolution capture encoded twice (original + annotated) can exceed the 10 MiB upload limit.
  *
- * Blocks the calling thread for up to 2 seconds waiting for the capture to finish — callers
- * (see [LiteController.report]) must never invoke this from the main thread.
+ * Blocks the calling thread for up to 2 seconds; never call it from the main thread.
  */
 internal object LiteScreenshot {
 
@@ -63,21 +59,15 @@ internal object LiteScreenshot {
                 null
             }
             CaptureOutcome.TIMED_OUT -> {
-                // The posted Handler callback (PixelCopy's async request, or the legacy draw) is
-                // still pending somewhere and MAY still write into `fullBitmap` after we return —
-                // recycling it here would race that write (native crash / corrupted memory).
-                // Deliberately leaked instead: a timeout is rare, and the leaked bitmap is
-                // bounded (one decorView-sized ARGB_8888 buffer) and garbage-collectable once
-                // the pending callback (eventually) finishes with it.
+                // A pending callback may still write into `fullBitmap`; recycling it would race
+                // that write (native crash). Left to the GC instead: timeouts are rare.
                 Log.w(TAG, "LiteScreenshot: capture timed out; not recycling — a pending request may still write into it")
                 null
             }
         }
     }
 
-    /** Scales [fullBitmap] down to [ScreenshotScale]'s cap, recycling the full-resolution one
-     *  once the smaller copy exists — a no-op (same instance returned) when already within
-     *  bounds. */
+    /** Scales down to [ScreenshotScale]'s cap and recycles the original; no-op when within bounds. */
     private fun downscaleIfNeeded(fullBitmap: Bitmap, width: Int, height: Int): Bitmap {
         val (targetWidth, targetHeight) = ScreenshotScale.targetSize(width, height)
         if (targetWidth == width && targetHeight == height) return fullBitmap
@@ -164,8 +154,7 @@ internal object LiteScreenshot {
                     latch.countDown()
                 }, handler)
             } catch (t: Throwable) {
-                // The request never actually started — the bitmap was never handed to PixelCopy,
-                // safe to treat as an ordinary (recyclable) failure.
+                // The request never started, so the bitmap is safe to recycle.
                 Log.e(TAG, "LiteScreenshot: PixelCopy.request ($what) threw", t)
                 latch.countDown()
             }

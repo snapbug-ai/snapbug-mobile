@@ -77,8 +77,8 @@ class SnapbugClient internal constructor(
 
     /**
      * Relays a room code without a host (typed six digits) and the lobby are tried on. The host
-     * app's own relay (self-hosted: `SnapbugConfiguration.ownRelayHost`) replaces the public
-     * ones entirely — such a phone must never reach out to `license.snapbug.ai`.
+     * app's own relay (`SnapbugConfiguration.ownRelayHost`) replaces the public ones entirely —
+     * such a phone must never reach out to the public relay.
      */
     internal val codeRelayHosts: List<String> =
         listOfNotNull(ownRelayHost?.trim()?.takeIf { it.isNotEmpty() }).ifEmpty { RelayHosts.DEFAULT_CANDIDATES }
@@ -87,7 +87,7 @@ class SnapbugClient internal constructor(
     private val appInfos by lazy { getAppInfos(context) }
     private val versionName by lazy { BuildConfig.APP_VERSION }
 
-    /** SNA-197: the installation this SDK names to the relay, so another device with the code cannot evict it. */
+    /** The installation this SDK names to the relay, so another device with the code cannot evict it. */
     private val relayIdentity by lazy { relayIdentityQuery(appInfos.deviceId, appInfos.appPackageName, appInfos.deviceName) }
 
     /** Identity the lobby (project-key auto-pairing) presents for this install; id — see [lobbyInstallId]. */
@@ -164,7 +164,7 @@ class SnapbugClient internal constructor(
 
     private val json = Json { encodeDefaults = true }
 
-    /** См. [SnapbugApp.Client.desktopPeerPresent]; живёт только для relay-WS соединения. */
+    /** See [SnapbugApp.Client.desktopPeerPresent]; lives only for the relay WS connection. */
     private val relayDesktopPresent = MutableStateFlow(false)
 
     override val desktopPeerPresent: StateFlow<Boolean>?
@@ -181,7 +181,7 @@ class SnapbugClient internal constructor(
     @kotlin.concurrent.Volatile
     internal var appInForeground: Boolean = true
 
-    /** Told when a relay-WS connection moved onto WebRTC by itself (SNA-181). */
+    /** Told when a relay-WS connection moved onto WebRTC by itself. */
     @kotlin.concurrent.Volatile
     internal var onUpgradedToWebRtc: (() -> Unit)? = null
 
@@ -205,9 +205,9 @@ class SnapbugClient internal constructor(
 
     /**
      * The close notification of the live DataChannel, handed out once: whoever notices the dead
-     * channel first — the liveness poll or a send — restarts the connection loop. A send used to
-     * clear the WebRTC state (cancelling the poll with it) without reporting the close, so after a
-     * daemon restart the SDK stayed "connected" into nothing and never rejoined (SNA-79).
+     * channel first — the liveness poll or a send — restarts the connection loop. A send that
+     * cleared the WebRTC state without reporting the close would leave the SDK "connected" to
+     * nothing, never rejoining.
      */
     private var webRtcOnClosed: (() -> Unit)? = null
     private val webRtcOnClosedLock = SynchronizedObject()
@@ -223,12 +223,12 @@ class SnapbugClient internal constructor(
     }
 
     /**
-     * Поколение активного транспорта (см. [SnapbugBinarySender.transportEpoch]). Увеличивается
-     * при любой смене канала: начало подключения и его успех ([connect]), закрытие соединения
-     * (обёртка `onClosed`), сброс состояния WebRTC ([clearWebRtcState]). Лишнее увеличение
-     * безопасно — оно лишь прерывает текущую попытку передачи пакета, и следующий проход
-     * очереди продолжит её с того же offset; пропущенное увеличение опасно — кадры одной
-     * передачи ушли бы по двум разным соединениям.
+     * Generation of the active transport (see [SnapbugBinarySender.transportEpoch]). Incremented
+     * on any channel change: connection start and success ([connect]), connection close
+     * (the `onClosed` wrapper), WebRTC state reset ([clearWebRtcState]). An extra increment
+     * is safe — it only interrupts the current package transfer attempt, and the next queue
+     * pass resumes it from the same offset; a missed increment is dangerous — frames of one
+     * transfer would go over two different connections.
      */
     private var transportEpochValue: Long = 0L
     private val transportEpochLock = SynchronizedObject()
@@ -248,15 +248,15 @@ class SnapbugClient internal constructor(
         val currentRoomCode = roomCode
         io.snapbug.sdk.SnapbugLogger.log("SnapbugClient.connect relayHost=$currentRelayHost roomCode=$currentRoomCode webRtc=${webRtcTransport != null}")
         cancelWebRtcUpgrade()
-        // Закрытие любого соединения (WS или DataChannel) — смена транспорта: передача пакета,
-        // начатая на нём, должна прерваться сразу, а не ждать таймаута отправки кадра.
+        // Closing any connection (WS or DataChannel) is a transport change: a package transfer
+        // started on it must abort right away, not wait for the frame send timeout.
         val onTransportClosed: () -> Unit = {
             bumpTransportEpoch()
             onClosed()
         }
         connectTransport(currentRelayHost, currentRoomCode, onTransportClosed, onMessageReceived)
-        // Новое соединение установлено: передача, начатая до него (в том числе в промежутке
-        // между сбросом старого канала и готовностью нового), к нему не относится.
+        // A new connection is established: a transfer started before it (including in the gap
+        // between resetting the old channel and the new one becoming ready) does not belong to it.
         bumpTransportEpoch()
     }
 
@@ -267,17 +267,14 @@ class SnapbugClient internal constructor(
         onMessageReceived: (message: String) -> Unit,
     ) {
         if (currentRelayHost != null && currentRoomCode != null) {
-            // Relay configured — try WebRTC first if available, fall back to WS relay
             if (webRtcTransport != null) {
                 val webRtcOk = tryWebRtc(currentRelayHost, currentRoomCode, onClosed, onMessageReceived)
                 if (webRtcOk) return
-                // WebRTC failed — fall back to WebSocket relay
                 io.snapbug.sdk.SnapbugLogger.log("SnapbugClient: WebRTC failed, falling back to WebSocket relay")
             }
             connectRelay(currentRelayHost, currentRoomCode, onClosed, onMessageReceived)
             if (webRtcTransport != null) scheduleWebRtcUpgrade(currentRelayHost, currentRoomCode, onClosed, onMessageReceived)
         } else {
-            // No relay configured — direct only
             connectDirect(onClosed, onMessageReceived)
         }
     }
@@ -303,7 +300,6 @@ class SnapbugClient internal constructor(
             }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             webRtcForwardingScope = scope
-            // Forward incoming WebRTC messages to the same callback
             scope.launch { transport.incomingMessages.collect { msg -> onMessageReceived(msg) } }
             activateWebRtc(transport, scope, onClosed)
             return true
@@ -335,10 +331,10 @@ class SnapbugClient internal constructor(
     }
 
     /**
-     * SNA-181: on the relay-WS fallback (the desktop's WebRTC was not up yet — say, the daemon was
-     * restarting) keep retrying WebRTC in the background, pausing [webRtcUpgradeFirstPauseMs] and
-     * doubling up to [webRtcUpgradeMaxPauseMs]. Without it the phone stayed on the relay until the
-     * next disconnect. Only while the app is foregrounded and a WebRTC-capable desktop is in the room.
+     * On the relay-WS fallback (the desktop's WebRTC was not up yet) keep retrying WebRTC in the
+     * background, pausing [webRtcUpgradeFirstPauseMs] and doubling up to [webRtcUpgradeMaxPauseMs].
+     * Otherwise the phone would stay on the relay until the next disconnect. Only while the app is
+     * foregrounded and a WebRTC-capable desktop is in the room.
      */
     private fun scheduleWebRtcUpgrade(
         relayHost: String,
@@ -463,16 +459,16 @@ class SnapbugClient internal constructor(
             url = url,
             onMessageReceived = { text ->
                 when (relayControlKind(text)) {
-                    // В комнате ровно две роли: для mobile «пир» — всегда десктоп.
+                    // A room has exactly two roles: for mobile the "peer" is always the desktop.
                     "peerConnected" -> {
                         relayPeerWebRtcCapable = relayPeerWebRtcFlag(text)
                         relayDesktopPresent.value = true
                     }
                     "peerDisconnected" -> relayDesktopPresent.value = false
-                    // Прочие control-кадры (pong) плагинам не адресованы.
+                    // Other control frames (pong) are not addressed to plugins.
                     is String -> Unit
                     else -> {
-                        // Старый relay без control-кадров: любое сообщение десктопа — доказательство пира.
+                        // Old relay without control frames: any desktop message proves the peer.
                         relayDesktopPresent.value = true
                         onMessageReceived(text)
                     }
@@ -480,8 +476,8 @@ class SnapbugClient internal constructor(
             },
             onClosed = close@{
                 if (activeRelaySession !== session) return@close
-                // Сначала onClosed: наблюдатель присутствия должен увидеть сессию уже закрытой
-                // и не перетереть состояние после закрытия своим Connecting.
+                // onClosed first: the presence observer must see the session already closed
+                // and not overwrite the post-close state with its Connecting.
                 onClosed()
                 relayDesktopPresent.value = false
             },
@@ -534,13 +530,24 @@ class SnapbugClient internal constructor(
             dropDeadWebRtc()
         }
 
-        sendProtocolMessage(
-            message = message,
-            viaWebRtc = useWebRtc,
-            transport = webRtcTransport,
-            webSocketClient = webSocketClient,
-            queueIfOffline = queueIfOffline,
-        )
+        try {
+            sendProtocolMessage(
+                message = message,
+                viaWebRtc = useWebRtc,
+                transport = webRtcTransport,
+                webSocketClient = webSocketClient,
+                queueIfOffline = queueIfOffline,
+            )
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (e: IllegalStateException) {
+            // Plugins call send() fire-and-forget from scopes without a handler, so a throw here
+            // crashes the host app. A failed DataChannel send is the same dead transport as above.
+            if (!queueIfOffline || !useWebRtc) throw e
+            io.snapbug.sdk.SnapbugLogger.log("SnapbugClient.send: ${e.message}, falling back to relay queue")
+            dropDeadWebRtc()
+            webSocketClient.sendMessage(message)
+        }
     }
 
     @SnapbugMarker
@@ -549,10 +556,9 @@ class SnapbugClient internal constructor(
         infos: SnapbugFileInfo,
     ) {
         if (!viaRelay) {
-            // Без relay-пары файлу идти некуда: прежний HTTP-фолбэк на `localhost:9024/upload`
-            // с настоящего устройства недостижим и только ронял отправку ConnectException.
-            // Отчёты уходят пакетом по протоколу, а здесь остались голосовые заметки и вкладка
-            // Files — им честнее сразу получить отказ, чем ждать ответа, который не придёт.
+            // Without a relay pair the file has nowhere to go: an HTTP fallback to
+            // `localhost:9024/upload` is unreachable from a real device. Better to refuse right away
+            // than to wait for a reply that never comes.
             io.snapbug.sdk.SnapbugLogger.log("SnapbugClient.send(file): not paired via relay, file ${infos.path} not sent")
             throw IllegalStateException("file transfer unavailable: SDK is not paired via relay")
         }
@@ -579,17 +585,17 @@ class SnapbugClient internal constructor(
     }
 
     /**
-     * Бинарный кадр пакета `.snapbug` по активному транспорту, мимо офлайн-очереди.
-     * Перед отправкой ждёт, пока буфер канала опустится до [BINARY_BUFFER_LIMIT]:
-     * у DataChannel — `bufferedAmount`, у WebSocket — очередь сокета. Не опустился
-     * за [BINARY_STALL_MS] — false, передача считается зависшей.
+     * A binary frame of a `.snapbug` package over the active transport, bypassing the offline queue.
+     * Before sending it waits until the channel buffer drops to [BINARY_BUFFER_LIMIT]:
+     * for DataChannel — `bufferedAmount`, for WebSocket — the socket queue. If it doesn't drop
+     * within [BINARY_STALL_MS] — false, the transfer is considered stalled.
      */
     override suspend fun sendBinaryFrame(bytes: ByteArray): Boolean {
         val rtc = webRtcTransport
         if (viaWebRtc) {
-            // Активный транспорт — DataChannel. Если он уже не подключён, кадр не должен
-            // молча уйти в WebSocket: тот может быть не подключён вовсе (в режиме WebRTC
-            // отдельного WS нет), а десктоп принял бы чанк как пришедший с другого источника.
+            // The active transport is DataChannel. If it is no longer connected, the frame must not
+            // silently go to the WebSocket: it may not be connected at all (in WebRTC mode
+            // there is no separate WS), and the desktop would take the chunk as coming from another source.
             if (rtc == null || !rtc.isConnected) {
                 io.snapbug.sdk.SnapbugLogger.log("SnapbugClient.sendBinaryFrame: viaWebRtc=true but data channel is not connected, frame refused")
                 return false
@@ -607,7 +613,7 @@ class SnapbugClient internal constructor(
     }
 
     private fun clearWebRtcState(disconnectTransport: Boolean) {
-        // Сброс WebRTC — смена транспорта (DataChannel закрыт или уступает место WS).
+        // WebRTC reset is a transport change (DataChannel closed or yields to WS).
         bumpTransportEpoch()
         synchronized(webRtcOnClosedLock) { webRtcOnClosed = null }
         webRtcForwardingScope?.cancel()
@@ -691,13 +697,13 @@ class SnapbugClient internal constructor(
     }
 }
 
-/** Порог буфера канала для бинарных кадров пакета и кусков protocol-сообщений: 1 МиБ. */
+/** Channel buffer threshold for package binary frames and protocol message chunks: 1 MiB. */
 private const val BINARY_BUFFER_LIMIT = 1L shl 20
-/** Сколько ждать освобождения буфера, прежде чем признать отправку зависшей. */
+/** How long to wait for the buffer to drain before declaring the send stalled. */
 private const val BINARY_STALL_MS = 10_000L
 private const val BINARY_POLL_MS = 20L
 
-/** Ждёт, пока очередь канала опустится до [limit]; false — не опустилась за [BINARY_STALL_MS]. */
+/** Waits until the channel queue drops to [limit]; false — it didn't within [BINARY_STALL_MS]. */
 internal suspend fun awaitBelow(limit: Long, queued: () -> Long): Boolean {
     val deadline = currentTimeMillis() + BINARY_STALL_MS
     while (queued() > limit) {
@@ -716,7 +722,7 @@ internal suspend fun awaitBelow(limit: Long, queued: () -> Long): Boolean {
  * appended as `&token=` so a future server-side tightening does not require
  * an SDK release.
  */
-/** Значение `_relay` у control-кадра relay; `null` — обычное сообщение протокола. */
+/** The `_relay` value of a relay control frame; `null` — a regular protocol message. */
 internal fun relayControlKind(text: String): String? {
     if (!text.contains("\"_relay\"")) return null
     return runCatching {
@@ -750,8 +756,8 @@ internal suspend fun sendProtocolMessage(
             ?: throw IllegalStateException("WebRTC message send requires an active DataChannel transport")
         val frames = splitForDataChannel(message)
         frames.forEach { frame ->
-            // Без backpressure поток сообщений (логи, сеть, кадры видео) переполняет буфер
-            // DataChannel, и libwebrtc закрывает канал — бесконечный реконнект.
+            // Without backpressure the message stream (logs, network, video frames) overflows the
+            // DataChannel buffer, and libwebrtc closes the channel — an endless reconnect.
             if (!awaitBelow(BINARY_BUFFER_LIMIT) { connectedTransport.bufferedAmount() }) {
                 io.snapbug.sdk.SnapbugLogger.log(
                     "SnapbugClient.sendProtocolMessage viaWebRtc buffer stalled frames=${frames.size}"
@@ -781,15 +787,15 @@ internal suspend fun sendProtocolMessage(
 private const val WEBRTC_CHUNK_SIZE = 64 * 1024 // 64KB per DataChannel message
 
 /**
- * Символов на кусок protocol-сообщения в DataChannel. В худшем случае (каждый
- * символ — 3 байта UTF-8 или экранированная кавычка) кусок занимает ~48 КБ —
- * далеко от ~256 КБ, на которых libwebrtc закрывает канал (SNA-168).
+ * Characters per protocol message chunk in the DataChannel. In the worst case (every
+ * character is 3 bytes of UTF-8 or an escaped quote) a chunk takes ~48 KB —
+ * far from the ~256 KB at which libwebrtc closes the channel.
  */
 internal const val WEBRTC_MESSAGE_CHUNK_CHARS = 16 * 1024
 
 /**
- * Сообщение до [WEBRTC_MESSAGE_CHUNK_CHARS] символов уходит как есть, длиннее —
- * кадрами [WebRtcBinaryFrame.MessageChunk]. Суррогатная пара не разрывается.
+ * A message up to [WEBRTC_MESSAGE_CHUNK_CHARS] characters goes as is, a longer one —
+ * as [WebRtcBinaryFrame.MessageChunk] frames. A surrogate pair is never split.
  */
 @OptIn(ExperimentalUuidApi::class)
 internal fun splitForDataChannel(
@@ -929,7 +935,7 @@ internal data class RelayFileHeader(
 )
 
 /**
- * SNA-197: `&device=…&app=…&name=…` for the relay's mobile join. The relay keeps the mobile slot for
+ * `&device=…&app=…&name=…` for the relay's mobile join. The relay keeps the mobile slot for
  * the named installation: another device that learned the code is held off until the desktop lets it in.
  */
 internal fun relayIdentityQuery(deviceId: String, app: String, name: String): String = buildString {

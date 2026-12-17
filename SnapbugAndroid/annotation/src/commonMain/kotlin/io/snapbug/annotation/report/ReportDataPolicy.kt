@@ -2,7 +2,7 @@ package io.snapbug.annotation.report
 
 import kotlinx.serialization.Serializable
 
-/** Категории данных, которые опционально прикладываются к багрепорту. */
+/** Data categories that can optionally be attached to a bug report. */
 @Serializable
 enum class ReportDataCategory {
     SCREENSHOT,
@@ -14,8 +14,8 @@ enum class ReportDataCategory {
 }
 
 /**
- * Политика «какие категории прикладывать к отчёту».
- * [enabled] хранит только явно заданные значения; отсутствующие берутся из [DEFAULT_REPORT_DATA_POLICY].
+ * Which categories to attach to a report. [enabled] holds only explicitly set values; missing
+ * ones come from [DEFAULT_REPORT_DATA_POLICY].
  */
 @Serializable
 data class ReportDataPolicy(
@@ -23,7 +23,7 @@ data class ReportDataPolicy(
     val enabled: Map<ReportDataCategory, Boolean> = emptyMap(),
 )
 
-/** Дефолты фичи: скриншот/аналитика/крэш — включены; логи/тела сети/prefs — выключены. */
+/** Defaults: screenshot/analytics/crash on; logs/network bodies/prefs off. */
 val DEFAULT_REPORT_DATA_POLICY: ReportDataPolicy = ReportDataPolicy(
     version = 1,
     enabled = mapOf(
@@ -36,6 +36,6 @@ val DEFAULT_REPORT_DATA_POLICY: ReportDataPolicy = ReportDataPolicy(
     ),
 )
 
-/** Значение категории с учётом дефолтов. */
+/** The category's value, falling back to the defaults. */
 fun ReportDataPolicy.isEnabled(category: ReportDataCategory): Boolean =
     enabled[category] ?: DEFAULT_REPORT_DATA_POLICY.enabled.getValue(category)

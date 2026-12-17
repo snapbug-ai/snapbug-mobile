@@ -46,7 +46,6 @@ abstract class SnapbugGrpcBaseInterceptor internal constructor(
     ): ClientCall<ReqT, RespT> {
         val networkPlugin = networkPluginProvider()
         if (networkPlugin == null) {
-            // do not intercept if no network plugin, just call
             return next.newCall(method, callOptions)
         }
 

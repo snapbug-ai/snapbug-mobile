@@ -39,23 +39,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Base foreground [Service] that manages a floating bubble overlay via
- * [WindowManager].
+ * Base foreground [Service] that manages a floating bubble overlay via [WindowManager].
  *
- * The bubble is draggable and snaps to the nearest screen edge. In the SDK it has no menu
- * (SNA-268); with [BubbleServiceConfig.tapOpensMenu] (RecorderApp) a tap opens the action menu
- * ([buildMenuItems]) instead. A tap or a 0.5 s hold takes a screenshot ([onBubbleTap] → [onScreenshotCaptured]; the SDK
- * opens its report sheet over it), a 2 s hold starts screen recording, a tap while recording
- * stops it ([onBubbleTapWhileRecording]). While the bubble is dragged a ✕ target shows at the
- * bottom of the screen ([DismissTargetView]); dropping it there hides the overlay
- * ([closeOverlayByUser]). During recording the bubble turns red and shows an elapsed-time
- * counter.
+ * The bubble is draggable and snaps to the nearest screen edge. With
+ * [BubbleServiceConfig.tapOpensMenu] a tap opens the action menu ([buildMenuItems]); otherwise a
+ * tap or a 0.5 s hold takes a screenshot ([onBubbleTap] → [onScreenshotCaptured]), a 2 s hold
+ * starts screen recording, and a tap while recording stops it ([onBubbleTapWhileRecording]).
+ * While the bubble is dragged a ✕ target shows at the bottom of the screen; dropping it there
+ * hides the overlay ([closeOverlayByUser]). During recording the bubble turns red and shows an
+ * elapsed-time counter.
  *
- * When the bubble is on screen at all is [alwaysShowBubble] (SNA-271): `true` (the default here,
- * RecorderApp) keeps it up the whole time the service runs; `false` (the SDK's default) draws it
- * only while recording — the service then just carries the notification and the recording, and
- * the report opens from shake / notification / app-icon shortcut. Either way it hides while one
- * of Snapbug's own screens is in front ([bubbleVisible]).
+ * [alwaysShowBubble] controls when the bubble is on screen: `true` keeps it up the whole time
+ * the service runs; `false` draws it only while recording. Either way it hides while one of
+ * Snapbug's own screens is in front.
  *
  * Subclasses must override the factory methods to provide their own config,
  * screenshot/recording strategies, and result handling.
@@ -65,17 +61,16 @@ abstract class BaseBubbleService : Service() {
     protected var windowManager: WindowManager? = null
     protected var bubbleView: BubbleView? = null
     /**
-     * ✕ внизу экрана ([DismissTargetView]). Окно добавляется вместе с пузырём и раньше него —
-     * чтобы пузырь рисовался поверх мишени, — и только показывается/прячется, пока пузырь
-     * тащат: переподнять пузырь посреди жеста нельзя, отсоединение окна отменяет касание.
+     * ✕ target at the bottom of the screen. The window is added before the bubble so the bubble
+     * is drawn over it, and is only shown/hidden while dragging: the bubble can't be re-raised
+     * mid-gesture, because detaching its window cancels the touch.
      */
     private var dismissTarget: DismissTargetView? = null
 
-    /** Меню действий пузыря — только при [BubbleServiceConfig.tapOpensMenu]. */
     private var menuView: BubbleMenuView? = null
-    /** `eventTime` касания мимо меню, которое его закрыло: тот же тап по пузырю не открывает меню снова. */
+    /** `eventTime` of the outside touch that closed the menu, so the same tap does not reopen it. */
     private var menuClosedByOutsideTouchAt = Long.MIN_VALUE
-    /** Ширина экрана, под которую сейчас поставлена кнопка: по ней [keepBubbleOnScreen] узнаёт её сторону. */
+    /** Screen width the button is currently placed for: [keepBubbleOnScreen] uses it to tell its side. */
     private var bubbleScreenWidth = 0
 
     protected var isRecording = false
@@ -92,11 +87,7 @@ abstract class BaseBubbleService : Service() {
     /** True while one of Snapbug's own full-screen Activities is in the foreground. */
     private var ownUiVisible = false
 
-    /**
-     * Показывать ли пузырь, когда нет записи (SNA-271). `true` — пузырь на экране всё время
-     * работы сервиса (RecorderApp, опция SDK `alwaysShowBubble`); `false` — только на время
-     * записи. Читается при каждом решении о видимости ([applyBubbleVisibility]).
-     */
+    /** Whether to show the bubble when nothing is recording; `false` — only while recording. */
     protected open val alwaysShowBubble: Boolean get() = true
 
     /** True while a screen capture is in flight (the bubble must stay out of the shot). */
@@ -109,9 +100,8 @@ abstract class BaseBubbleService : Service() {
      */
     private val ownUiTracker = object : android.app.Application.ActivityLifecycleCallbacks {
         /**
-         * Резюмнутые свои экраны — по identity, а не счётчиком: счётчик уходил в минус/плюс,
-         * когда экран резюмился до регистрации колбэков (сервис поднят поверх открытой шторки)
-         * или шторку заменяли через `CLEAR_TASK`, и пузырь оставался поверх ✕ шторки.
+         * Our own resumed screens, tracked by identity rather than a counter: a counter drifts when
+         * a screen resumes before the callbacks are registered or is replaced via `CLEAR_TASK`.
          */
         private val resumedOwn = java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.app.Activity, Boolean>())
 
@@ -142,10 +132,9 @@ abstract class BaseBubbleService : Service() {
     }
 
     /**
-     * Single place that decides bubble visibility ([bubbleVisible]): the mode, recording, our own
-     * screens and a capture in flight. In the recording-only mode the bubble window is added on
-     * the first recording, and only with the overlay permission — without it the recording runs
-     * with the notification's Stop.
+     * Single place that decides bubble visibility. In the recording-only mode the bubble window
+     * is added on the first recording, and only with the overlay permission — without it the
+     * recording runs with the notification's Stop.
      */
     protected fun applyBubbleVisibility() {
         val visible = bubbleVisible(
@@ -161,8 +150,6 @@ abstract class BaseBubbleService : Service() {
             hideMenu()
         }
     }
-
-    // ── Factory methods (override in subclasses) ────────────────────────
 
     /** Provides the service configuration. Called once in [onCreate]. */
     protected abstract fun createConfig(): BubbleServiceConfig
@@ -186,18 +173,17 @@ abstract class BaseBubbleService : Service() {
     protected abstract fun actionStop(): String
 
     /**
-     * Тап или удержание 0,5 с по пузырю, а также [ACTION_OPEN_MENU] (шейк, ярлык на иконке):
-     * снимок экрана → [onScreenshotCaptured]. Меню, которое тут открывалось раньше, убрано
-     * (SNA-268) — его пункты переехали в шторку отчёта.
+     * Tap or 0.5 s hold on the bubble, as well as [ACTION_OPEN_MENU] (shake, app icon shortcut):
+     * screenshot → [onScreenshotCaptured].
      */
     protected open fun onBubbleTap() {
         takeScreenshot()
     }
 
     /**
-     * Пункты меню пузыря ([BubbleServiceConfig.tapOpensMenu]). По умолчанию — то, что имеет
-     * смысл поверх чужого приложения: снимок, запись экрана, закрыть. Пункты SDK вроде
-     * «Задач» или «Подключить» сюда не входят: в SDK меню нет, они живут в шторке отчёта.
+     * Bubble menu items ([BubbleServiceConfig.tapOpensMenu]). By default — what makes sense over
+     * someone else's app: screenshot, screen recording, issues, close. Issues is where the
+     * bubble's badge (reports awaiting a decision) leads, so it has to be reachable from here.
      */
     protected open fun buildMenuItems(): List<MenuItem> = listOf(
         MenuItem(
@@ -210,12 +196,19 @@ abstract class BaseBubbleService : Service() {
         ),
         MenuItem(
             iconRes = R.drawable.snapbug_ic_record,
-            // Точка записи — единственный цветной сигнал меню (error-красный).
             iconTint = MENU_ICON_TINT_RECORD,
             label = Strings.menuRecord,
             onClick = {
                 hideMenu()
                 startRecording()
+            },
+        ),
+        MenuItem(
+            iconRes = R.drawable.snapbug_ic_clipboard,
+            label = Strings.menuIssues,
+            onClick = {
+                hideMenu()
+                openIssues()
             },
         ),
         MenuItem(
@@ -233,30 +226,19 @@ abstract class BaseBubbleService : Service() {
         stopRecording()
     }
 
-    /**
-     * Пузырь брошен на крестик (раньше — пункт меню «Закрыть»): подсказка, как вернуть
-     * кнопку, и остановка сервиса.
-     */
+    /** The bubble was dropped on the ✕: show a hint on how to bring it back, then stop the service. */
     protected fun closeOverlayByUser() {
-        // Человек не знает, что кнопку можно вернуть — до этой подсказки
-        // закрытие выглядело как безвозвратная потеря оверлея.
-        //
-        // Оба варианта подсказки обязаны быть ПРАВДОЙ прямо сейчас, а не
-        // просто "в принципе доступно": isArmed() (а не "тоггл включён")
-        // учитывает foreground хоста, а shortcut-подсказка проверяется
-        // фактом регистрации, а не тем, что host в принципе мог её
-        // включить — RecorderApp её не регистрирует вовсе, а конфиг хоста
-        // мог выключить только для OverlayMode.BUBBLE.
+        // Both hint variants must be true right now, not merely "available in principle":
+        // isArmed() accounts for the host being in the foreground, and the shortcut hint checks
+        // that a shortcut is actually registered, not just that the host could have enabled it.
         Toast.makeText(this, overlayHiddenHint(), Toast.LENGTH_LONG).show()
         SnapbugDebugFeedbackSdk.onOverlayClosedByUser()
         stopSelfService()
     }
 
     /**
-     * Подсказка после того, как пузырь бросили на крестик: как его вернуть. По умолчанию —
-     * пути SDK (шейк, ярлык на иконке). Приложение со своим способом вернуть кнопку
-     * (RecorderApp: «Начать» на главном экране) переопределяет её — иначе человек читает
-     * «никак не вернуть», хотя способ есть.
+     * Hint shown after the bubble was dropped on the ✕: how to bring it back. By default — the SDK
+     * paths (shake, app icon shortcut). Override if the app has its own way to bring it back.
      */
     protected open fun overlayHiddenHint(): String = when {
         SnapbugDebugFeedbackSdk.shakeController().isArmed() -> Strings.overlayHiddenShakeHint
@@ -288,7 +270,7 @@ abstract class BaseBubbleService : Service() {
         recordingStrategy?.start(this)
         isRecording = true
         recordingSeconds = 0
-        // Пузырь записи — до смены состояния: в режиме «только запись» окна до этого не было.
+        // Add the bubble before the state change: in recording-only mode there is no window yet.
         applyBubbleVisibility()
         bubbleView?.state = BubbleView.State.RECORDING
         bubbleView?.recordingSeconds = 0
@@ -337,8 +319,6 @@ abstract class BaseBubbleService : Service() {
         }
     }
 
-    // ── Lifecycle ───────────────────────────────────────────────────────
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -353,11 +333,11 @@ abstract class BaseBubbleService : Service() {
         recordingStrategy = createRecordingStrategy()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         (applicationContext as? android.app.Application)?.registerActivityLifecycleCallbacks(ownUiTracker)
-        // Сервис мог подняться, когда свой экран уже спереди (шторка → «Записать видео»): его
-        // onResume до регистрации колбэков не дошёл бы, и пузырь лёг бы поверх экрана.
+        // The service may start while our own screen is already in front: its onResume ran
+        // before the callbacks were registered, and the bubble would sit over the screen.
         ownUiVisible = SnapbugDebugFeedbackSdk.isOwnUiInFront()
 
-        // Прогоны по своим отчётам, ждущие решения: красный бейдж на пузыре (и у «Задач» в шторке).
+        // Runs on our own reports awaiting a decision: a red badge on the bubble.
         io.snapbug.sdk.debugfeedback.flow.FlowDecisions.start()
         serviceScope.launch {
             io.snapbug.sdk.debugfeedback.flow.FlowDecisions.pending.collect { pending ->
@@ -450,17 +430,16 @@ abstract class BaseBubbleService : Service() {
                 stopSelfService()
             }
             ACTION_OPEN_MENU -> {
-                // Шейк и ярлык на иконке: сразу снимок → шторка отчёта. Не во время записи:
-                // шторка закрыла бы пузырь-«Стоп» и сама попала бы в видео.
+                // Not while recording: the sheet would cover the "Stop" bubble and end up in the video.
                 if (!isRecording) onBubbleTap()
             }
             ACTION_START_RECORDING -> {
-                // «Записать видео» в шторке: только старт — тоггл уведомления здесь не годится.
+                // Start only — the notification toggle doesn't fit here.
                 startRecording()
             }
             ACTION_RECORDING_CANCELLED -> {
-                // Согласие на запись (или микрофон) отклонено: записи нет — красный пузырь с
-                // таймером уходит, иначе он висел бы, отсчитывая несуществующую запись.
+                // Consent (or mic) was denied: reset the red bubble, otherwise it would keep
+                // counting a nonexistent recording.
                 if (isRecording) onRecordingStopped()
             }
         }
@@ -476,9 +455,6 @@ abstract class BaseBubbleService : Service() {
         super.onDestroy()
     }
 
-    // ── Bubble ──────────────────────────────────────────────────────────
-
-    /** Сервис стартовал: пузырь — если он сейчас положен ([applyBubbleVisibility]). */
     protected fun showBubble() {
         applyBubbleVisibility()
     }
@@ -486,7 +462,7 @@ abstract class BaseBubbleService : Service() {
     private fun addBubbleWindow() {
         if (bubbleView != null) return
         val wm = windowManager ?: return
-        // Без разрешения «поверх окон» addView бросает; по умолчанию сервис работает и без него.
+        // Without the overlay permission addView throws; the service works without it.
         if (!OverlayPermissionHelper.canDrawOverlays(this)) return
 
         val bubble = BubbleView(
@@ -530,9 +506,8 @@ abstract class BaseBubbleService : Service() {
     }
 
     /**
-     * Возвращает кнопку в пределы экрана после смены его размера ([bubblePositionAfterResize]):
-     * координаты окна оверлея система при повороте не пересчитывает, и кнопка оставалась за
-     * краем. Зовётся из [onConfigurationChanged].
+     * Brings the button back within the screen after a size change: the system does not
+     * recompute overlay window coordinates on rotation, so the button could end up off screen.
      */
     private fun keepBubbleOnScreen() {
         hideMenu()
@@ -554,8 +529,6 @@ abstract class BaseBubbleService : Service() {
         runCatching { windowManager?.updateViewLayout(bubble, params) }
     }
 
-    // ── Touch handling (drag + tap + long press) ────────────────────────
-
     private fun setupBubbleTouchListener(
         bubble: BubbleView,
         params: WindowManager.LayoutParams,
@@ -563,7 +536,7 @@ abstract class BaseBubbleService : Service() {
         var initialX = 0
         var initialY = 0
         val gesture = BubbleGesture(DRAG_THRESHOLD_SQ.toFloat())
-        // Удержание 0,5 с — отклик и снимок при отпускании; додержал без движения до 2 с — запись экрана.
+        // 0.5 s hold — feedback and a screenshot on release; held still up to 2 s — screen recording.
         val holdRecord = Runnable {
             if (gesture.onRecordTimeout()) {
                 bubble.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -589,7 +562,6 @@ abstract class BaseBubbleService : Service() {
                     downTime = event.downTime
                     initialX = params.x
                     initialY = params.y
-                    // Пока идёт запись, удержание остаётся тапом: ни снимок, ни вторая запись посреди неё не нужны.
                     val armed = gesture.onDown(event.rawX, event.rawY, longPressEnabled = bubbleHoldGesturesEnabled(isRecording))
                     if (armed) bubble.postDelayed(longPress, BUBBLE_HOLD_SCREENSHOT_MS)
                     true
@@ -600,7 +572,7 @@ abstract class BaseBubbleService : Service() {
                         if (move.started) {
                             bubble.removeCallbacks(longPress)
                             hideMenu()
-                            // Во время записи крестика нет: спрятанный пузырь бросил бы запись.
+                            // No ✕ while recording: hiding the bubble would abandon the recording.
                             if (showsDismissTarget(isRecording)) showDismissTarget()
                         }
                         params.x = initialX + move.dx.toInt()
@@ -620,7 +592,7 @@ abstract class BaseBubbleService : Service() {
                             onBubbleTap()
                         }
                         BubbleAction.TOGGLE_MENU ->
-                            // Этот же тап уже закрыл меню как касание мимо него — не открываем снова.
+                            // This tap already closed the menu as an outside touch — don't reopen it.
                             if (menuClosedByOutsideTouchAt < downTime) toggleMenu()
                         BubbleAction.STOP_RECORDING -> onBubbleTapWhileRecording()
                         BubbleAction.SNAP_TO_EDGE -> snapToEdge(params, bubble)
@@ -640,9 +612,6 @@ abstract class BaseBubbleService : Service() {
         }
     }
 
-    /**
-     * Animates the bubble to the nearest horizontal screen edge.
-     */
     private fun snapToEdge(
         params: WindowManager.LayoutParams,
         bubble: View,
@@ -663,9 +632,6 @@ abstract class BaseBubbleService : Service() {
         animator.start()
     }
 
-    // ── Dismiss target ──────────────────────────────────────────────────
-
-    /** Окно мишени — скрытым; касаний оно не принимает (`FLAG_NOT_TOUCHABLE`). */
     private fun addDismissTarget(wm: WindowManager) {
         if (dismissTarget != null) return
         val size = dpToPx(DismissTargetView.SIZE_DP)
@@ -677,7 +643,6 @@ abstract class BaseBubbleService : Service() {
         if (runCatching { wm.addView(target, params) }.isSuccess) dismissTarget = target
     }
 
-    /** Пузырь начали тащить: мишень — на место (экран мог повернуться) и видимой. */
     private fun showDismissTarget() {
         val target = dismissTarget ?: return
         val params = target.layoutParams as? WindowManager.LayoutParams ?: return
@@ -716,8 +681,6 @@ abstract class BaseBubbleService : Service() {
     private fun dismissTargetCenterY(): Int =
         screenHeight() - dpToPx(DismissTargetView.BOTTOM_MARGIN_DP) - dpToPx(DismissTargetView.SIZE_DP) / 2
 
-    // ── Menu ────────────────────────────────────────────────────────────
-
     private fun toggleMenu() {
         if (menuView != null) hideMenu() else showMenu()
     }
@@ -732,7 +695,7 @@ abstract class BaseBubbleService : Service() {
             height = WindowManager.LayoutParams.WRAP_CONTENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            // Касание мимо меню закрывает его и при этом уходит в приложение как обычно.
+            // A touch outside the menu closes it and still goes through to the app.
             flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         }
         menu.setOnTouchListener { _, event ->
@@ -756,8 +719,8 @@ abstract class BaseBubbleService : Service() {
     }
 
     /**
-     * Меню под пузырём, выровненное по его краю; не влезает снизу — над пузырём. Высоту меряем
-     * заранее: окно WRAP_CONTENT ещё не разложено.
+     * Menu under the bubble, aligned to its edge, or above it if it doesn't fit below. The height
+     * is measured up front: the WRAP_CONTENT window is not laid out yet.
      */
     private fun placeMenu(menu: View, menuParams: WindowManager.LayoutParams, bubble: View) {
         val bubbleParams = bubble.layoutParams as? WindowManager.LayoutParams ?: return
@@ -776,8 +739,6 @@ abstract class BaseBubbleService : Service() {
         menuParams.y = if (below + menuHeight <= screenHeight()) below else (bubbleParams.y - gap - menuHeight).coerceAtLeast(0)
     }
 
-    // ── Recording helpers ───────────────────────────────────────────────
-
     protected fun toggleRecording() {
         if (isRecording) stopRecording() else startRecording()
     }
@@ -787,12 +748,9 @@ abstract class BaseBubbleService : Service() {
         isRecording = false
         recordingSeconds = 0
         bubbleView?.state = BubbleView.State.IDLE
-        // Запись кончилась: в режиме «только запись» пузырь уходит.
         applyBubbleVisibility()
         updateNotification()
     }
-
-    // ── Timer ───────────────────────────────────────────────────────────
 
     protected fun startTimer() {
         stopTimer()
@@ -812,8 +770,6 @@ abstract class BaseBubbleService : Service() {
         timerRunnable = null
     }
 
-    // ── Screenshot ──────────────────────────────────────────────────────
-
     protected fun takeScreenshot() {
         captureScreen { result ->
             if (result != null) {
@@ -828,9 +784,7 @@ abstract class BaseBubbleService : Service() {
         }
     }
 
-    /**
-     * Снимок экрана без пузыря в кадре; [onResult] — на главном потоке, `null` — не снялось.
-     */
+    /** Screenshot without the bubble in the frame; [onResult] runs on the main thread, `null` on failure. */
     protected fun captureScreen(onResult: (ScreenshotResult?) -> Unit) {
         hideMenu()
         capturing = true
@@ -845,19 +799,13 @@ abstract class BaseBubbleService : Service() {
         }
     }
 
-    // ── Issues ────────────────────────────────────────────────────────
-
     protected fun openIssues() {
         io.snapbug.sdk.debugfeedback.issues.IssuesActivity.launch(this)
     }
 
-    // ── Ask AI ─────────────────────────────────────────────────────────
-
     protected fun openAskAi() {
         io.snapbug.sdk.debugfeedback.internal.askai.AskAiActivity.launch(this)
     }
-
-    // ── Connect ────────────────────────────────────────────────────────
 
     protected open fun onConnectClicked() {
         try {
@@ -876,25 +824,22 @@ abstract class BaseBubbleService : Service() {
         }
     }
 
-    // ── Stop self service ────────────────────────────────────────────────
-
     protected fun stopSelfService() {
         val intent = Intent(this, this::class.java).apply { action = actionStop() }
         startService(intent)
     }
 
-    // ── Notification ────────────────────────────────────────────────────
-
     private fun ensureNotificationChannel() {
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            mgr.getNotificationChannel(config.channelId) == null
-        ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        config.legacyChannelId?.let(mgr::deleteNotificationChannel)
+        if (mgr.getNotificationChannel(config.channelId) == null) {
+            // LOW: the ongoing notification only keeps the service alive; it must not sound or pop up over the app.
             mgr.createNotificationChannel(
                 NotificationChannel(
                     config.channelId,
                     config.notificationTitle,
-                    NotificationManager.IMPORTANCE_DEFAULT,
+                    NotificationManager.IMPORTANCE_LOW,
                 ),
             )
         }
@@ -917,7 +862,6 @@ abstract class BaseBubbleService : Service() {
             .setOnlyAlertOnce(true)
         notificationContentIntent()?.let { builder.setContentIntent(it) }
 
-        // Action 1: Record / Stop toggle
         val recordIcon = if (isRecording) {
             android.R.drawable.ic_media_pause
         } else {
@@ -932,7 +876,6 @@ abstract class BaseBubbleService : Service() {
             ).build(),
         )
 
-        // Action 2: Screenshot
         builder.addAction(
             Notification.Action.Builder(
                 Icon.createWithResource(this, android.R.drawable.ic_menu_camera),
@@ -941,7 +884,6 @@ abstract class BaseBubbleService : Service() {
             ).build(),
         )
 
-        // Action 3: Bug Report (Issues)
         builder.addAction(
             Notification.Action.Builder(
                 Icon.createWithResource(this, android.R.drawable.ic_menu_report_image),
@@ -950,7 +892,6 @@ abstract class BaseBubbleService : Service() {
             ).build(),
         )
 
-        // Action 4: Connect / Disconnect
         val connectionState = try {
             Snapbug.instance?.connectionState?.value
         } catch (_: Throwable) { null }
@@ -968,7 +909,6 @@ abstract class BaseBubbleService : Service() {
             ).build(),
         )
 
-        // Action 5: Exit
         builder.addAction(
             Notification.Action.Builder(
                 Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
@@ -981,14 +921,14 @@ abstract class BaseBubbleService : Service() {
     }
 
     /**
-     * Что запускает кнопка уведомления [action] (одно из `ACTION_NOTIFICATION_*`). По умолчанию —
-     * этот же сервис. SDK переопределяет кнопки, которые открывают экран: с Android 12 экран из
-     * сервиса, запущенного уведомлением, система не открывает («notification trampoline»), если
-     * у приложения нет разрешения «поверх окон», — а по умолчанию (SNA-271) его может и не быть.
+     * What the notification button [action] (one of `ACTION_NOTIFICATION_*`) launches; by default
+     * this service. Since Android 12 the system won't open a screen from a service started by a
+     * notification ("notification trampoline") unless the app can draw over other apps, so
+     * buttons that open a screen should be overridden.
      */
     protected open fun notificationActionIntent(action: String): PendingIntent = createActionPendingIntent(action)
 
-    /** Тап по самому уведомлению; `null` — ничего (по умолчанию, RecorderApp). */
+    /** Tap on the notification itself; `null` — nothing. */
     protected open fun notificationContentIntent(): PendingIntent? = null
 
     protected fun createActionPendingIntent(action: String): PendingIntent {
@@ -1030,17 +970,12 @@ abstract class BaseBubbleService : Service() {
         }
     }
 
-    /**
-     * Rebuilds and posts the notification to reflect current state
-     * (recording, connection, etc.).
-     */
+    /** Rebuilds and posts the notification to reflect the current state. */
     protected fun updateNotification() {
         val notification = buildNotification()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(config.notificationId, notification)
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────
 
     protected fun createOverlayParams(
         width: Int,
@@ -1076,14 +1011,12 @@ abstract class BaseBubbleService : Service() {
         private const val SDK_WAIT_ATTEMPTS = 150
         private const val SDK_WAIT_INTERVAL_MS = 200L
 
-        private const val DRAG_THRESHOLD_SQ = 25 * 25 // 25px squared
+        private const val DRAG_THRESHOLD_SQ = 25 * 25
 
         private const val MENU_WIDTH_DP = 200
 
-        /** Точка записи в меню — error-красный; остальные иконки монохромные ([BubbleMenuView]). */
         private val MENU_ICON_TINT_RECORD = SnapbugColors.error.toArgb()
 
-        // Notification action intents
         const val ACTION_NOTIFICATION_RECORD = "io.snapbug.sdk.NOTIFICATION_RECORD"
         const val ACTION_NOTIFICATION_SCREENSHOT = "io.snapbug.sdk.NOTIFICATION_SCREENSHOT"
         const val ACTION_NOTIFICATION_BUG_REPORT = "io.snapbug.sdk.NOTIFICATION_BUG_REPORT"
@@ -1092,14 +1025,14 @@ abstract class BaseBubbleService : Service() {
 
         /**
          * Programmatic "open the report" command (home-screen shortcut, shake): screenshot, then
-         * the report sheet. The name is historical — before SNA-268 it opened the bubble menu.
+         * the report sheet. The name is historical.
          */
         const val ACTION_OPEN_MENU = "io.snapbug.sdk.OPEN_MENU"
 
-        /** «Записать видео» в шторке отчёта: начать запись экрана (не тоггл). */
+        /** "Record video" in the report sheet: start screen recording (not a toggle). */
         const val ACTION_START_RECORDING = "io.snapbug.sdk.START_RECORDING"
 
-        /** Запись так и не началась: пользователь отклонил согласие на запись экрана. */
+        /** Recording never started: the user declined the screen recording consent. */
         const val ACTION_RECORDING_CANCELLED = "io.snapbug.sdk.RECORDING_CANCELLED"
     }
 }

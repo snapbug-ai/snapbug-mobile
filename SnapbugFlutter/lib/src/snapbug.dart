@@ -41,9 +41,9 @@ class Snapbug {
   ///
   /// - [serverHost]: host of the Snapbug Desktop app. Leave `null` for a simulator or for
   ///   relay pairing; pass your Mac's LAN IP for a physical device over Wi-Fi.
-  /// - [projectKey]: project key (`sb_pub_…`, from the desktop's project settings — the same
-  ///   key as the release inbox). With it the phone joins its project's lobby and connects to
-  ///   whichever desktop claimed it, without QR or code. Leave `null` for pairing as before.
+  /// - [projectKey]: project key (`sb_pub_…`, from the desktop's project settings). With it
+  ///   the phone joins its project's lobby and connects to whichever desktop claimed it,
+  ///   without QR or code. Leave `null` to pair by QR or code.
   /// - [overlay]: Android only — `'BUBBLE'` (default), `'FAB'` or `'NONE'`.
   /// - [registerHomeScreenShortcut]: Android only. On iOS the shortcut's tap is delivered to
   ///   the app delegate, which a plugin cannot claim, so registering it here would add a
@@ -126,7 +126,6 @@ class Snapbug {
     return null;
   }
 
-  /// Returns all available plugins with default configuration.
   static List<SnapbugFlutterPlugin> _defaultPlugins() {
     return [
       SnapbugNetwork(),

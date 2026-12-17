@@ -6,10 +6,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Настоящий Context в host-тесте не поднять (Robolectric в модуле нет), поэтому
- * проверяется то, что и сломалось: КОГДА спрашивается контекст. Захват в конструкторе
- * означал, что SDK навсегда выбирал in-memory-ветку, потому что `shake` строится
- * раньше, чем `init()` ставит applicationContext.
+ * A real Context cannot be brought up in a host test (no Robolectric in the module), so
+ * the test checks exactly what broke: WHEN the context is asked for. Capturing it in the
+ * constructor meant the SDK forever picked the in-memory branch, because `shake` is built
+ * before `init()` sets applicationContext.
  */
 class AndroidShakePreferenceTest {
 

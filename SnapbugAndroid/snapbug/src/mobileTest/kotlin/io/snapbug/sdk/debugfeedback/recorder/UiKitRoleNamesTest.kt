@@ -27,18 +27,16 @@ class UiKitRoleNamesTest {
 
     @Test
     fun `a class name is never used as a label on its own`() {
-        // Имя класса потребителя может нести текст («ClientNameLabel») —
-        // роль отдаём только для известных системных классов.
+        // A consumer class name can carry text ("ClientNameLabel"), so roles are given only for
+        // known system classes.
         assertNull(UiKitRoleNames.roleFor("UILabel"))
     }
 
     @Test
     fun `remaining mapped controls resolve to their roles`() {
-        // Пин на каждую запись карты, которую не покрывают тесты выше — без
-        // него запись можно удалить или опечатать незаметно ни для одного
-        // теста. UITextView специально не "TextView": этот токен запрещён
-        // сторожем приватности (TapLabelPrivacyTest) как имя Android-класса
-        // с опасным `.text`.
+        // Pins every map entry not covered above, so none can be removed or mistyped unnoticed.
+        // UITextView maps to "TextArea", not "TextView": that token is banned by the privacy guard
+        // (TapLabelPrivacyTest) as the Android class with a dangerous `.text`.
         assertEquals("TextArea", UiKitRoleNames.roleFor("UITextView"))
         assertEquals("Stepper", UiKitRoleNames.roleFor("UIStepper"))
         assertEquals("SegmentedControl", UiKitRoleNames.roleFor("UISegmentedControl"))

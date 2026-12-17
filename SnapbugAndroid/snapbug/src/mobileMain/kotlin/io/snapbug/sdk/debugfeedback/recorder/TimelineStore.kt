@@ -13,44 +13,31 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Единственное место, где живёт таймлайн.
+ * The single home of the timeline. Event sources are the Compose wrapper, `Window.Callback` on
+ * Android, the UIKit gesture on iOS and the lifecycle; both platform report senders read the snapshot.
  *
- * Буфер и поллер навигации раньше принадлежали android-only `TimelineRecorder`;
- * подняты сюда, потому что источников событий стало четыре — обёртка Compose,
- * `Window.Callback` на Android, UIKit-жест на iOS и жизненный цикл, — а снапшот
- * обязаны видеть оба платформенных отправителя отчёта.
+ * All methods are safe before [configure]: until then the store writes nothing and returns `null`
+ * instead of a snapshot.
  *
- * Все методы безопасны к вызову до [configure]: до него хранилище просто ничего
- * не пишет и отдаёт `null` вместо снапшота.
+ * **Locking.** All state fields (`buffer`, `windowMs`, `screenNameProvider`, `lastScreen`,
+ * `seededNav`, `pollSeq`, `appliedSeq`, `navJob`) are read and written ONLY under
+ * `synchronized(this)`, and each public operation takes the lock exactly once for its whole
+ * read-modify-write, not per field — otherwise a concurrent `shutdown()`/`configure()` between two
+ * locks could mix incompatible state (e.g. one session's buffer with another's `windowMs`).
  *
- * **Локинг.** Все поля состояния (`buffer`, `windowMs`, `screenNameProvider`,
- * `lastScreen`, `seededNav`, `pollSeq`, `appliedSeq`, `navJob`) читаются и
- * пишутся ТОЛЬКО под `synchronized(this)`, и каждая публичная операция берёт
- * этот лок ровно один раз на весь свой read-modify-write, а не по отдельному
- * полю — иначе конкурентный `shutdown()`/`configure()` между двумя локами
- * может склеить несовместимые куски состояния (например, буфер одной сессии
- * с `windowMs` другой).
+ * **The provider (`screenNameProvider`) is host code and is called WITHOUT any lock.** On
+ * Kotlin/Native `synchronized(this)` is a plain non-reentrant mutex, not a JVM monitor: if the
+ * provider ran under the lock and transitively reached another `TimelineStore` method, the app
+ * would deadlock on iOS (only on iOS — the JVM would get away with it thanks to reentrancy). So
+ * neither [record], [snapshot] nor [pollNavigationOnce] holds a lock during `provider.invoke()`.
  *
- * **Провайдер (`screenNameProvider`) — код хоста, вызывается БЕЗ какого-либо
- * лока.** На Kotlin/Native `synchronized(this)` — это не переиспользуемый JVM
- * intrinsic-монитор, а обычный мьютекс без реентрантности: если бы провайдер
- * вызывался под локом и транзитивно дошёл до другого метода `TimelineStore`,
- * приложение бы наглухо остановилось на iOS (и только на iOS — на JVM тот же
- * код по-тихому прошёл бы за счёт реентрантности). Поэтому ни [record], ни
- * [snapshot], ни [pollNavigationOnce] не держат никакой лок во время вызова
- * `provider.invoke()`.
- *
- * Это создаёт классический TOCTOU: провайдер читается вне лока, а запись в
- * `lastScreen` — под локом отдельно, и без защиты два перекрывающихся вызова
- * [pollNavigationOnce] (фоновый поллер + прямой вызов, как делает тест) могли
- * бы применить свои записи в порядке, обратном тому, в котором они читали
- * экран, откатив `lastScreen` назад и породив несуществовавший навигационный
- * переход. Решение — не лок, а тикет: `pollSeq` выдаёт монотонно растущий
- * номер атомарно с получением ссылки на провайдер (до его вызова), и
- * compare-and-swap применяет запись, только если её тикет старше уже
- * применённого (`appliedSeq`). Более ранний тикет, дочитавший провайдер
- * позже, чем более поздний, просто проигрывает CAS и отбрасывается — сам
- * `lastScreen` при этом никогда не откатывается назад.
+ * That opens a TOCTOU race: the provider is read outside the lock and `lastScreen` is written
+ * under it separately, so two overlapping [pollNavigationOnce] calls (background poller + a direct
+ * call, as in tests) could apply their writes in reverse order, rolling `lastScreen` back and
+ * emitting a navigation that never happened. The fix is a ticket, not a lock: `pollSeq` hands out
+ * a monotonic number atomically with taking the provider reference (before calling it), and a
+ * compare-and-swap applies the write only if its ticket is newer than `appliedSeq`. An earlier
+ * ticket that finishes later loses the CAS and is dropped; `lastScreen` never goes backwards.
  */
 internal object TimelineStore : SynchronizedObject() {
 
@@ -62,26 +49,26 @@ internal object TimelineStore : SynchronizedObject() {
     private var lastScreen: String? = null
     private var seededNav = false
 
-    /** Тикет, выданный на входе в [pollNavigationOnce], ДО вызова провайдера. */
+    /** Ticket issued on entry to [pollNavigationOnce], BEFORE the provider is called. */
     private var pollSeq: Long = 0L
 
-    /** Тикет последней записи, реально применённой к `lastScreen`. */
+    /** Ticket of the last write actually applied to `lastScreen`. */
     private var appliedSeq: Long = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var navJob: Job? = null
 
-    /** Снимок полей, нужных [snapshot], сделанный одним locked-чтением. */
+    /** Fields needed by [snapshot], taken in one locked read. */
     private class Session(
         val buffer: EventBuffer,
         val windowMs: Long,
         val screenNameProvider: (() -> String?)?,
     )
 
-    /** Тикет на чтение экрана: провайдер + его порядковый номер. Оба — с одного locked-чтения. */
+    /** Screen read ticket: the provider plus its sequence number, both from one locked read. */
     private class PollTicket(val provider: () -> String?, val seq: Long)
 
-    /** Результат compare-and-swap внутри [pollNavigationOnce]; `null` — эмитить нечего. */
+    /** Result of the compare-and-swap in [pollNavigationOnce]; `null` means nothing to emit. */
     private class NavigationChange(val from: String?, val to: String?)
 
     fun configure(maxEvents: Int, maxAgeSeconds: Int, screenNameProvider: (() -> String?)?) {
@@ -126,7 +113,7 @@ internal object TimelineStore : SynchronizedObject() {
 
     fun isActive(): Boolean = synchronized(this) { buffer != null }
 
-    /** Имя экрана; исключение из провайдера потребителя гасится в `null`. */
+    /** Screen name; an exception from the consumer's provider becomes `null`. */
     fun currentScreen(): String? {
         val provider = synchronized(this) { screenNameProvider } ?: return null
         return try {
@@ -137,8 +124,8 @@ internal object TimelineStore : SynchronizedObject() {
     }
 
     /**
-     * Метка времени и имя экрана подставляются здесь, чтобы ни один из четырёх
-     * источников событий не считал их сам и не разошёлся с остальными.
+     * Timestamp and screen name are filled in here so none of the event sources computes them on
+     * its own and drifts from the others.
      */
     fun record(build: (tsMs: Long, screen: String?) -> TimelineEvent) {
         val target = synchronized(this) { buffer } ?: return
@@ -151,21 +138,15 @@ internal object TimelineStore : SynchronizedObject() {
     }
 
     /**
-     * Один шаг поллера. Отдельным методом — чтобы его мог позвать тест.
+     * One poller step; a separate method so tests can call it.
      *
-     * Первый вызов после [configure] только запоминает экран: переход
-     * `null → "Home"` — это не навигация, а запуск приложения, и событие о нём
-     * пишет жизненный цикл.
+     * The first call after [configure] only remembers the screen: `null → "Home"` isn't navigation
+     * but app start, and the lifecycle records that event.
      *
-     * Провайдер вызывается БЕЗ лока (см. class doc). Чтобы это не открыло
-     * TOCTOU-гонку между перекрывающимися вызовами (фоновый поллер + прямой
-     * вызов теста), тикет [PollTicket.seq] выдаётся атомарно со взятием ссылки
-     * на провайдер, а сам compare-and-swap над `lastScreen` применяет запись,
-     * только если её тикет свежее уже применённого — более ранний по времени
-     * чтения тикет, досчитавшийся позже, проигрывает и отбрасывается, так что
-     * `lastScreen` никогда не откатывается на более старое значение. Значение
-     * экрана, полученное здесь, используется и как `screen`, и как `to`
-     * события — без второго вызова провайдера через [record].
+     * The provider is called WITHOUT the lock (see class doc); the [PollTicket.seq] ticket and the
+     * compare-and-swap on `lastScreen` keep overlapping calls from rolling it back. The screen
+     * value read here is used both as the event's `screen` and `to`, without a second provider
+     * call via [record].
      */
     fun pollNavigationOnce() {
         val ticket = synchronized(this) {

@@ -5,10 +5,7 @@ package io.snapbug.sdk.pairing
  * `snapbug://connect?relay=…&room=…` deeplink.
  *
  * A browser cannot receive the custom-scheme deeplink and the web SDK draws no
- * UI of its own, so before this the only host a wasm build could ever reach was
- * the hardcoded `localhost:9023` — a port nothing has listened on since relay
- * became the sole transport. That left web reports with no way to reach the
- * inspector at all.
+ * UI of its own, so the page URL is the only way to hand it a pairing.
  *
  * Parameters are prefixed because they are read off the *host application's*
  * URL, where bare `relay`/`room` could easily belong to the app itself.
@@ -41,7 +38,7 @@ internal fun parseWebPairingQuery(search: String?): PairingState? {
 /**
  * Minimal `application/x-www-form-urlencoded` decoding. Relay hosts arrive
  * percent-encoded whenever they carry a port (`localhost%3A8090`), which is the
- * normal shape for a local daemon. Malformed escapes are left verbatim rather
+ * normal shape for a local relay. Malformed escapes are left verbatim rather
  * than throwing: a bad character in a query must not take the SDK down.
  */
 private fun percentDecode(value: String): String {

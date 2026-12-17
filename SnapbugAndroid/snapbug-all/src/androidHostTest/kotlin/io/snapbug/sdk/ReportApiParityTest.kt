@@ -9,12 +9,11 @@ import kotlin.test.fail
 /**
  * `Snapbug.Companion` extension functions declared in the real `snapbug-all` module
  * (`start`, `report`, …) and its `snapbug-all-no-op` twin must expose the identical set
- * of entry points — a consumer swaps `debugImplementation`/`releaseImplementation` and
- * must not notice a missing function at compile time.
+ * of entry points: a consumer swaps `debugImplementation`/`releaseImplementation` and
+ * must not hit a missing function at compile time.
  *
- * Source-text check, in the style of `debug-feedback`'s `ConfigNoOpParityTest`: there is
- * no behavioural host test wired for `Snapbug.start()`/`report()` here (no fake Activity),
- * so this pins the *declared* function names instead.
+ * A source-text check: there is no host test for `Snapbug.start()`/`report()` here (no fake
+ * Activity), so this pins the *declared* function names instead.
  */
 class ReportApiParityTest {
 
@@ -33,7 +32,7 @@ class ReportApiParityTest {
         assertEquals(live, noOp, "no-op SnapbugStart разошёлся с живым по набору Snapbug.Companion функций")
     }
 
-    /** Имена функций из строк вида `fun Snapbug.Companion.<name>(...`. */
+    /** Function names from lines like `fun Snapbug.Companion.<name>(...`. */
     private fun companionFunctionNames(file: File): Set<String> {
         if (!file.isFile) fail("нет файла: ${file.path}")
         val regex = Regex("""^fun Snapbug\.Companion\.(\w+)\(.*""")
@@ -42,7 +41,7 @@ class ReportApiParityTest {
             .toSet()
     }
 
-    /** Поднимается от рабочей директории теста до каталога SnapbugAndroid. */
+    /** Walks up from the test's working directory to the SnapbugAndroid directory. */
     private fun findRepoDir(): File {
         var dir: File? = File("").absoluteFile
         while (dir != null) {

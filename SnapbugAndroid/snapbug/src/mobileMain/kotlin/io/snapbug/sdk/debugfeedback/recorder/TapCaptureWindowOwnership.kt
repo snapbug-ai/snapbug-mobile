@@ -1,26 +1,18 @@
 package io.snapbug.sdk.debugfeedback.recorder
 
 /**
- * Решает, может ли [window] получить перехватчик тапов, зная набор окон,
- * которые создал сам Snapbug ([ownedWindows]).
+ * Whether [window] may get the tap interceptor, given the windows Snapbug itself created
+ * ([ownedWindows]).
  *
- * Окно Snapbug (пузырь-оверлей, меню, аннотация, видео, QR, ввод кода
- * комнаты, Ask AI, Issues) НИКОГДА не должно получать перехватчик: тап на
- * своём же UI Snapbug — это не пользовательское действие в хосте, и запись
- * таких тапов отправляла бы в баг-репорт координаты и роли экранов самого
- * Snapbug (например, всю сессию аннотирования — набор текста описания,
- * нажатие Send — целиком, причём именно в хвост таймлайна, который читают
- * первым). Тот же набор данных решает и обратную проблему: когда одно из
- * этих окон становится ключевым, перехватчик обязан остаться там, где был —
- * ни в коем случае не отвязываться от текущего окна хоста, иначе после
- * закрытия экрана Snapbug (который не восстанавливает `keyWindow` хосту)
- * запись тапов может замолчать до конца процесса без единого следующего
- * уведомления, которое могло бы её восстановить.
+ * A Snapbug window (bubble, menu, annotation, video, QR, room code, Ask AI, Issues) must NEVER get
+ * the interceptor: a tap on Snapbug's own UI isn't a user action in the host, and recording it would
+ * put Snapbug's screens into the bug report (e.g. the whole annotation session, at the tail of the
+ * timeline, which is read first). The same set solves the reverse problem: when one of these windows
+ * becomes key, the interceptor must stay where it is and not detach from the host window; Snapbug
+ * screens don't restore `keyWindow` to the host, so tap recording could go silent for the rest of
+ * the process.
  *
- * Идентичность окон — по ссылке (`in`/`==` набора), не по значению: два окна
- * с одинаковым содержимым — разные получатели тапов. Извлечена в чистую
- * функцию над произвольными идентичностями специально, чтобы решение можно
- * было закрепить тестом из `commonTest` без симулятора — сравни с
- * [shouldRecordPlatformTap].
+ * Window identity is by reference, not by value. A pure function over arbitrary identities so the
+ * decision can be pinned by a `commonTest` without a simulator — compare [shouldRecordPlatformTap].
  */
 internal fun shouldCaptureWindow(window: Any, ownedWindows: Set<Any>): Boolean = window !in ownedWindows

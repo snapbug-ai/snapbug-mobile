@@ -29,16 +29,15 @@ actual fun renderAnnotations(
 }
 
 /**
- * Рисует [annotations] (в пиксельных координатах) прямо на [target]; [target] должен быть
- * изменяемым (например `copy(ARGB_8888, true)`). Для вызывающих, у которых картинка уже
- * декодирована: не нужно кодировать её в байты ради [renderAnnotations] и декодировать снова.
+ * Draws [annotations] (in pixel coordinates) directly onto [target], which must be mutable
+ * (e.g. `copy(ARGB_8888, true)`). For callers that already have a decoded image: no need to
+ * encode it to bytes for [renderAnnotations] and decode it again.
  */
 fun drawAnnotations(target: Bitmap, annotations: List<Annotation>) {
     val canvas = Canvas(target)
     val bw = target.width.toFloat()
     val bh = target.height.toFloat()
 
-    // Scale visual elements relative to image size
     val ref = max(bw, bh)
     val strokeW = ref * 0.011f
     val arrowHeadLength = ref * 0.057f

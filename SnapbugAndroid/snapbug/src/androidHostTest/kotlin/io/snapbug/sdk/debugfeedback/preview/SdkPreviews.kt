@@ -7,7 +7,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.Composable
@@ -16,9 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import io.snapbug.annotation.Annotation as Mark
-import io.snapbug.annotation.AnnotationData
-import io.snapbug.annotation.AnnotationDataType
-import io.snapbug.annotation.NormalizedGeometry
 import io.snapbug.annotation.report.ReportDataCategory
 import io.snapbug.reportcore.ReportState
 import io.snapbug.reportcore.ReportStatus
@@ -40,6 +36,13 @@ import io.snapbug.sdk.debugfeedback.internal.askai.ChatMessage
 import io.snapbug.sdk.debugfeedback.internal.askai.Role
 import io.snapbug.sdk.debugfeedback.issues.IssuesContent
 import io.snapbug.sdk.debugfeedback.issues.TaskDetailContent
+import io.snapbug.sdk.debugfeedback.issues.FlowRunActions
+import io.snapbug.sdk.debugfeedback.flow.FlowClarifyQuestion
+import io.snapbug.sdk.debugfeedback.flow.FlowManagerMessage
+import io.snapbug.sdk.debugfeedback.flow.FlowRunState
+import io.snapbug.sdk.debugfeedback.flow.FlowWaiting
+import io.snapbug.sdk.debugfeedback.flow.ProjectRef
+import io.snapbug.sdk.debugfeedback.sheet.ShakeChooserSheet
 import io.snapbug.annotation.ReportSheet
 import io.snapbug.annotation.ReportSheetExtras
 import io.snapbug.annotation.ReportSheetIcons
@@ -52,9 +55,6 @@ import io.snapbug.annotation.ReportSheetTheme
 import io.snapbug.sdk.debugfeedback.sheet.SheetLink
 import io.snapbug.sdk.debugfeedback.sheet.sdkSheetStrings
 import io.snapbug.sdk.debugfeedback.sheet.sheetLinks
-import io.snapbug.sdk.debugfeedback.video.FrameRef
-import io.snapbug.sdk.debugfeedback.video.ReviewContent
-import io.snapbug.sdk.debugfeedback.video.VideoPreviewContent
 import io.snapbug.sdk.plugins.debugfeedback.BuildData
 import io.snapbug.sdk.plugins.debugfeedback.BuildDetailData
 import io.snapbug.sdk.plugins.debugfeedback.InstallRun
@@ -66,14 +66,13 @@ import java.io.ByteArrayOutputStream
  * [io.snapbug.sdk.debugfeedback.screenshots.SdkScreenshotsTest]
  * renders each [SdkFrame] to `build/outputs/roborazzi/sdk/<group>__<name>.png`.
  *
- * Lives in the host-test source set on purpose (no `androidMain/.../preview` + `@Preview`):
- * the fixtures (Russian demo text, generated bitmaps)
- * must not ship in the published AAR, and `@Preview` would need `ui-tooling-preview` on the SDK's
- * runtime classpath. Consumers take the PNGs, not previews.
+ * Lives in the host-test source set on purpose (no `@Preview`): the fixtures (demo text,
+ * generated bitmaps) must not ship in the published AAR, and `@Preview` would need
+ * `ui-tooling-preview` on the SDK's runtime classpath.
  *
- * Fixtures only build values (`StoredReport`, `TaskDetail`, …) and call the stateless
- * `…Content` composables — no plugin, no `Snapbug.instance`, no network, no ExoPlayer.
- * Text is Russian: the frames render with `Strings.forceRussianForTests = true`.
+ * Fixtures only build values and call the stateless `…Content` composables — no plugin, no
+ * `Snapbug.instance`, no network, no ExoPlayer. Text is Russian: the frames render with
+ * `Strings.forceRussianForTests = true`.
  */
 internal class SdkFrame(
     /** Screen id — the gallery groups frames by it. snake_case, no `__`. */
@@ -91,18 +90,13 @@ internal class SdkFrame(
 
 internal object SdkPreviews {
 
-    // 21 ноября 2026, 14:32 MSK — тесты фиксируют часовой пояс Europe/Moscow.
+    // The tests pin the Europe/Moscow time zone.
     private const val NOW_MS = 1_795_260_720_000L
     private const val MINUTE = 60_000L
 
     private const val APP_PACKAGE = "ru.initech.app"
 
-    // ── Bitmaps ─────────────────────────────────────────────────────────────
-
-    /**
-     * A stand-in for a host-app screenshot: a booking screen of a light-themed app — app bar,
-     * hero image, two cards and a primary button — drawn with plain rectangles.
-     */
+    /** A stand-in for a host-app screenshot, drawn with plain rectangles. */
     fun fakeScreenshot(
         width: Int = 540,
         height: Int = 1170,
@@ -160,8 +154,6 @@ internal object SdkPreviews {
     private val accents = intArrayOf(
         0xFF2E7D6B.toInt(), 0xFF3F51B5.toInt(), 0xFFB5632E.toInt(), 0xFF6A4FB3.toInt(), 0xFF2E6FB5.toInt(),
     )
-
-    // ── Reports ─────────────────────────────────────────────────────────────
 
     private fun file(path: String, size: Long) = ManifestFile(path, size, "0".repeat(64))
 
@@ -221,15 +213,10 @@ internal object SdkPreviews {
     )
 
     /**
-     * One report per delivery badge: sent, sending, on device, not sent (with reason), corrupt.
-     * The `SENT` row here carries no `flowStatus` on purpose: [showsFlowStage] always swaps the
-     * delivery badge for the Flow one once a report is delivered, flow status known or
-     * not, so this row doubles as the "delivered, stage unknown" → Strings.issuesSent example.
-     * Every *known* stage (`new`/`started`/`done`/`failed`/`cancelled`/`dismissed`) is shown in
-     * the dedicated [flowStageReports]/`"issues", "flow_stages"` frame instead — one `SENT` row
-     * per stage, so each is actually reachable in a capture (unlike mapping these ids to a
-     * `flowStatus` here: only the `SENT` id would ever show it, since [showsFlowStage] gates on
-     * delivery status).
+     * One report per delivery badge. The `SENT` row carries no `flowStatus` on purpose:
+     * [showsFlowStage] swaps the delivery badge for the stage badge once a report is delivered,
+     * so this row is the "delivered, stage unknown" example. Known stages are shown in
+     * [flowStageReports] instead.
      */
     val issuesReports: List<StoredReport> by lazy {
         listOf(
@@ -258,7 +245,6 @@ internal object SdkPreviews {
         )
     }
 
-    /** A delivered report with annotation comments — the subject of the task-detail frames. */
     private val sentReport: StoredReport by lazy {
         report(
             "fb-3a7f11", 64, ReportStatus.SENT,
@@ -268,10 +254,8 @@ internal object SdkPreviews {
     }
 
     /**
-     * One delivered ([ReportStatus.SENT], undamaged) report per known Flow stage, so every
-     * value [flowStage] maps to a dedicated label/color actually renders in a capture — mapping a
-     * `flowStatus` onto an undelivered id (as in [issuesReports]) never shows it, since
-     * [showsFlowStage] only swaps in the stage badge for a delivered report.
+     * One delivered report per known stage, so every label/color [flowStage] maps to actually
+     * renders: [showsFlowStage] only shows the stage badge for a delivered report.
      */
     val flowStageReports: List<StoredReport> by lazy {
         listOf(
@@ -341,8 +325,6 @@ internal object SdkPreviews {
         onDelete = {},
     )
 
-    // ── Task detail ─────────────────────────────────────────────────────────
-
     private const val ANALYSIS_TEXT =
         "Шаги воспроизведения:\n" +
             "1. Добавить в корзину «Стрижка мужская» (1 800 ₽).\n" +
@@ -358,6 +340,10 @@ internal object SdkPreviews {
         isConnected: Boolean = true,
         awaiting: Boolean = false,
         installRun: InstallRun? = null,
+        run: FlowRunState? = null,
+        projectName: String? = null,
+        projects: List<ProjectRef>? = null,
+        projectNotice: String? = null,
     ) = TaskDetailContent(
         taskId = report?.reportId ?: "fb-3a7f11",
         report = report,
@@ -371,9 +357,50 @@ internal object SdkPreviews {
         onBack = {},
         onRetry = {},
         onInstallFix = {},
+        run = run,
+        runActions = noRunActions,
+        projectName = projectName,
+        projects = projects,
+        projectNotice = projectNotice,
     )
 
-    // ── Ask AI ──────────────────────────────────────────────────────────────
+    private val demoProjects = listOf(ProjectRef("p1", "abooka-android"), ProjectRef("p2", "abooka-ios"))
+
+    private val noRunActions = FlowRunActions(answer = {}, gate = { _, _ -> }, askManager = {}, resolveManager = { _, _ -> })
+
+    private val runWithChat = FlowRunState(
+        flowStatus = "waiting",
+        waiting = FlowWaiting(gate = "gate1", message = "План: поправить пересчёт скидки в CartViewModel и добавить тест.", questions = emptyList()),
+        manager = listOf(
+            FlowManagerMessage("m1", fromUser = true, text = "Почему скидка не применяется?", action = null, actionState = null, error = false),
+            FlowManagerMessage(
+                "m2", fromUser = false,
+                text = "Промокод проверяется до загрузки корзины, поэтому сумма не пересчитывается.",
+                action = null, actionState = null, error = false,
+            ),
+        ),
+        managerThinking = false,
+    )
+
+    private val runWithQuestions = FlowRunState(
+        flowStatus = "waiting",
+        waiting = FlowWaiting(
+            gate = "gate0",
+            message = null,
+            questions = listOf(
+                FlowClarifyQuestion(
+                    "Где должна пересчитываться сумма после промокода?",
+                    listOf(
+                        "В CartViewModel сразу после ответа /api/promo/apply, до обновления экрана",
+                        "На сервере: клиент только показывает итог из ответа корзины",
+                        "Оба варианта: клиент показывает предварительную сумму, сервер подтверждает",
+                    ),
+                ),
+            ),
+        ),
+        manager = emptyList(),
+        managerThinking = false,
+    )
 
     private val dialog = listOf(
         ChatMessage("user-1", Role.USER, "Почему кнопка «Оплатить» не срабатывает после промокода?", timestamp = NOW_MS),
@@ -415,8 +442,6 @@ internal object SdkPreviews {
         onBack = {},
     )
 
-    // ── Builds ──────────────────────────────────────────────────────────────
-
     private val builds = listOf(
         BuildData("b-412", "initech 2.4.1 (241)", "21 ноя, 13:05", "develop", "SUCCESS", "Промокоды в корзине, исправлен пересчёт суммы"),
         BuildData("b-411", "initech 2.4.1 (240)", "21 ноя, 11:40", "feature/promo-codes", "RUNNING", "Сборка идёт: assembleDebug"),
@@ -447,9 +472,6 @@ internal object SdkPreviews {
         onBuildApk = {},
     )
 
-    // ── Annotation ──────────────────────────────────────────────────────────
-
-    /** Marks the one-time «draw an arrow» hint as seen, as on every launch after the first. */
     private val hintSeen: (Context) -> Unit = { ctx ->
         // Key/prefs name mirror AnnotationOnboarding.android.kt in :annotation.
         ctx.getSharedPreferences("snapbug_annotation_onboarding", Context.MODE_PRIVATE)
@@ -485,46 +507,36 @@ internal object SdkPreviews {
         recordingLevels = if (recording) speechLevels else emptyList(),
         attachedAudioLabel = attachedAudio,
         currentVoiceClip = if (recording) 0 else null,
-        // The shared screen takes no initial marks; the fixture seeds them through the live
-        // list it hands to bindAnnotations (a SnapshotStateList), once.
+        // The shared screen takes no initial marks; the fixture seeds them once through the live
+        // list it hands to bindAnnotations.
         bindAnnotations = { live ->
             if (marks.isNotEmpty() && live.isEmpty()) @Suppress("UNCHECKED_CAST") (live as? MutableList<Mark>)?.addAll(marks)
         },
         initialReportDataSheetOpen = reportDataSheetOpen,
-        // The editor opens from the report sheet now: «Готово» returns there, Send lives on the sheet,
-        // and so does the description (SNA-272) — the editor is marks, their comments and voice.
         doneLabel = Strings.sheetDone,
         showDescription = false,
     )
 
-    /**
-     * 26 microphone levels as [io.snapbug.annotation.VoiceLevelHistory] holds them mid-phrase:
-     * a quiet start on the left, speech peaks, the newest bar on the right.
-     */
     private val speechLevels = listOf(
         0f, 0f, 0.05f, 0.1f, 0.35f, 0.6f, 0.82f, 0.55f, 0.3f, 0.7f, 0.95f, 0.76f, 0.4f,
         0.2f, 0.48f, 0.66f, 0.88f, 0.62f, 0.35f, 0.15f, 0.42f, 0.71f, 0.53f, 0.28f, 0.6f, 0.45f,
     )
 
-    /** One fresh arrow at the pay button, comment not typed yet (#FF3B30, as drawn on screen). */
     private val emptyCommentArrow = Mark.Arrow(
         fromX = 162f, fromY = 850f, toX = 243f, toY = 1020f,
         label = null,
         colorArgb = 0xFFFF3B30.toInt(),
     )
 
-    /** Report data with two categories switched off — the count in the menu reads «· 4». */
+    /** Report data with two categories switched off — the count in the menu reads "· 4". */
     private val someCategoriesOff = ReportDataCategory.entries.associateWith {
         it != ReportDataCategory.NETWORK_BODIES && it != ReportDataCategory.SHARED_PREFS
     }
 
-    // ── Report sheet (SNA-268: the bubble tap opens it, no menu) ───────────────
-
     /**
-     * The full SDK's report sheet over the host app: the shared sheet from `:annotation` with the
-     * SDK's slots. Built by hand like `rememberSdkSheetExtras` does (that one reads the live SDK —
-     * connection, shake controller — which fixtures must not touch); the links come from the same
-     * [sheetLinks], so the row cannot drift from the real one.
+     * The report sheet over the host app, built by hand like `rememberSdkSheetExtras` (which reads
+     * the live SDK, which fixtures must not touch); the links come from the same [sheetLinks], so
+     * the row cannot drift from the real one.
      */
     @Composable
     private fun Sheet(
@@ -551,7 +563,7 @@ internal object SdkPreviews {
                 onDescriptionChange = {},
                 sending = false,
                 strings = sdkSheetStrings(video = video),
-                onMarkUp = {},
+                onMarkUp = if (video) null else ({}),
                 onSend = {},
                 onDismiss = {},
                 previewIsVideo = video,
@@ -595,85 +607,8 @@ internal object SdkPreviews {
         }
     }
 
-    // ── Video ───────────────────────────────────────────────────────────────
-
-    @Composable
-    private fun StillPlayer(modifier: Modifier) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Image(
-                bitmap = fakeScreenshot(accent = accents[1]).asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.aspectRatio(540f / 1170f),
-            )
-        }
-    }
-
-    @Composable
-    private fun VideoPreview(markers: List<Long>) = VideoPreviewContent(
-        markers = markers,
-        maxMarkers = 5,
-        currentMs = 7_400,
-        totalMs = 21_800,
-        isPlaying = false,
-        onSeek = {},
-        onTogglePlay = {},
-        onAddMarker = {},
-        onRemoveMarker = {},
-        onPrepare = {},
-        onCancel = {},
-        player = { StillPlayer(it) },
-    )
-
-    private val reviewFrames = listOf(
-        FrameRef("f1", selected = true),
-        FrameRef(
-            "f2",
-            selected = true,
-            annotations = listOf(
-                AnnotationData(
-                    id = "f2_ann_0",
-                    type = AnnotationDataType.ARROW,
-                    color = "#E5484D",
-                    geometry = NormalizedGeometry(fromX = 0.3f, fromY = 0.5f, toX = 0.5f, toY = 0.8f),
-                    label = "Сумма без скидки",
-                ),
-            ),
-        ),
-        FrameRef("f3", selected = false),
-        FrameRef("f4", selected = true),
-    )
-
-    @Composable
-    private fun Review(sending: Boolean, transcript: String, description: String) = ReviewContent(
-        draftId = "draft-7c1e",
-        frames = reviewFrames,
-        transcript = transcript,
-        description = description,
-        sending = sending,
-        onFrameToggle = {},
-        onFrameAnnotated = { _, _ -> },
-        onTranscriptChange = {},
-        onDescriptionChange = {},
-        onSend = {},
-        onCancel = {},
-        loadFrame = { _, frameId ->
-            val i = frameId.removePrefix("f").toIntOrNull() ?: 0
-            fakeScreenshot(width = 270, height = 585, accent = accents[i % accents.size])
-        },
-    )
-
-    private const val TRANSCRIPT =
-        "Открываю корзину, ввожу промокод ОСЕНЬ25, нажимаю применить. Сумма не меняется, " +
-            "а кнопка оплатить больше не нажимается."
-
-    // ── Frames ──────────────────────────────────────────────────────────────
-
-    /** Report screenshot (~710 dp at phone width) + comments + inspector section. */
     private const val TASK_DETAIL_HEIGHT = 1700
-    private const val REVIEW_HEIGHT = 900
 
-    /** [flowStageReports] has one row per Flow stage (6) — taller than the default 800dp. */
     private const val FLOW_STAGES_HEIGHT = 1000
 
     val frames: List<SdkFrame> by lazy {
@@ -687,8 +622,7 @@ internal object SdkPreviews {
             SdkFrame("report_sheet", "mic_recording_accent_light") {
                 Sheet(connected = true, micRecording = true, theme = ReportSheetTheme.fromAccent(0xFF0A84FFL, ReportSheetMode.LIGHT))
             },
-            SdkFrame("report_sheet", "video") { Sheet(connected = true, video = true, marks = 3) },
-            // SNA-272: the host app's sheet colors.
+            SdkFrame("report_sheet", "video") { Sheet(connected = true, video = true) },
             SdkFrame("report_sheet", "light") {
                 Sheet(connected = false, pendingDecisions = 2, description = "Кнопка «Оплатить» не реагирует", theme = ReportSheetTheme.Light)
             },
@@ -704,13 +638,34 @@ internal object SdkPreviews {
             SdkFrame("issues", "list") { Issues(issuesReports) },
             SdkFrame("issues", "list_disconnected") { Issues(issuesReports, connection = SnapbugConnectionState.Disconnected) },
             SdkFrame("issues", "low_space_sharing") { Issues(issuesReports, lowSpace = true, shareInProgress = true) },
-            // One delivered report per Flow stage — see flowStageReports/flowStageStatuses.
             SdkFrame("issues", "flow_stages", heightDp = FLOW_STAGES_HEIGHT) {
                 Issues(flowStageReports, flowStatuses = flowStageStatuses)
             },
 
             SdkFrame("task_detail", "analysis_done", heightDp = TASK_DETAIL_HEIGHT) {
                 TaskDetailFrame(TaskDetail("fb-3a7f11", "DONE", description = ANALYSIS_TEXT))
+            },
+            SdkFrame("task_detail", "project_change", heightDp = TASK_DETAIL_HEIGHT) {
+                TaskDetailFrame(
+                    TaskDetail("fb-3a7f11", "DONE", description = ANALYSIS_TEXT, flowStatus = "new"),
+                    projectName = "abooka-android",
+                    projects = demoProjects,
+                )
+            },
+            SdkFrame("task_detail", "project_locked", heightDp = TASK_DETAIL_HEIGHT) {
+                TaskDetailFrame(
+                    TaskDetail("fb-3a7f11", "DONE", description = ANALYSIS_TEXT, flowStatus = "started"),
+                    projectName = "abooka-android",
+                    projects = demoProjects,
+                )
+            },
+            SdkFrame("task_detail", "project_change_failed", heightDp = TASK_DETAIL_HEIGHT) {
+                TaskDetailFrame(
+                    TaskDetail("fb-3a7f11", "DONE", description = ANALYSIS_TEXT, flowStatus = "new"),
+                    projectName = null,
+                    projects = demoProjects,
+                    projectNotice = "Not allowed from the phone — do it on the computer.",
+                )
             },
             SdkFrame("task_detail", "analysis_running", heightDp = TASK_DETAIL_HEIGHT) {
                 TaskDetailFrame(TaskDetail("fb-3a7f11", "PROCESSING"))
@@ -723,6 +678,19 @@ internal object SdkPreviews {
                     ),
                 )
             },
+            SdkFrame("task_detail", "run_chat", heightDp = TASK_DETAIL_HEIGHT) {
+                TaskDetailFrame(
+                    TaskDetail("fb-3a7f11", "DONE", description = ANALYSIS_TEXT, log = "[12:01:03] analysis started\n[12:01:41] analysis done"),
+                    run = runWithChat,
+                )
+            },
+            SdkFrame("task_detail", "run_questions", heightDp = TASK_DETAIL_HEIGHT) {
+                TaskDetailFrame(
+                    TaskDetail("fb-3a7f11", "DONE", description = ANALYSIS_TEXT, log = "[12:01:03] analysis started\n[12:01:41] analysis done"),
+                    run = runWithQuestions,
+                )
+            },
+            SdkFrame("shake_chooser", "default") { ShakeChooserSheet(onChoice = {}, onDismiss = {}) },
             SdkFrame("task_detail", "requesting_status", heightDp = TASK_DETAIL_HEIGHT) { TaskDetailFrame(detail = null, awaiting = true) },
             SdkFrame("task_detail", "not_sent", heightDp = TASK_DETAIL_HEIGHT) { TaskDetailFrame(detail = null, report = issuesReports[3]) },
 
@@ -742,9 +710,9 @@ internal object SdkPreviews {
                 Builds(builds, buildDetail.copy(id = "b-409", title = "initech 2.4.0 (238)", status = "FAILED", artifactUrl = null, changelog = null))
             },
 
-            // No "first_time_hint" frame: the onboarding hint's infinite transition keeps the
-            // paused Robolectric looper dispatching frames inside idleFor() and the capture never
-            // returns, even with 16 ms frame pacing. Every annotation frame marks the hint as seen.
+            // No "first_time_hint" frame: the hint's infinite transition keeps the paused
+            // Robolectric looper dispatching frames inside idleFor() and the capture never
+            // returns. Every annotation frame marks the hint as seen.
             SdkFrame("annotation", "empty", setup = hintSeen) { Annotation() },
             SdkFrame("annotation", "with_description", setup = hintSeen) {
                 Annotation(description = "Кнопка «Оплатить» не реагирует после промокода", attachedAudio = "Аудио 0:12")
@@ -753,16 +721,6 @@ internal object SdkPreviews {
             SdkFrame("annotation", "transcribing", setup = hintSeen) { Annotation(transcribing = true) },
             SdkFrame("annotation", "mark_empty_comment", setup = hintSeen) { Annotation(marks = listOf(emptyCommentArrow)) },
             SdkFrame("annotation", "report_data_sheet", setup = hintSeen) { Annotation(reportDataSheetOpen = true, categories = someCategoriesOff) },
-
-            SdkFrame("video_preview", "no_markers") { VideoPreview(emptyList()) },
-            SdkFrame("video_preview", "markers") { VideoPreview(listOf(2_100, 7_400, 15_900)) },
-
-            SdkFrame("review", "frames_transcript", heightDp = REVIEW_HEIGHT) {
-                Review(sending = false, transcript = TRANSCRIPT, description = "Не применяется промокод в корзине")
-            },
-            SdkFrame("review", "sending", heightDp = REVIEW_HEIGHT) {
-                Review(sending = true, transcript = TRANSCRIPT, description = "Не применяется промокод в корзине")
-            },
         )
     }
 }

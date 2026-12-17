@@ -1,19 +1,19 @@
 package io.snapbug.sdk.core
 
 /**
- * Отправка готового бинарного кадра по активному транспорту (DataChannel или WebSocket)
- * с учётом заполненности буфера канала. Офлайн-очередь не используется: кадр,
- * отправленный после переподключения, оторвался бы от своей передачи.
+ * Sends a ready binary frame over the active transport (DataChannel or WebSocket),
+ * taking channel buffer fill into account. The offline queue is not used: a frame
+ * sent after a reconnect would be detached from its transfer.
  */
 internal interface SnapbugBinarySender {
-    /** false — канал не принял кадр (нет соединения, отказ отправки или буфер не освободился вовремя). */
+    /** false means the channel did not accept the frame (no connection, send refused, or the buffer did not drain in time). */
     suspend fun sendBinaryFrame(bytes: ByteArray): Boolean
 
     /**
-     * Поколение активного транспорта: меняется при каждой его смене (DataChannel открылся или
-     * закрылся, WebSocket переподключился или закрылся). Передача, начатая в одном поколении,
-     * не может продолжаться в другом: десктоп видит новое соединение как другой источник и
-     * чанки с него к текущей передаче не приложит.
+     * Generation of the active transport: changes on every switch (DataChannel opened or
+     * closed, WebSocket reconnected or closed). A transfer started in one generation
+     * cannot continue in another: the desktop sees the new connection as a different source and
+     * will not attach its chunks to the current transfer.
      */
     fun transportEpoch(): Long
 }

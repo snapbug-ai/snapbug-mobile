@@ -11,6 +11,7 @@ Kotlin Multiplatform debugging SDK (Android + iOS, plus wasmJs for the web SDK).
 - `:annotation` — the shared annotation editor.
 - `:network:okhttp-interceptor`, `:network:apollo-interceptor`, `:grpc:*`, `:database:room`, `:database:room3` — third-party integrations (with `-no-op` twins where applicable).
 - `:transport-webrtc` (+ `-no-op`) — WebRTC transport for remote sessions.
+- `:artboard-gradle-plugin` (`snapbug-artboard-gradle-plugin`, plugin id `ai.snapbug.artboard`) `:artboard-renderer` (`snapbug-artboard-renderer`) and `:artboard-renderer-android` (`snapbug-artboard-renderer-android`, Robolectric backend for Android-only modules) — build-time tooling, not part of the app: render the client's `@Preview` functions into an artboard snapshot for the Inspector's Artboard tab. User docs: `docs/artboard.md`.
 - Disabled in `settings.gradle.kts`: `datastores`, `files`, `sharedprefs`, `tables` (and their `-no-op`).
 
 Package root: `io.snapbug.sdk`.

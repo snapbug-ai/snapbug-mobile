@@ -20,10 +20,11 @@ internal object RecordingSession {
     @Volatile private var listener: ((Event) -> Unit)? = null
 
     /**
-     * Второй подписчик — сервис пузыря ([io.snapbug.sdk.debugfeedback.overlay.ActivityRecordingStrategy]).
-     * Раньше он делил один [listener] с [RecorderActivity]: экран записи, подписавшись, вытеснял
-     * сервис, а закрывшись после старта — обнулял слот, так что о стопе и о лимите длительности
-     * пузырь не узнавал вовсе и сбрасывал «запись» сам, не дожидаясь, остановлена ли она.
+     * The second subscriber is the bubble service ([io.snapbug.sdk.debugfeedback.overlay.ActivityRecordingStrategy]).
+     * It used to share one [listener] with [RecorderActivity]: the recording screen, once subscribed,
+     * pushed the service out, and when it closed after the start it cleared the slot, so the bubble
+     * never learned about the stop or the duration limit and reset "recording" on its own without
+     * waiting to see whether it had actually stopped.
      */
     @Volatile private var observer: ((Event) -> Unit)? = null
 
@@ -34,8 +35,8 @@ internal object RecordingSession {
     fun setObserver(cb: ((Event) -> Unit)?) { observer = cb }
 
     /**
-     * Снять слушателя, только если это всё ещё [cb]: экран, закрытый после того, как новый
-     * экран записи уже подписался, не должен отписать его (тот так и не узнал бы о стопе).
+     * Remove the listener only if it is still [cb]: a screen closed after a new recording screen
+     * has already subscribed must not unsubscribe it (that one would never learn about the stop).
      */
     fun clearListener(cb: (Event) -> Unit) = synchronized(lock) { if (listener === cb) listener = null }
 
@@ -47,8 +48,9 @@ internal object RecordingSession {
     }
 
     /**
-     * Лимит длительности: остановить запись должен кто-то один. Живой экран записи сам шлёт стоп
-     * (и сервис узнает о нём через [Event.Stopped]); без экрана — сервис пузыря.
+     * Duration limit: exactly one party must stop the recording. A live recording screen sends the
+     * stop itself (and the service learns about it via [Event.Stopped]); without a screen, the
+     * bubble service does.
      */
     fun notifyMaxDurationReached() {
         val screen = listener
@@ -60,7 +62,7 @@ internal object RecordingSession {
         rec?.release()
         val screen = listener
         screen?.invoke(Event.Error(message))
-        // Экран сам показал ошибку — сервису достаточно знать, что записи больше нет.
+        // The screen showed the error itself; the service only needs to know the recording is gone.
         observer?.invoke(if (screen != null) Event.Stopped else Event.Error(message))
     }
 }

@@ -12,7 +12,7 @@ import io.snapbug.sdk.debugfeedback.overlay.SnapbugOwnUi
 
 /**
  * Invisible entry point outside the app: the Home Screen app-icon shortcut and the overlay
- * notification's buttons (SNA-271 — with no bubble on screen by default these, besides shake,
+ * notification's buttons (with no bubble on screen by default, these and shake
  * are how a report starts on an emulator or a tablet). It brings the host's screen forward and,
  * once that is resumed, takes the screenshot → report sheet (or starts recording), then finishes.
  * An Activity rather than the overlay service: since Android 12 a service started from a
@@ -33,7 +33,7 @@ class SnapbugShortcutActivity : Activity(), SnapbugOwnUi {
         finish()
     }
 
-    /** «Подключить» / «Отключить» уведомления: связь есть — разорвать, нет — экран кода. */
+    /** Notification "Connect" / "Disconnect": if connected, disconnect; if not, open the code screen. */
     private fun toggleConnection() {
         val snapbug = runCatching { Snapbug.instance }.getOrNull()
         val state = snapbug?.connectionState?.value

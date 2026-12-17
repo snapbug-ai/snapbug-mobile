@@ -30,23 +30,23 @@ import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkRadii
 import io.snapbug.tokens.SnapbugColors
 
 /**
- * Плашка идущего клипа поверх скриншота: живой график записи (SNA-272, как на лендинге — «● Запись»,
- * таймер справа, 26 столбиков громкости микрофона в акценте хоста), адресат, «Следующая отметка» и
- * «Стоп». Под ней скриншот остаётся живым — рисовать можно, не останавливая запись.
+ * Chip of the running clip over the screenshot: a live recording graph (SNA-272, as on the landing — "● Recording",
+ * timer on the right, 26 mic volume bars in the host accent), the target, "Next mark" and
+ * "Stop". The screenshot underneath stays live — you can draw without stopping the recording.
  */
 @Composable
 internal fun VoiceRecordingOverlay(
     elapsedSeconds: Int,
-    /** Уровни громкости 0..1 от старого к свежему ([io.snapbug.annotation.VoiceLevelHistory]). */
+    /** Volume levels 0..1 from oldest to newest ([io.snapbug.annotation.VoiceLevelHistory]). */
     levels: List<Float>,
-    /** «→ отметка N», с ✓ — отметка в клипе уже нарисована. */
+    /** "→ mark N", with ✓ — the mark in the clip is already drawn. */
     targetLabel: String,
-    /** Растёт на каждую попытку второй отметки в клипе — кнопка «Следующая отметка» мигает. */
+    /** Grows on every attempt at a second mark within a clip — the "Next mark" button blinks. */
     nextPulse: Int,
     onNext: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Акцент темы шторки хоста — столбики графика. */
+    /** Accent of the host sheet theme — the graph bars. */
     accent: Color = SnapbugColors.accent,
 ) {
     val nextScale = remember { Animatable(1f) }

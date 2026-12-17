@@ -7,8 +7,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Flow radii (`flow/.../base.css`): xs 6, sm 9, md 12, lg 16, xl 22 (card).
- * [panel] keeps the pre-graphite name for the md radius (dialogs/menus/inputs).
+ * Corner radii: xs 6, sm 9, md 12, lg 16, xl 22 (card).
+ * [panel] is the md radius (dialogs/menus/inputs).
  */
 object SnapbugSdkRadii {
     val extraSmall: Dp = 6.dp
@@ -18,13 +18,13 @@ object SnapbugSdkRadii {
     val card: Dp = 22.dp
 }
 
-/** Fully-rounded pill (buttons, chips/pills, tabs) — Flow `border-radius: 999px`. */
+/** Fully-rounded pill (buttons, chips/pills, tabs). */
 val SnapbugSdkPillShape: CornerBasedShape = RoundedCornerShape(50)
 
 /**
- * Material3 [Shapes] mapped to the Flow radii; consumed by SnapbugSdkTheme.
+ * Material3 [Shapes] mapped to these radii; consumed by SnapbugSdkTheme.
  * extraLarge must stay a card radius, not the pill: Material3 AlertDialog and bottom sheets
- * take their container shape from it, and a pill turns a dialog into a clipped oval (SNA-80).
+ * take their container shape from it, and a pill turns a dialog into a clipped oval.
  */
 val snapbugSdkShapes: Shapes = Shapes(
     extraSmall = RoundedCornerShape(SnapbugSdkRadii.extraSmall),

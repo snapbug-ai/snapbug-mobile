@@ -2,8 +2,10 @@ package io.snapbug.sdk.debugfeedback
 
 import io.snapbug.annotation.Annotation
 import io.snapbug.annotation.report.ReportDataCategory
+import io.snapbug.reportpackage.AppInfo
 import io.snapbug.reportpackage.ManifestAnnotation
 import io.snapbug.reportpackage.ReportSource
+import io.snapbug.reportpackage.ReportType
 import io.snapbug.sdk.debugfeedback.internal.logError
 import io.snapbug.sdk.debugfeedback.internal.logWarning
 import io.snapbug.sdk.debugfeedback.platform.generateThumbnail
@@ -11,6 +13,9 @@ import io.snapbug.sdk.debugfeedback.reports.BuildResult
 import io.snapbug.sdk.debugfeedback.reports.DraftScreenshot
 import io.snapbug.sdk.debugfeedback.reports.ReportDraftFactory
 import io.snapbug.sdk.debugfeedback.reports.ReportsRuntime
+import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
+import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
+import io.snapbug.sdk.debugfeedback.flow.ProjectRef
 import io.snapbug.sdk.debugfeedback.reports.currentReportsConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -23,50 +28,69 @@ import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 
 /**
- * Публичный вход для приложений-обёрток (RecorderApp): отчёт собирается в пакет `.snapbug`,
- * ложится в хранилище SDK и уходит очередью SDK, когда есть подключение. Подключение для
- * сохранения не нужно.
+ * Public entry point for wrapper apps: the report is built into a `.snapbug` package, stored by the
+ * SDK and sent by the SDK queue when a connection is available. Saving needs no connection.
  *
- * Работает только после запуска SDK (Android — `SnapbugDebugFeedbackSdk.init` или
- * `updateConfig` с `enabled = true`); до этого [submit] возвращает [Result.Failed].
+ * Works only after the SDK has started (Android: `SnapbugDebugFeedbackSdk.init` or `updateConfig`
+ * with `enabled = true`); before that [submit] returns [Result.Failed].
  */
 object SnapbugReports {
 
     private const val TAG = "SnapbugReports"
 
-    /** Причина [Result.Failed], когда хранилище и очередь пакетов не запущены. */
     internal const val REASON_NOT_STARTED = "sdk not started"
 
-    /** Длинная сторона миниатюры для списка отчётов (как у Android-источников). */
     private const val THUMBNAIL_MAX_SIDE = 256
 
     /**
-     * Итог [submit]. [Failed.reason] — для лога и диагностики, не для пользователя: показывать
-     * его как есть нельзя, это сырой текст исключения.
+     * Report type for the next [submit]: [ReportType.BUG], [ReportType.IDEA] or `null` for "Auto"
+     * (the desktop decides from the text and voice). One report only: [submit] takes it and the
+     * value returns to `null`, so a choice never rides along with a later report. Not persisted.
+     */
+    var reportType: ReportType?
+        get() = reportTypeChoice.get()
+        set(value) = reportTypeChoice.set(value)
+
+    /**
+     * Desktop project for the next [submit], or `null` for "not chosen" (the desktop decides).
+     * One report only: [submit] takes it and the value returns to `null`. Not persisted.
+     */
+    var project: ProjectRef?
+        get() = reportProjectChoice.get()
+        set(value) = reportProjectChoice.set(value)
+
+    /**
+     * Result of [submit]. [Failed.reason] is for logs and diagnostics, not for the user: it's raw
+     * exception text and must not be shown as is.
      */
     sealed interface Result {
-        /** Пакет собран и лежит в хранилище; отправит очередь (сразу или при подключении). */
+        /** The package is built and stored; the queue sends it (now or once connected). */
         data class Saved(val reportId: String) : Result
 
-        /** Пакет не собран. */
+        /** The package wasn't built. */
         data class Failed(val reason: String) : Result
     }
 
     /**
-     * Собирает отчёт в пакет и ставит его в очередь отправки.
+     * Builds the report into a package and queues it for sending.
      *
-     * [annotations] — разметка первого скриншота в пиксельных координатах картинки
-     * [imageWidth]×[imageHeight]; без скриншотов или без размера картинки она отбрасывается.
-     * Файлы [videoPath]/[audioPath] SDK удаляет после сборки — при любом итоге, в том числе
-     * [Result.Failed]. Скриншоты SDK сам пишет во временные файлы и сам же их удаляет.
+     * [annotations] is the markup of the first screenshot in pixel coordinates of an
+     * [imageWidth]×[imageHeight] image; without screenshots or image size it's dropped.
+     * The SDK deletes [videoPath]/[audioPath] after the build regardless of the outcome, including
+     * [Result.Failed]. Screenshots are written to temp files and deleted by the SDK itself.
      *
-     * Своего выбора согласий у приложения-обёртки нет: в пакет идёт только то, что пользователь
-     * явно отдал (скриншоты с разметкой, видео, звук, описание). Переданные скриншоты считаются
-     * явным согласием `SCREENSHOT` — без него `ReportBuilder` выбросил бы их и разметку; CRASH не
-     * ставится, поэтому файлы `extra` и дамп потоков не собираются. Контекст устройства и таймлайн — как у остальных источников.
+     * The wrapper app has no consent choice of its own: the package gets only what the user
+     * explicitly provided (annotated screenshots, video, audio, description). Passed screenshots
+     * count as explicit `SCREENSHOT` consent — without it `ReportBuilder` would drop them and the
+     * markup; CRASH isn't set, so `extra` files and the thread dump aren't collected. Device
+     * context and the timeline are included as for other sources.
      *
-     * Исключения наружу не выходят (итог — [Result.Failed]); отмена пробрасывается, временные
-     * файлы при этом тоже удаляются. Сама сборка, начавшись, отменой не прерывается.
+     * [app] is the app the report is about when the caller captured another app (the recorder);
+     * `null` means the calling app itself.
+     *
+     * Exceptions don't escape (the result is [Result.Failed]); cancellation is rethrown, and temp
+     * files are deleted in that case too. Once started, the build itself isn't interrupted by
+     * cancellation.
      */
     suspend fun submit(
         description: String,
@@ -77,9 +101,10 @@ object SnapbugReports {
         videoPath: String? = null,
         audioPath: String? = null,
         keyPositionsMs: List<Long> = emptyList(),
+        app: AppInfo? = null,
     ): Result {
-        // Файлы вызывающего — на нашей ответственности с первой строки: по контракту они
-        // удаляются при любом итоге.
+        // The caller's files are our responsibility from the first line: by contract they're
+        // deleted whatever the outcome.
         val temporary = mutableListOf<Path>()
         val video = videoPath?.let { Path(it) }?.also { temporary += it }
         val audio = audioPath?.let { Path(it) }?.also { temporary += it }
@@ -96,15 +121,15 @@ object SnapbugReports {
             val draftScreenshots = withContext(Dispatchers.IO) {
                 screenshots.mapIndexed { index, bytes ->
                     val file = Path(SystemTemporaryDirectory, "snapbug-recorder-$reportId.$index.jpg")
-                    // В список — до записи: недописанный файл тоже должен быть удалён.
+                    // Add to the list before writing: a partially written file must be deleted too.
                     temporary += file
                     SystemFileSystem.sink(file).buffered().use { it.write(bytes) }
                     DraftScreenshot(file)
                 }
             }
             val thumbnail = if (screenshots.isNotEmpty() && annotations.none { it is Annotation.Blur }) {
-                // Миниатюра — с оригинала, без разметки. С размытием её не делаем: в списке
-                // было бы видно то, что пользователь закрыл.
+                // Thumbnail from the original, without markup. Not from the blurred version either:
+                // the list would show what the user covered.
                 withContext(Dispatchers.IO) {
                     runCatching { generateThumbnail(screenshots.first(), THUMBNAIL_MAX_SIDE) }
                         .onFailure { logError(TAG, "thumbnail failed", it) }
@@ -126,11 +151,14 @@ object SnapbugReports {
                 keyPositionsMs = keyPositionsMs,
                 temporaryFiles = temporary.toList(),
                 thumbnail = thumbnail,
+                reportType = { reportTypeChoice.take() },
+                projectId = { reportProjectChoice.take()?.id },
+                appOverride = app,
             )
-            // Начатая сборка не отменяется вместе с экраном-источником: иначе пакет остался бы
-            // недописанным, а файлы — ничьими.
+            // A started build isn't cancelled with the source screen: otherwise the package would
+            // be half-written and the files orphaned.
             return when (val result = withContext(NonCancellable) { engine.submit(draft) }) {
-                // При успехе временные файлы удалил сборщик.
+                // On success the builder already deleted the temp files.
                 is BuildResult.Built -> Result.Saved(result.reportId)
                 is BuildResult.Failed -> {
                     logError(TAG, "report build failed: ${result.reason}", result.cause)
@@ -149,9 +177,9 @@ object SnapbugReports {
     }
 
     /**
-     * Разметка первого скриншота → аннотации манифеста. Без скриншота аннотация осиротела бы
-     * (манифест такую отклоняет), без размера картинки её не нормализовать — в обоих случаях
-     * разметка отбрасывается с записью в лог, отчёт не проваливается.
+     * First screenshot markup → manifest annotations. Without a screenshot the annotation would be
+     * orphaned (the manifest rejects that), and without the image size it can't be normalized; in
+     * both cases the markup is dropped with a log entry and the report doesn't fail.
      */
     private fun manifestAnnotations(
         annotations: List<Annotation>,

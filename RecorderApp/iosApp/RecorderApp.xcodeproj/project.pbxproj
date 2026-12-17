@@ -3,25 +3,54 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 51;
+	objectVersion = 77;
 	objects = {
 
 /* Begin PBXBuildFile section */
 		26035BE0F108666EC6BAEC58 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A087C1C38A5CFE919DA1246 /* Assets.xcassets */; };
 		5B07E1F3BE8B17F1D34A9F1A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE72E2E0873B014327A1E4F /* ContentView.swift */; };
 		5C40F15744CDA5DAB21B2C52 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC89FEFD9D6996BADF5C161 /* iOSApp.swift */; };
+		755ECB331BDD6A7E2D6ED5E1 /* BroadcastExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A09BE81E287F55467626EAA9 /* BroadcastExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		8055858A695D7F078FDADB86 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 26D265A04BC572749C609093 /* Localizable.strings */; };
 		FC2E7034EF06EFFF7968974E /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BCEC184F49F1D31E47878F8 /* SampleHandler.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		3512DB501427A327B352D64A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 924C4A778DA6DCF8DF2E9386 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C3E0D77519E1F1B07C98C981;
+			remoteInfo = BroadcastExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7B232B9559CDCB165068956E /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				755ECB331BDD6A7E2D6ED5E1 /* BroadcastExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		0049AB301EB6452B9B1267D2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		272AE0BABE8DD637ECF0D12D /* RecorderApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = RecorderApp.entitlements; sourceTree = "<group>"; };
 		4FC89FEFD9D6996BADF5C161 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		6BCEC184F49F1D31E47878F8 /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
 		93BAF806373024999FE8C810 /* BroadcastExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = BroadcastExtension.entitlements; sourceTree = "<group>"; };
 		97937A26D298C8A119B1D3F7 /* RecorderApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = RecorderApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A087C1C38A5CFE919DA1246 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9C141F930FCAB4E23C29252C /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		A09BE81E287F55467626EAA9 /* BroadcastExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BroadcastExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BFE72E2E0873B014327A1E4F /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		C63B2721604D7F3A29F96E23 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -31,6 +60,7 @@
 				93BAF806373024999FE8C810 /* BroadcastExtension.entitlements */,
 				0049AB301EB6452B9B1267D2 /* Info.plist */,
 				6BCEC184F49F1D31E47878F8 /* SampleHandler.swift */,
+				26D265A04BC572749C609093 /* Localizable.strings */,
 			);
 			path = BroadcastExtension;
 			sourceTree = "<group>";
@@ -59,6 +89,7 @@
 				9A087C1C38A5CFE919DA1246 /* Assets.xcassets */,
 				BFE72E2E0873B014327A1E4F /* ContentView.swift */,
 				4FC89FEFD9D6996BADF5C161 /* iOSApp.swift */,
+				272AE0BABE8DD637ECF0D12D /* RecorderApp.entitlements */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -74,12 +105,16 @@
 				1E28DCB0D19533FB6C761E95 /* Sources */,
 				A083E250EAE2F638D768E3A1 /* Sync Compose Resources */,
 				39E55207398D96142A952282 /* Resources */,
+				7B232B9559CDCB165068956E /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				039D0BA6A7A426C89C1AFE81 /* PBXTargetDependency */,
 			);
 			name = RecorderApp;
+			packageProductDependencies = (
+			);
 			productName = RecorderApp;
 			productReference = 97937A26D298C8A119B1D3F7 /* RecorderApp.app */;
 			productType = "com.apple.product-type.application";
@@ -89,12 +124,15 @@
 			buildConfigurationList = 70F74A4D29DC05DED1070E56 /* Build configuration list for PBXNativeTarget "BroadcastExtension" */;
 			buildPhases = (
 				FDF42F816050C273D075737C /* Sources */,
+				8E10194679E9D7E3FE759359 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			name = BroadcastExtension;
+			packageProductDependencies = (
+			);
 			productName = BroadcastExtension;
 			productReference = A09BE81E287F55467626EAA9 /* BroadcastExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -105,27 +143,28 @@
 		924C4A778DA6DCF8DF2E9386 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
+				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					C3E0D77519E1F1B07C98C981 = {
-						DevelopmentTeam = "";
-					};
 				};
 			};
 			buildConfigurationList = 2647ACBD297A10C8AA7D0DFB /* Build configuration list for PBXProject "RecorderApp" */;
-			compatibilityVersion = "Xcode 11.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
 				en,
+				ru,
 			);
 			mainGroup = 3A0CD62037645EFD228EE440;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = D6FD3C39CBF6048A565102DC /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				C3E0D77519E1F1B07C98C981 /* BroadcastExtension */,
 				53EAF6450E6BB358BC699548 /* RecorderApp */,
+				C3E0D77519E1F1B07C98C981 /* BroadcastExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -136,6 +175,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				26035BE0F108666EC6BAEC58 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8E10194679E9D7E3FE759359 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8055858A695D7F078FDADB86 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -202,12 +249,32 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		039D0BA6A7A426C89C1AFE81 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C3E0D77519E1F1B07C98C981 /* BroadcastExtension */;
+			targetProxy = 3512DB501427A327B352D64A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		26D265A04BC572749C609093 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				9C141F930FCAB4E23C29252C /* en */,
+				C63B2721604D7F3A29F96E23 /* ru */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
 /* Begin XCBuildConfiguration section */
 		1666D4D86F89E01B532072F1 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_ENTITLEMENTS = iosApp/RecorderApp.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -291,7 +358,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_ENTITLEMENTS = iosApp/RecorderApp.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "${TEAM_ID}";
@@ -320,6 +387,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = BroadcastExtension/BroadcastExtension.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "${TEAM_ID}";
 				INFOPLIST_FILE = BroadcastExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -327,7 +395,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.snapbug.recorder.broadcast;
+				PRODUCT_BUNDLE_IDENTIFIER = io.snapbug.recorder.BroadcastExtension;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -409,7 +477,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.snapbug.recorder.broadcast;
+				PRODUCT_BUNDLE_IDENTIFIER = io.snapbug.recorder.BroadcastExtension;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

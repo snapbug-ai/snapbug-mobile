@@ -1,12 +1,11 @@
 package io.snapbug.sdk.debugfeedback.recorder
 
 /**
- * Роль по имени класса UIKit.
+ * Role by UIKit class name.
  *
- * Только системные классы: имя класса приложения само по себе бывает текстом
- * («ClientNameLabel»), а текст в подпись не попадает. `UILabel` намеренно
- * отсутствует — подпись «Label» бесполезна, а соблазн дочитать `.text` рядом с
- * ней слишком велик.
+ * System classes only: an app class name can itself be text ("ClientNameLabel"), and text never
+ * goes into a label. `UILabel` is deliberately absent: a "Label" role is useless, and the temptation
+ * to read `.text` next to it is too strong.
  */
 internal object UiKitRoleNames {
 
@@ -28,8 +27,8 @@ internal object UiKitRoleNames {
     )
 
     /**
-     * UIKit подсовывает приватные подклассы (`_UIButtonBarButton`), поэтому
-     * сначала точное совпадение, потом — известный класс как подстрока.
+     * UIKit substitutes private subclasses (`_UIButtonBarButton`), so exact match first, then a
+     * known class as a substring.
      */
     fun roleFor(className: String): String? {
         roles[className]?.let { return it }

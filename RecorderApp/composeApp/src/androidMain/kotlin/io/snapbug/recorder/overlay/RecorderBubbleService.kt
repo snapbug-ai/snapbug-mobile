@@ -15,7 +15,11 @@ import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.snapbug.recorder.R
+import io.snapbug.recorder.platform.CapturedAppDetector
 import io.snapbug.sdk.debugfeedback.overlay.BaseBubbleService
 import io.snapbug.sdk.debugfeedback.overlay.BubbleServiceConfig
 import io.snapbug.sdk.debugfeedback.overlay.MediaProjectionRecordingStrategy
@@ -36,19 +40,20 @@ class RecorderBubbleService : BaseBubbleService() {
     private var mediaProjection: MediaProjection? = null
     private var sharedDisplay: VirtualDisplay? = null
     private var screenshotReader: ImageReader? = null
-
-    // ── Config & strategies ─────────────────────────────────────────────
+    // The app on screen when the recording started: by its end the user may be elsewhere.
+    private var recordingApp: String? = null
 
     override fun createConfig() = BubbleServiceConfig(
         channelId = CHANNEL_ID,
+        legacyChannelId = LEGACY_CHANNEL_ID,
         notificationId = NOTIFICATION_ID,
         notificationTitle = "Recorder",
         notificationText = "Tap the bubble for actions",
         notificationIcon = android.R.drawable.ic_menu_camera,
-        bubbleIdleColor = BUBBLE_BRAND_GREEN, // bright end of the brand green gradient
-        bubbleIdleEmoji = "\uD83D\uDC1E", // legacy default; idle glyph is now Canvas-drawn
+        bubbleIdleColor = BUBBLE_ACCENT,
+        bubbleIdleEmoji = "\uD83D\uDC1E", // unused: the idle glyph is Canvas-drawn
         tapWhileRecordingStops = true,
-        // Рекордер свёрнут, человек в чужом приложении и видит только пузырь: тап — меню действий.
+        // The recorder is minimized and the user sees only the bubble over another app: tap opens the menu.
         tapOpensMenu = true,
         // This service owns the MediaRecorder, mic included — see the manifest entry,
         // which declares `mediaProjection|microphone` to match.
@@ -77,9 +82,12 @@ class RecorderBubbleService : BaseBubbleService() {
     override fun onScreenshotCaptured(result: ScreenshotResult) {
         when (result) {
             is ScreenshotResult.Bytes -> {
+                // Read before our own activity comes forward: it would be the last app resumed then.
+                val capturedApp = CapturedAppDetector.foregroundApp(this)
                 val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra(EXTRA_SCREENSHOT_BYTES, result.data)
+                    putExtra(EXTRA_CAPTURED_APP, capturedApp)
                 }
                 if (intent != null) startActivity(intent)
             }
@@ -93,6 +101,7 @@ class RecorderBubbleService : BaseBubbleService() {
         val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(EXTRA_VIDEO_PATH, videoPath)
+            putExtra(EXTRA_CAPTURED_APP, recordingApp)
         }
         if (intent != null) startActivity(intent)
     }
@@ -100,7 +109,7 @@ class RecorderBubbleService : BaseBubbleService() {
     override fun actionStart(): String = ACTION_START
     override fun actionStop(): String = ACTION_STOP
 
-    /** Здесь нет шейка и ярлыка SDK: кнопку возвращает «Начать» на главном экране Recorder. */
+    /** No SDK shake or shortcut here: "Start" on the Recorder home screen brings the bubble back. */
     override fun overlayHiddenHint(): String = getString(R.string.overlay_hidden_hint)
 
     override fun onBubbleTapWhileRecording() {
@@ -112,11 +121,10 @@ class RecorderBubbleService : BaseBubbleService() {
             Toast.makeText(this, R.string.overlay_projection_unavailable, Toast.LENGTH_SHORT).show()
             return
         }
+        recordingApp = CapturedAppDetector.foregroundApp(this)
         // The recording strategy handles MediaRecorder setup and surface swapping
         super.startRecording()
     }
-
-    // ── MediaProjection lifecycle ───────────────────────────────────────
 
     override fun onServiceStartAction(intent: Intent) {
         val resultCode = pendingProjectionResultCode
@@ -138,15 +146,19 @@ class RecorderBubbleService : BaseBubbleService() {
         mediaProjection = null
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        running = true
+    }
+
     override fun onDestroy() {
+        running = false
         stopRecordingIfNeeded()
         releaseSharedDisplay()
         mediaProjection?.stop()
         mediaProjection = null
         super.onDestroy()
     }
-
-    // ── Shared VirtualDisplay ─────────────────────────────────────────────
 
     private fun initSharedDisplay(projection: MediaProjection) {
         val metrics = displayMetrics()
@@ -198,19 +210,23 @@ class RecorderBubbleService : BaseBubbleService() {
         return m
     }
 
-    // ── Companion ───────────────────────────────────────────────────────
-
     companion object {
-        private const val CHANNEL_ID = "recorder_overlay"
+        private const val CHANNEL_ID = "recorder_overlay_quiet"
+        private const val LEGACY_CHANNEL_ID = "recorder_overlay"
         private const val NOTIFICATION_ID = 9376
 
-        /** Brand green (`#22C55E`) — bright end of the bubble's idle gradient. */
-        private val BUBBLE_BRAND_GREEN = 0xFF22C55E.toInt()
+        // Same violet as RecorderColors.accent; the service can't read Compose tokens.
+        private val BUBBLE_ACCENT = 0xFF8A74EE.toInt()
 
         const val ACTION_START = "io.snapbug.recorder.overlay.START"
         const val ACTION_STOP = "io.snapbug.recorder.overlay.STOP"
         const val EXTRA_SCREENSHOT_BYTES = "screenshot_bytes"
         const val EXTRA_VIDEO_PATH = "video_path"
+        const val EXTRA_CAPTURED_APP = "captured_app"
+
+        /** Observable by Compose: true while the service instance is alive. */
+        var running by mutableStateOf(false)
+            private set
 
         var pendingProjectionResultCode: Int = 0
         var pendingProjectionData: Intent? = null

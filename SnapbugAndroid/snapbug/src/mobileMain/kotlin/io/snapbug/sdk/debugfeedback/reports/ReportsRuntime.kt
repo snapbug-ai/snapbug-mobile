@@ -44,19 +44,19 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.random.Random
 
 /**
- * Хранилище, сборщик и очередь пакетов одного процесса, собранные вместе.
+ * The process's package store, builder and queue wired together.
  *
- * Инварианты:
- * - [ReportStore.open] — ровно один раз ([start] идемпотентен), и все остальные методы
- *   дожидаются его первым шагом. Методы, вызванные до [start], ждут его.
- * - `sending`/`sent` пишет только [ReportQueue]; здесь их не трогают.
- * - Отчёт в `sending` не удаляется ([delete] → `false`).
- * - «Отправить снова» ([resend]) — только проход очереди и только при подключении; отвергнутые
- *   десктопом отчёты он возвращает в очередь ([ReportStore.clearRejected]), автоматический
- *   проход по подключению их не берёт.
+ * Invariants:
+ * - [ReportStore.open] runs exactly once ([start] is idempotent), and every other method awaits it
+ *   first. Methods called before [start] wait for it.
+ * - Only [ReportQueue] writes `sending`/`sent`; they aren't touched here.
+ * - A report in `sending` isn't deleted ([delete] → `false`).
+ * - "Send again" ([resend]) is only a queue pass, and only when connected; it returns reports the
+ *   desktop rejected to the queue ([ReportStore.clearRejected]), which the automatic pass on
+ *   connect doesn't pick up.
  *
- * [listing] перечитывается после открытия, [submit], [delete] и каждого изменения состояния,
- * которое делает очередь ([ReportQueue.stateChanges]).
+ * [listing] is re-read after open, [submit], [delete] and every state change the queue makes
+ * ([ReportQueue.stateChanges]).
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal class ReportsEngine(
@@ -69,24 +69,24 @@ internal class ReportsEngine(
 ) {
     private val started = AtomicInt(0)
 
-    /** Итог [ReportStore.open]: провал открытия отдаётся каждому ожидающему, а не роняет scope. */
+    /** Result of [ReportStore.open]: an open failure is delivered to every waiter instead of crashing the scope. */
     private val opened = CompletableDeferred<Result<Unit>>()
 
     /**
-     * Последнее значение подключения. Своя копия, а не флаг очереди: коллектор очереди занят,
-     * пока идёт проход, и отключение посреди прохода увидел бы только после него.
+     * The latest connection value. Our own copy rather than the queue's flag: the queue collector
+     * is busy during a pass and would only see a mid-pass disconnect after it.
      */
     private val connectedNow = MutableStateFlow(false)
 
-    /** Перечитывание под мьютексом: более позднее чтение хранилища всегда пишется последним. */
+    /** Re-reads under a mutex so a later store read is always written last. */
     private val refreshMutex = Mutex()
 
     private val _listing = MutableStateFlow<ReportListing?>(null)
 
-    /** Последний список; `null` — хранилище ещё не открыто (или не открылось). */
+    /** The latest listing; `null` means the store isn't open yet (or failed to open). */
     val listing: StateFlow<ReportListing?> = _listing.asStateFlow()
 
-    /** Открывает хранилище (один раз) и запускает очередь по [connected]. Идемпотентен. */
+    /** Opens the store (once) and runs the queue on [connected]. Idempotent. */
     fun start(connected: Flow<Boolean>) {
         if (!started.compareAndSet(0, 1)) return
         scope.launch { connected.collect { connectedNow.value = it } }
@@ -99,9 +99,9 @@ internal class ReportsEngine(
                 SnapbugLogger.logError("$TAG: ReportStore.open failed", failure)
                 return@launch
             }
-            // Очередь — только после открытия: иначе она прочитала бы неоткрытое хранилище.
+            // Queue only after open; otherwise it would read an unopened store.
             queue.launchIn(scope, connectedNow)
-            // StateFlow отдаёт текущее значение сразу — это и есть первое чтение после открытия.
+            // StateFlow emits the current value at once: that's the first read after open.
             queue.stateChanges.collect { refresh() }
         }
     }
@@ -123,11 +123,10 @@ internal class ReportsEngine(
     }
 
     /**
-     * Только при подключении; иначе no-op и `false`. Отчёты уже `pending` — пересборки нет.
-     * Снимает с отвергнутых десктопом признак [ReportState.rejected] (под мьютексом хранилища)
-     * и запускает проход: если проход уже идёт, он повторится и увидит их. С [reportId] признак
-     * снимается только с этого отчёта: кнопка на одной строке не должна гнать через relay все
-     * отвергнутые пакеты разом.
+     * Only when connected; otherwise a no-op returning `false`. Reports are already `pending`, no
+     * rebuild. Clears [ReportState.rejected] on desktop-rejected reports (under the store mutex) and
+     * starts a pass; if one is running, it repeats and sees them. With [reportId] only that report is
+     * cleared: a button on one row must not push every rejected package through the relay at once.
      */
     fun resend(reportId: String? = null): Boolean {
         if (!connectedNow.value) return false
@@ -145,7 +144,7 @@ internal class ReportsEngine(
         return true
     }
 
-    /** `false`, если отчёт сейчас `sending` (или хранилище недоступно). Неизвестный id — `true`. */
+    /** `false` if the report is `sending` now (or the store is unavailable). An unknown id gives `true`. */
     suspend fun delete(reportId: String): Boolean {
         val deleted = try {
             awaitOpened()
@@ -161,9 +160,9 @@ internal class ReportsEngine(
     }
 
     /**
-     * Байты записи пакета (например `screenshots/0.jpg`) или `null`: нет такого отчёта, нет
-     * такой записи, пакет не читается. У читателя пакета нет чтения одной записи, поэтому пакет
-     * проверяется и распаковывается во временный каталог, который удаляется в любом случае.
+     * Bytes of a package entry (e.g. `screenshots/0.jpg`) or `null`: no such report or entry, or the
+     * package is unreadable. The package reader can't read a single entry, so the package is verified
+     * and unpacked into a temp directory that's deleted in any case.
      */
     suspend fun readEntry(reportId: String, packagePath: String): ByteArray? = try {
         awaitOpened()
@@ -180,11 +179,11 @@ internal class ReportsEngine(
     }
 
     /**
-     * Копия пакета `<reportId>.snapbug` в [shareDir]/[fileName] для системного «Поделиться» ([copyForShare]:
-     * потоково, прежние копии удаляются) или `null`: нет такого отчёта, он помечен повреждённым,
-     * копирование не удалось (нет места). Наружу отдаётся копия, а не сам пакет: очередь может
-     * удалить его после доставки, пока получатель ещё читает. Отчёт в `sending` копировать можно —
-     * пакет неизменяем, а открытый на чтение файл переживает удаление.
+     * Copies `<reportId>.snapbug` to [shareDir]/[fileName] for the system "Share" ([copyForShare]:
+     * streamed, previous copies deleted), or `null`: no such report, it's marked damaged, or the copy
+     * failed (no space). A copy is handed out, not the package: the queue may delete it after
+     * delivery while the recipient is still reading. A `sending` report can be copied — the package
+     * is immutable, and a file open for reading survives deletion.
      */
     suspend fun copyPackageForShare(reportId: String, shareDir: Path, fileName: String): Path? = try {
         awaitOpened()
@@ -202,7 +201,7 @@ internal class ReportsEngine(
         null
     }
 
-    /** Перечитывает список. Ошибки хранилища — в лог, [listing] остаётся прежним. */
+    /** Re-reads the listing. Store errors are logged; [listing] stays as it was. */
     suspend fun refresh() {
         try {
             awaitOpened()
@@ -220,7 +219,7 @@ internal class ReportsEngine(
 
     private fun extractEntry(pkg: Path, entryPath: String): ByteArray? {
         val reader = ReportPackageReader(fs)
-        // Записи нет в манифесте — распаковывать весь пакет (с видео) ради отказа незачем.
+        // The entry isn't in the manifest: no point unpacking the whole package (with video) to refuse.
         if (reader.readManifest(pkg).files.none { it.path == entryPath }) return null
         val tempDir = Path(SystemTemporaryDirectory, "snapbug-entry-${Random.nextLong().toULong().toString(16)}")
         fs.createDirectories(tempDir, mustCreate = true)
@@ -245,8 +244,8 @@ internal class ReportsEngine(
 }
 
 /**
- * Процессный синглтон над [ReportsEngine] с реальными зависимостями: хранилище в
- * [reportStoreDir], доставка — протокол пакета через плагин debug-feedback текущего
+ * Process singleton over [ReportsEngine] with real dependencies: the store in [reportStoreDir],
+ * delivery via the package protocol through the debug-feedback plugin of the current
  * `Snapbug.instance`.
  */
 @OptIn(ExperimentalAtomicApi::class)
@@ -263,29 +262,38 @@ internal object ReportsRuntime {
     private val _engineState = MutableStateFlow<ReportsEngine?>(null)
 
     /**
-     * Запущенный движок или `null` — для экранов: SDK может стартовать уже после того, как
-     * экран открыт, и экран должен это увидеть, а не запомнить «не запущено» навсегда.
+     * The running engine or `null`, for screens: the SDK may start after a screen opened, and the
+     * screen must see that rather than remember "not started" forever.
      */
     val engineState: StateFlow<ReportsEngine?> = _engineState.asStateFlow()
 
-    /** Плагин ищется на каждую доставку: `Snapbug.instance` появляется позже и может смениться. */
+    private val storeRef = AtomicReference<ReportStore?>(null)
+
+    /**
+     * The plugin is looked up on every delivery: `Snapbug.instance` appears later and may change.
+     * A package whose project was picked for another desktop goes without it ([deliverForPairing]).
+     */
     private val transport = PackageTransport { reportId, pkg, size, sha256 ->
-        val plugin = Snapbug.instance?.getPlugin(SnapbugDebugFeedbackPlugin::class)
+        val sdk = Snapbug.instance
+        val plugin = sdk?.getPlugin(SnapbugDebugFeedbackPlugin::class)
             ?: return@PackageTransport DeliveryOutcome.Failed("not connected")
-        ProtocolPackageTransport(plugin.asPackageChannel()).deliver(reportId, pkg, size, sha256)
+        val projectRoom = storeRef.load()?.state(reportId)?.projectRoom
+        deliverForPairing(pkg, size, sha256, projectRoom, sdk.pairingRoom, SystemFileSystem, SystemTemporaryDirectory) { p, s, h ->
+            ProtocolPackageTransport(plugin.asPackageChannel()).deliver(reportId, p, s, h)
+        }
     }
 
     /**
-     * Создаёт хранилище, сборщик и очередь и запускает их. Повторный вызов ничего не делает —
-     * в том числе с другой конфигурацией: лимит [DebugFeedbackConfig.maxReportStorageBytes]
-     * берётся из первого вызова и до конца процесса не меняется. Каталог хранилища
-     * недоступен (Android: не вызван `initFileSystem`) — ошибка в лог, среда не запущена
-     * ([isStarted] остаётся `false`), приложение-хозяин не падает.
+     * Creates the store, builder and queue and starts them. A repeated call does nothing, even with
+     * a different config: [DebugFeedbackConfig.maxReportStorageBytes] is taken from the first call
+     * for the rest of the process. If the store directory is unavailable (Android: `initFileSystem`
+     * not called), the error is logged, the runtime stays unstarted ([isStarted] is `false`) and the
+     * host app doesn't crash.
      */
     fun start(config: DebugFeedbackConfig) {
         if (engineRef.load() != null) return
-        // Каталог старого пути отчётов — один раз на процесс и на фоне; не зависит от того,
-        // поднимется ли хранилище ниже.
+        // Old-path reports directory: once per process, in the background; independent of whether
+        // the store below comes up.
         LegacyReportsCleanup.runOnce(scope)
         val store = try {
             ReportStore(reportStoreDir(), maxBytes = config.maxReportStorageBytes)
@@ -294,48 +302,48 @@ internal object ReportsRuntime {
             return
         }
         val queue = ReportQueue(store, transport, log = { message, throwable -> SnapbugLogger.logError(message, throwable) })
-        val engine = ReportsEngine(store, ReportBuilder(store), queue, scope)
-        // Два одновременных start(): побеждает один, второй движок не запускается и забывается
-        // (его конструкторы ничего не открывают и не пишут).
+        val engine = ReportsEngine(store, ReportBuilder(store, pairingRoom = { Snapbug.instance?.pairingRoom }), queue, scope)
+        // Two concurrent start() calls: one wins, the other engine is never started and is dropped
+        // (its constructors open and write nothing).
         if (engineRef.compareAndSet(null, engine)) {
+            storeRef.store(store)
             engine.start(connected)
             _engineState.value = engine
         }
     }
 
-    /** Бросает [IllegalStateException] до [start]. */
+    /** Throws [IllegalStateException] before [start]. */
     val engine: ReportsEngine
         get() = engineRef.load() ?: throw IllegalStateException("ReportsRuntime.start() was not called")
 
     val isStarted: Boolean get() = engineRef.load() != null
 
-    /** Только для тестов: подставить движок (или `null` — вернуть «не запущено»). */
+    /** Tests only: install an engine (or `null` to go back to "not started"). */
     internal fun installForTest(engine: ReportsEngine?) {
         engineRef.store(engine)
         _engineState.value = engine
     }
 
     /**
-     * Состояние подключения текущего `Snapbug.instance` — для экранов (точка в шапке): следует за
-     * сменой экземпляра SDK так же, как поток, по которому работает очередь, а не запоминает
-     * экземпляр, бывший при открытии экрана. Холодный: каждый подписчик опрашивает сам; один
-     * объект на процесс, так что `collectAsState` в Compose не переподписывается на каждой
-     * рекомпозиции.
+     * Connection state of the current `Snapbug.instance`, for screens (the header dot). Follows SDK
+     * instance changes like the queue's flow does, instead of remembering the instance from when the
+     * screen opened. Cold: each subscriber polls on its own; one object per process, so
+     * `collectAsState` in Compose doesn't resubscribe on every recomposition.
      */
     val connectionState: Flow<SnapbugConnectionState> =
         connectionStateFlowOf(current = { Snapbug.instance }, stateOf = { it.connectionState })
 
-    /** «Подключено ли» — тот же поток, по которому очередь решает, когда отправлять. */
+    /** "Connected?" — the same flow the queue uses to decide when to send. */
     val connected: Flow<Boolean> =
         connectedFlowOf(current = { Snapbug.instance }, stateOf = { it.connectionState })
 }
 
 /**
- * Состояние подключения текущего экземпляра SDK. Пока экземпляра нет — [SnapbugConnectionState.Disconnected]
- * и проверка раз в [pollIntervalMs]; после его появления опроса нет: поток следует за его
- * `connectionState`. Отдельного потока «экземпляр появился» в `snapbug` нет, поэтому до
- * появления — опрос. Смена экземпляра (повторный `startSnapbug`) замечается на следующем
- * изменении состояния старого — без постоянного опроса.
+ * Connection state of the current SDK instance. While there's no instance: [SnapbugConnectionState.Disconnected]
+ * and a check every [pollIntervalMs]; once it appears, no polling — the flow follows its
+ * `connectionState`. `snapbug` has no "instance appeared" flow, hence the polling until then. An
+ * instance change (a repeated `startSnapbug`) is noticed on the next state change of the old one,
+ * without constant polling.
  */
 internal fun <T : Any> connectionStateFlowOf(
     current: () -> T?,
@@ -352,12 +360,12 @@ internal fun <T : Any> connectionStateFlowOf(
         stateOf(instance)
             .takeWhile { current() === instance }
             .collect { emit(it) }
-        // Экземпляр сменился: до первого состояния нового считаем, что подключения нет.
+        // The instance changed: until the new one's first state, assume disconnected.
         emit(SnapbugConnectionState.Disconnected)
     }
 }.distinctUntilChanged()
 
-/** [connectionStateFlowOf], сжатый до «подключено ли». */
+/** [connectionStateFlowOf] reduced to "connected?". */
 internal fun <T : Any> connectedFlowOf(
     current: () -> T?,
     stateOf: (T) -> Flow<SnapbugConnectionState>,

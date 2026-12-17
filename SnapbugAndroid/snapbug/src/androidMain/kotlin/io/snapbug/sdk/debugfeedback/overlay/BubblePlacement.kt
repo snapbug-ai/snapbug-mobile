@@ -1,22 +1,20 @@
 package io.snapbug.sdk.debugfeedback.overlay
 
-/** Положение окна кнопки в пикселях экрана: левый верхний угол (`LayoutParams.x/y`). */
+/** Position of the button window in screen pixels: the top-left corner (`LayoutParams.x/y`). */
 internal data class BubblePosition(val x: Int, val y: Int)
 
 /**
- * Куда поставить кнопку, когда экран сменил размер (поворот, складной экран, разделение окна).
+ * Where to put the button when the screen changes size (rotation, foldable, split screen).
  *
- * Координаты окна оверлея система при повороте не пересчитывает. Кнопка, прижатая к правому
- * краю в альбомной ориентации (x ≈ 2000 при ширине 2280), в портретной (ширина 1080) оставалась
- * за экраном, и вернуть её было нечем: шейк поднимал уже живой сервис и открывал меню рядом с
- * ней — тоже за краем.
+ * The system does not recompute overlay window coordinates on rotation, so a button pinned to the
+ * right edge in landscape would end up off-screen in portrait, with no way to bring it back.
  *
- * Сторона сохраняется: кнопка, стоявшая в правой половине прежнего экрана [oldWidth], встаёт к
- * правому краю нового, остальная остаётся на своём x, но не дальше края. По вертикали кнопка
- * только вводится в пределы [newHeight]. [margin] — отступ от края, как при прилипании кнопки
- * к краю после перетаскивания.
+ * The side is preserved: a button that sat in the right half of the previous screen [oldWidth] snaps to
+ * the right edge of the new one; otherwise it keeps its x, but no further than the edge. Vertically the button
+ * is only clamped into [newHeight]. [margin] is the inset from the edge, as when the button
+ * snaps to the edge after dragging.
  *
- * Без Android-типов — проверяется хостовым тестом.
+ * No Android types, so it is covered by a host test.
  */
 internal fun bubblePositionAfterResize(
     current: BubblePosition,

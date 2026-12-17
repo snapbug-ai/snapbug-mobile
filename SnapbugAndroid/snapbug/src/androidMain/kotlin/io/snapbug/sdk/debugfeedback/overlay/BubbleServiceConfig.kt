@@ -10,15 +10,21 @@ import io.snapbug.tokens.SnapbugColors
  */
 data class BubbleServiceConfig(
     val channelId: String,
+    /**
+     * Channel this service used before [channelId]; deleted on start. A channel's importance cannot change once
+     * created, so making the notification quieter needs a new id, and the old channel must go so users do not see
+     * two entries in the app's notification settings.
+     */
+    val legacyChannelId: String? = null,
     val notificationId: Int,
     val notificationTitle: String,
     val notificationText: String,
     val notificationIcon: Int = android.R.drawable.ic_dialog_info,
-    // Bright end of the idle gradient (design tokens: Flow accent).
+    // Bright end of the idle gradient (design tokens: primaryContainer).
     val bubbleIdleColor: Int = SnapbugColors.primaryContainer.toArgb(),
     val bubbleIdleEmoji: String = "\uD83D\uDC1E", // legacy default; idle glyph is now Canvas-drawn
     /**
-     * No longer read: since SNA-268 a tap while recording always stops it
+     * No longer read: a tap while recording always stops it
      * ([BaseBubbleService.onBubbleTapWhileRecording]) — there is no menu to open instead.
      * Kept so existing subclasses' configs still compile.
      */
@@ -35,11 +41,11 @@ data class BubbleServiceConfig(
      */
     val recordingForegroundServiceTypes: Int? = null,
     /**
-     * Тап по пузырю открывает меню действий ([BaseBubbleService.buildMenuItems]) вместо
-     * снимка → шторки. `false` — SDK (SNA-268): там вход в отчёт — шейк, пузырь только на время
-     * записи. `true` — RecorderApp: он свёрнут, человек в чужом приложении и видит только
-     * пузырь, так что выбор действия нужен прямо на нём. Удержание 0,5 с / 2 с и тап-«Стоп»
-     * во время записи работают одинаково в обоих режимах.
+     * A tap on the bubble opens the action menu ([BaseBubbleService.buildMenuItems]) instead of
+     * snapshot -> sheet. `false` is the SDK: there the report entry is a shake, and the bubble only lives
+     * while recording. `true` is RecorderApp: it is minimized, the person is in another app and sees only
+     * the bubble, so the action choice has to be right on it. Hold 0.5 s / 2 s and tap-to-"Stop"
+     * during recording behave the same in both modes.
      */
     val tapOpensMenu: Boolean = false,
 )

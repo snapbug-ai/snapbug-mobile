@@ -26,11 +26,10 @@ class ReportQueueTest {
     @AfterTest fun cleanup() = dir.deleteRecursively()
 
     /**
-     * `ReportStore` ходит на свой `io`-диспетчер, а с виртуальным временем `runTest`
-     * `advanceUntilIdle` дожидается только того, что стоит в том же `testScheduler`.
-     * Передаём `StandardTestDispatcher(testScheduler)`, чтобы вся работа стояла в одной
-     * очереди с тестом — без этого «connecting triggers a flush» и «concurrent flushes…»
-     * гоняются с реальным IO-потоком и становятся нестабильными без delay/sleep.
+     * `ReportStore` runs on its own `io` dispatcher, and with `runTest` virtual time
+     * `advanceUntilIdle` only waits for work on the same `testScheduler`. Passing
+     * `StandardTestDispatcher(testScheduler)` keeps all work in the test's queue; otherwise
+     * "connecting triggers a flush" and "concurrent flushes…" race a real IO thread and get flaky.
      */
     private fun TestScope.store(): ReportStore = ReportStore(dir, io = StandardTestDispatcher(testScheduler))
 
@@ -87,8 +86,8 @@ class ReportQueueTest {
     }
 
     /**
-     * Окончательный отказ десктопа касается одного пакета: канал жив, и следующий отчёт уходит
-     * в том же проходе. Отвергнутый остаётся pending с причиной и в этом проходе не повторяется.
+     * A final rejection affects only one package: the channel is alive and the next report goes
+     * out in the same pass. The rejected one stays pending with a reason and isn't retried.
      */
     @Test
     fun `rejection does not stop the run and keeps the report pending`() = runTest {
@@ -107,8 +106,8 @@ class ReportQueueTest {
     }
 
     /**
-     * Отвергнутый десктопом пакет не уходит заново на каждом подключении: повтор только по
-     * кнопке. Иначе пакет до сотен МБ гонялся бы через relay при каждом переподключении.
+     * A rejected package is not resent on every connection, only on user request. Otherwise a
+     * package of up to hundreds of MB would go through the relay on every reconnect.
      */
     @Test
     fun `rejected report is not picked again on reconnect`() = runTest {
@@ -129,7 +128,7 @@ class ReportQueueTest {
         job.cancel()
     }
 
-    /** Временная неудача — не отказ: на следующем подключении отчёт уходит снова сам. */
+    /** A transient failure is not a rejection: the report is resent on the next connection. */
     @Test
     fun `temporarily failed report is retried on reconnect`() = runTest {
         val store = store()
@@ -150,7 +149,7 @@ class ReportQueueTest {
         job.cancel()
     }
 
-    /** «Отправить снова» = clearRejected + flush: отвергнутый уходит, и снова ровно один раз. */
+    /** "Send again" = clearRejected + flush: the rejected report goes out exactly once. */
     @Test
     fun `clearing rejected lets the next flush deliver the report`() = runTest {
         val store = store()
@@ -168,7 +167,7 @@ class ReportQueueTest {
         assertEquals(ReportStatus.SENT, store.state("a")?.status)
     }
 
-    /** Отказ повторный (после кнопки) — снова rejected, проход не зацикливается на нём. */
+    /** A repeated rejection (after "Send again") marks it rejected again; the pass doesn't loop on it. */
     @Test
     fun `report rejected again after resend does not loop`() = runTest {
         val store = store()
@@ -233,7 +232,7 @@ class ReportQueueTest {
         val state = store.state("a")!!
         assertEquals(ReportStatus.PENDING, state.status)
         assertEquals("cancelled", state.lastError)
-        // Отменённый проход отпустил очередь: следующий flush() работает.
+        // The cancelled pass released the queue: the next flush() works.
         gate.complete(Unit)
         queue.flush()
         assertEquals(ReportStatus.SENT, store.state("a")?.status)
@@ -249,13 +248,13 @@ class ReportQueueTest {
         launch { queue.flush() }
         advanceUntilIdle()
         add(store, "b", 2)
-        queue.flush() // проход уже идёт: этот вызов только поднимает флаг повтора и тут же возвращается
+        queue.flush() // a pass is running: this call only requests a rerun and returns
         gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(listOf("a", "b"), calls)
     }
 
-    /** Список отчётов перечитывает хранилище по этому сигналу: он обязан сменяться на `sending` и на итоге. */
+    /** The report list rereads the store on this signal: it must tick on `sending` and on the outcome. */
     @Test
     fun `stateChanges moves on sending and on the outcome`() = runTest {
         val store = store()
@@ -275,8 +274,8 @@ class ReportQueueTest {
     }
 
     /**
-     * Удаление между выбором отчёта и его захватом: отчёт ещё pending, удалить его можно, но
-     * транспорт не должен получить size/sha256 уже удалённого пакета, а проход — остановиться.
+     * Deletion between pick and claim: the report is still pending and can be deleted, but the
+     * transport must not get size/sha256 of a deleted package, and the pass must not stop.
      */
     @Test
     fun `a report deleted after being picked never reaches the transport`() = runTest {

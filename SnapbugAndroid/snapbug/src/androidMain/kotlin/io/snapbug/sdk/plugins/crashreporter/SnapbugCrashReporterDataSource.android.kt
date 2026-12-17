@@ -18,7 +18,7 @@ internal class AndroidCrashFileIo(context: Context) : CrashFileIo {
         crashesDir.mkdirs()
         // A temp file left by a process killed mid-write is garbage, not a crash. Swept once per
         // process, from the first data source, built before the crash handler is installed:
-        // sweeping on every list() raced the crashing thread writing its temp file right then,
+        // sweeping on every list() would race the crashing thread writing its temp file,
         // and a later plugin install would race it the same way.
         if (leftoversSwept.compareAndSet(false, true)) {
             crashesDir.listFiles { file -> file.name.endsWith(TEMP_SUFFIX) }?.forEach { it.delete() }

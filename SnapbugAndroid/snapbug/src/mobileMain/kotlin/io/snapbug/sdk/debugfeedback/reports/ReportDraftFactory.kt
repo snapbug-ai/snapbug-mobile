@@ -10,6 +10,7 @@ import io.snapbug.reportpackage.AppInfo
 import io.snapbug.reportpackage.ManifestAnnotation
 import io.snapbug.reportpackage.ManifestGeometry
 import io.snapbug.reportpackage.ReportSource
+import io.snapbug.reportpackage.ReportType
 import io.snapbug.sdk.debugfeedback.DebugFeedbackConfig
 import io.snapbug.sdk.debugfeedback.consent.CollectedFile
 import io.snapbug.sdk.debugfeedback.consent.CrashConsentPolicy
@@ -23,24 +24,23 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 /**
- * Общая часть черновика отчёта для всех источников (пузырь, аннотация, запись экрана, iOS):
- * идентификатор, время, приложение, экран, таймлайн, контекст устройства и дамп потоков.
- * Источник добавляет только то, что знает он сам: описание, согласия, скриншоты, медиа.
+ * The shared part of a report draft for all sources (bubble, annotation, screen recording, iOS):
+ * id, time, app, screen, timeline, device context and thread dump. The source adds only what it
+ * knows itself: description, consents, screenshots, media.
  */
 internal object ReportDraftFactory {
 
     private const val TAG = "ReportDraftFactory"
 
-    /** UUID в каноническом виде (36 символов `[0-9a-f-]`): проходит `PackagePaths.isValidReportId`. */
+    /** Canonical UUID (36 chars of `[0-9a-f-]`): passes `PackagePaths.isValidReportId`. */
     @OptIn(ExperimentalUuidApi::class)
     fun newReportId(): String = Uuid.random().toString()
 
     /**
-     * Аннотации в пиксельных координатах скриншота → аннотации манифеста с геометрией в долях
-     * размера картинки. Нормализуется по размеру самого изображения, а не холста, на котором
-     * рисовали. Тип и цвет — те же, что уходили на десктоп по старому пути (`StartTask`). Идентификатор
-     * `ann_<скриншот>_<порядковый номер>` уникален в пределах отчёта: по старому пути было
-     * `ann_<номер>`, и у аннотаций разных скриншотов id совпадали.
+     * Annotations in screenshot pixel coordinates → manifest annotations with geometry as fractions
+     * of the image size. Normalized by the image's own size, not the canvas it was drawn on. The id
+     * `ann_<screenshot>_<sequence>` is unique within the report, so annotations of different
+     * screenshots never share an id.
      */
     fun annotationsOf(
         annotations: List<Annotation>,
@@ -72,15 +72,14 @@ internal object ReportDraftFactory {
     }
 
     /**
-     * Обратный перевод к [annotationsOf]: аннотации манифеста кадра [screenshot] → аннотации в
-     * пиксельных координатах картинки [imageWidth]×[imageHeight] — для дорисовки на экране отчёта,
-     * когда в пакете есть только оригинал скриншота. Картинка может быть уменьшена при
-     * декодировании: нормализованная геометрия масштабируется по её фактическому размеру.
+     * Inverse of [annotationsOf]: manifest annotations of frame [screenshot] → annotations in pixel
+     * coordinates of an [imageWidth]×[imageHeight] image, for drawing on the report screen when the
+     * package has only the original screenshot. The image may be downscaled on decode, so normalized
+     * geometry is scaled by its actual size.
      *
-     * Пропускаются аннотации других кадров, без геометрии и неизвестного типа. Геометрия с
-     * `normalized = false` уже в пикселях и не масштабируется. Цвет не в виде `#RRGGBB`
-     * (решётка необязательна) отбрасывается и рисуется цветом по умолчанию: разбор такого
-     * цвета бросил бы исключение.
+     * Annotations of other frames, without geometry or of unknown type are skipped. Geometry with
+     * `normalized = false` is already in pixels and isn't scaled. A color not in `#RRGGBB` form (the
+     * hash is optional) is dropped and the default color is used: parsing it would throw.
      */
     fun pixelAnnotationsOf(
         annotations: List<ManifestAnnotation>,
@@ -111,13 +110,13 @@ internal object ReportDraftFactory {
     private val HEX_COLOR = Regex("#?[0-9A-Fa-f]{6}")
 
     /**
-     * Черновик с заполненной общей частью. Согласия здесь применяются только к дампу потоков:
-     * без CRASH он даже не снимается. Остальное (скриншоты, файлы `extra/`) режет [ReportBuilder].
-     * Вспомогательные части (таймлайн, контекст устройства, дамп, экран) не должны сорвать
-     * отчёт: их сбой даёт пустое поле и запись в лог.
+     * A draft with the shared part filled in. Consents are applied here only to the thread dump:
+     * without CRASH it isn't even taken. Everything else (screenshots, `extra/` files) is cut by
+     * [ReportBuilder]. Auxiliary parts (timeline, device context, dump, screen) must not break the
+     * report: a failure leaves the field empty and logs it.
      *
-     * [threadDump] — шов для тестов: на хосте настоящий дамп бывает пустым, и проверка «дамп
-     * приложен» ничего бы не проверяла. Без CRASH он не вызывается вовсе.
+     * [threadDump] is a test seam: on the host a real dump can be empty, so "dump attached" would
+     * check nothing. Without CRASH it isn't called at all.
      */
     suspend fun draft(
         reportId: String,
@@ -136,11 +135,17 @@ internal object ReportDraftFactory {
         thumbnail: ByteArray? = null,
         threadDump: () -> String = ::captureThreadDump,
         autopilot: () -> Boolean = { reportAutopilot.isEnabled() },
+        // Only screens with the type switch pass it (ReportTypeChoice.take); everything else is "Auto".
+        reportType: () -> ReportType? = { null },
+        // Only screens with the project picker pass it (ReportProjectChoice.take); everything else lets the desktop decide.
+        projectId: () -> String? = { null },
+        // The app the report is about when it is not this one (the recorder captures other apps).
+        appOverride: AppInfo? = null,
     ): ReportDraft = ReportDraft(
         reportId = reportId,
         createdAtMs = Clock.System.now().toEpochMilliseconds(),
         source = source,
-        app = resolveAppInfo(currentAppInfo(), config.appVersion),
+        app = appOverride ?: resolveAppInfo(currentAppInfo(), config.appVersion),
         screen = config.screenNameProvider?.let { provider ->
             runCatching { provider() }.onFailure { logError(TAG, "screenNameProvider failed", it) }.getOrNull()
         },
@@ -168,14 +173,18 @@ internal object ReportDraftFactory {
         extraFiles = extraFiles,
         thumbnail = thumbnail,
         temporaryFiles = temporaryFiles,
-        // Галочка есть только у экрана SDK; у рекордера своего «Починить» с телефона нет.
+        // Only the SDK screen has the checkbox; the recorder has no "Fix" from the phone.
         autopilot = autopilot().takeIf { source == ReportSource.ANDROID_SDK || source == ReportSource.IOS_SDK },
+        reportType = reportType().takeIf {
+            source == ReportSource.ANDROID_SDK || source == ReportSource.IOS_SDK || source == ReportSource.RECORDER_APP
+        },
+        projectId = projectId().takeIf { !it.isNullOrBlank() },
     )
 
     /**
-     * `appVersion` из конфигурации, если задан, перекрывает `versionName` платформы.
-     * Без данных платформы `null` даже при заданном `appVersion`: у [AppInfo] обязателен
-     * идентификатор приложения, а выдумывать его нельзя.
+     * `appVersion` from the config, if set, overrides the platform `versionName`. Without platform
+     * data the result is `null` even with `appVersion` set: [AppInfo] requires an app identifier,
+     * and we can't make one up.
      */
     fun resolveAppInfo(platform: AppInfo?, appVersion: String?): AppInfo? {
         if (platform == null) return null

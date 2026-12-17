@@ -24,8 +24,6 @@ class SnapbugNetworkRequestToJsonTest {
 
     private fun parse(s: String): JsonObject = json.parseToJsonElement(s) as JsonObject
 
-    // --- Request ----------------------------------------------------------
-
     @Test
     fun requestMapperFlattensNestedRequestFields() {
         val call = SnapbugNetworkCallRequest(
@@ -70,12 +68,9 @@ class SnapbugNetworkRequestToJsonTest {
             ),
         )
         val obj = parse(call.snapbugNetworkCallRequestToJson())
-        // null explicit values are present in the JSON
         assertTrue(obj.containsKey("requestBody"))
         assertTrue(obj.containsKey("requestSize"))
     }
-
-    // --- Response ---------------------------------------------------------
 
     @Test
     fun responseMapperFlattensFieldsAndKeepsImageBase64() {
@@ -112,9 +107,8 @@ class SnapbugNetworkRequestToJsonTest {
 
     @Test
     fun responseMapperDropsEmptyRequestHeaders() {
-        // requestHeaders?.takeIf { it.isNotEmpty() } -> null when empty, and the
-        // SnapbugEncoder has encodeDefaults=false so... requestHeaders has no default,
-        // so it is emitted as null (key present, value null).
+        // Empty requestHeaders become null; the field has no default, so the key is
+        // emitted with a null value.
         val call = SnapbugNetworkCallResponse(
             snapbugCallId = "c",
             snapbugNetworkType = "http",
@@ -127,7 +121,6 @@ class SnapbugNetworkRequestToJsonTest {
             ),
         )
         val obj = parse(call.snapbugNetworkCallResponseToJson())
-        // empty request headers collapse to null
         assertTrue(obj["requestHeaders"]!!.jsonPrimitive.isString.not() || obj["requestHeaders"].toString() == "null")
     }
 
@@ -148,8 +141,6 @@ class SnapbugNetworkRequestToJsonTest {
         val obj = parse(call.snapbugNetworkCallResponseToJson())
         assertFalse(obj.containsKey("imageBase64"), "default null imageBase64 should be omitted")
     }
-
-    // --- WebSocket events -------------------------------------------------
 
     @Test
     fun webSocketEventMapsEnumToLowercaseString() {
@@ -174,7 +165,6 @@ class SnapbugNetworkRequestToJsonTest {
             assertEquals(expected, obj["event"]!!.jsonPrimitive.content)
             assertEquals("wss://x", obj["url"]!!.jsonPrimitive.content)
             assertEquals("99", obj["timestamp"]!!.jsonPrimitive.content)
-            // a fresh random UUID id is always present
             assertTrue(obj["id"]!!.jsonPrimitive.content.isNotEmpty())
         }
     }

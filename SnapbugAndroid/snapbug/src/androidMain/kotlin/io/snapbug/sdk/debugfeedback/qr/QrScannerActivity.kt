@@ -187,7 +187,7 @@ internal class QrScannerActivity : ComponentActivity(), SnapbugOwnUi {
         private const val TAG = "QrScannerActivity"
 
         fun launch(context: Context) {
-            // Из «Подключить» в шторке — в ту же задачу, что и шторка (см. startSdkScreen).
+            // From "Connect" in the sheet: into the same task as the sheet (see startSdkScreen).
             context.startSdkScreen(Intent(context, QrScannerActivity::class.java))
         }
     }

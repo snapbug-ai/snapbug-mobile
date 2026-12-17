@@ -5,34 +5,34 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** SNA-271: пузырь по умолчанию только на время записи; «всегда на экране» — опция. */
+/** By default the bubble shows only while recording; "always on screen" is an option. */
 class BubbleVisibilityTest {
 
     @Test
-    fun `по умолчанию пузыря нет пока нет записи`() {
+    fun `by default there is no bubble until recording starts`() {
         assertFalse(bubbleVisible(alwaysShowBubble = false, isRecording = false, snapbugScreenInFront = false))
     }
 
     @Test
-    fun `во время записи пузырь виден и по умолчанию`() {
+    fun `while recording the bubble is visible by default too`() {
         assertTrue(bubbleVisible(alwaysShowBubble = false, isRecording = true, snapbugScreenInFront = false))
     }
 
     @Test
-    fun `запись кончилась — пузырь уходит`() {
+    fun `recording ended — bubble goes away`() {
         val recording = bubbleVisible(alwaysShowBubble = false, isRecording = true, snapbugScreenInFront = false)
         val after = bubbleVisible(alwaysShowBubble = false, isRecording = false, snapbugScreenInFront = false)
         assertEquals(true to false, recording to after)
     }
 
     @Test
-    fun `режим всегда на экране — пузырь виден и без записи`() {
+    fun `always-on-screen mode — bubble is visible without recording`() {
         assertTrue(bubbleVisible(alwaysShowBubble = true, isRecording = false, snapbugScreenInFront = false))
     }
 
     @Test
-    fun `свой экран Snapbug спереди прячет пузырь в любом режиме`() {
-        // Galaxy S10: пузырь «всегда на экране» лёг на ✕ шторки.
+    fun `a Snapbug screen in front hides the bubble in any mode`() {
+        // An always-on bubble covered the sheet's ✕ on a Galaxy S10.
         for (always in listOf(true, false)) {
             for (recording in listOf(true, false)) {
                 assertFalse(
@@ -44,17 +44,17 @@ class BubbleVisibilityTest {
     }
 
     @Test
-    fun `на время снимка пузыря нет`() {
+    fun `bubble is hidden during the screenshot`() {
         assertFalse(
             bubbleVisible(alwaysShowBubble = true, isRecording = false, snapbugScreenInFront = false, capturing = true),
         )
     }
 
     @Test
-    fun `удержания только у пузыря в покое — во время записи только тап и перетаскивание`() {
+    fun `hold works only on an idle bubble — while recording only tap and drag`() {
         assertTrue(bubbleHoldGesturesEnabled(isRecording = false))
         assertFalse(bubbleHoldGesturesEnabled(isRecording = true))
-        // Пузырь записи: удержание не взводится, касание — стоп.
+        // Recording bubble: holds aren't armed, a touch means stop.
         val gesture = BubbleGesture(dragThresholdSq = 25f * 25f)
         assertFalse(gesture.onDown(10f, 10f, longPressEnabled = bubbleHoldGesturesEnabled(isRecording = true)))
         assertFalse(gesture.onLongPressTimeout())
@@ -65,16 +65,16 @@ class BubbleVisibilityTest {
     }
 
     @Test
-    fun `разрешение поверх окон при старте нужно только пузырю на экране в покое`() {
+    fun `overlay permission at start is needed only for an idle on-screen bubble`() {
         assertFalse(overlayPermissionNeededAtStart(alwaysShowBubble = false, shakeCanOpenReport = true))
         assertTrue(overlayPermissionNeededAtStart(alwaysShowBubble = true, shakeCanOpenReport = true))
-        // Шейк не открывает отчёт — пузырь единственный вход, ему нужно разрешение.
+        // Shake can't open the report, so the bubble is the only entry point and needs the permission.
         assertTrue(overlayPermissionNeededAtStart(alwaysShowBubble = false, shakeCanOpenReport = false))
     }
 
     @Test
-    fun `без шейка пузырь на экране — иначе входа может не остаться`() {
-        // RN/Flutter на iOS без quick action, Android без ярлыка и без POST_NOTIFICATIONS.
+    fun `without shake the bubble stays on screen — otherwise there may be no entry point`() {
+        // RN/Flutter on iOS have no quick action; Android may have no shortcut and no POST_NOTIFICATIONS.
         assertTrue(bubbleShownWhenIdle(alwaysShowBubble = false, shakeCanOpenReport = false))
         assertTrue(bubbleShownWhenIdle(alwaysShowBubble = true, shakeCanOpenReport = false))
         assertTrue(bubbleShownWhenIdle(alwaysShowBubble = true, shakeCanOpenReport = true))
@@ -82,15 +82,15 @@ class BubbleVisibilityTest {
     }
 
     @Test
-    fun `тоггл шейка в шторке переключает пузырь на ходу`() {
+    fun `shake toggle in the sheet switches the bubble live`() {
         fun idleVisible(shakeOn: Boolean) = bubbleVisible(
             alwaysShowBubble = bubbleShownWhenIdle(alwaysShowBubble = false, shakeCanOpenReport = shakeOn),
             isRecording = false,
             snapbugScreenInFront = false,
         )
-        // Выключили шейк — пузырь появился; включили обратно — ушёл (режим по умолчанию).
+        // Shake turned off: the bubble appears; turned back on: it goes away (default mode).
         assertEquals(listOf(false, true, false), listOf(idleVisible(true), idleVisible(false), idleVisible(true)))
-        // Пока шторка спереди, пузыря нет и после выключения: он появится, когда она закроется.
+        // While the sheet is in front there's no bubble even with shake off; it appears once the sheet closes.
         assertFalse(
             bubbleVisible(
                 alwaysShowBubble = bubbleShownWhenIdle(alwaysShowBubble = false, shakeCanOpenReport = false),
@@ -101,11 +101,11 @@ class BubbleVisibilityTest {
     }
 
     @Test
-    fun `отложенная точка входа срабатывает только вскоре после нажатия`() {
+    fun `deferred entry point fires only shortly after the press`() {
         assertTrue(pendingEntryFresh(createdAtMs = 1_000, nowMs = 1_400))
         assertTrue(pendingEntryFresh(createdAtMs = 1_000, nowMs = 1_000 + PENDING_ENTRY_TTL_MS))
         assertFalse(pendingEntryFresh(createdAtMs = 1_000, nowMs = 1_001 + PENDING_ENTRY_TTL_MS))
-        // Часы назад (не должно быть с elapsedRealtime) — не доверяем.
+        // Clock went backwards (shouldn't happen with elapsedRealtime): don't trust it.
         assertFalse(pendingEntryFresh(createdAtMs = 5_000, nowMs = 1_000))
     }
 }

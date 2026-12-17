@@ -72,9 +72,9 @@ internal class SnapbugFilesPluginImpl(
     private val sender: SnapbugMessageSender,
 ) : SnapbugPlugin, SnapbugFilesPlugin {
 
-    // ВАЖНО: диспетчер входящих (Snapbug.onMessageReceived) роутит по `key == message.plugin`,
-    // а wire-plugin для files = "files" (Protocol.*.Files.Plugin). Раньше тут было "FILES",
-    // из-за чего listFiles НИКОГДА не находил плагин и инспектор Files оставался пуст.
+    // IMPORTANT: the incoming dispatcher (Snapbug.onMessageReceived) routes by `key == message.plugin`,
+    // and the wire plugin for files is "files" (Protocol.*.Files.Plugin). It used to be "FILES" here,
+    // which is why listFiles NEVER found the plugin and the Files inspector stayed empty.
     override val key: String = Protocol.ToDevice.Files.Plugin
     private val fileDataSource = fileDataSource(context)
     private val withFoldersSize = MutableStateFlow(false)

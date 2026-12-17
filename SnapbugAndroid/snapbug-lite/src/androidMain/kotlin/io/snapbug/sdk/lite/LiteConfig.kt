@@ -15,16 +15,13 @@ internal data class LiteConfig(
      * `ai.snapbug.SCREENSHOT_PROMPT` meta-data: show an "Report a problem?" dialog on API 34+
      * whenever the OS detects the host app's screen being captured by another app.
      *
-     * Registering for that requires the (normal, install-time) `android.permission
-     * .DETECT_SCREEN_CAPTURE` permission — `snapbug-lite`'s own manifest never declares it (it
-     * stays INTERNET-only; see `LiteManifestGuardTest`). A host app that sets this to `true`
-     * must declare that permission itself; if it does not, [LiteController] detects the missing
-     * permission, logs a warning once, and simply never registers the callback (never crashes
-     * with `SecurityException`) — see `LiteController.shouldRegisterScreenCapturePrompt`.
+     * Requires the host app to declare `android.permission.DETECT_SCREEN_CAPTURE` itself
+     * (`snapbug-lite`'s manifest stays INTERNET-only). Without it a warning is logged once and
+     * the prompt stays off.
      */
     val screenshotPrompt: Boolean,
     /**
-     * Report sheet colors (SNA-272) from `ai.snapbug.SHEET_THEME` (`dark` / `light` / `system`)
+     * Report sheet colors from `ai.snapbug.SHEET_THEME` (`dark` / `light` / `system`)
      * and `ai.snapbug.ACCENT` (`#RRGGBB`); `null` — neither set, the graphite default (or the
      * theme set in code, `debugFeedback { sheetTheme = … }`, which wins over these).
      */
@@ -46,20 +43,12 @@ internal data class LiteConfig(
         fun from(meta: Bundle?): LiteConfig = fromMap { key -> meta?.get(key) }
 
         /**
-         * Pure: whether [serverUrl] should trigger a one-time warning (see
-         * [LiteController]'s `warnedInsecureServer`) — NEVER used to reject or rewrite it. The
-         * ingest key (`ai.snapbug.KEY`) is public by design (see [INGEST_KEY_PREFIX]'s kdoc),
-         * and local development legitimately points `ai.snapbug.SERVER` at
-         * `http://10.0.2.2:8090` (emulator) or `http://localhost:8090` — rejecting those would
-         * break the exact workflow a developer reaches for this setting to use.
+         * Only triggers a warning, never a rejection: the ingest key is public by design, and
+         * local development legitimately uses `http://10.0.2.2:8090` or `http://localhost:8090`.
          */
         internal fun isInsecureServerUrl(serverUrl: String): Boolean = !serverUrl.startsWith("https://")
 
-        /**
-         * Robolectric is not available in this module's host tests, so `Bundle` cannot be
-         * faked — all behaviour is pinned against this plain-function seam instead, and
-         * [from] is the only caller.
-         */
+        /** Test seam: host tests cannot fake `Bundle` without Robolectric. */
         internal fun fromMap(get: (String) -> Any?): LiteConfig {
             val rawKey = get(META_KEY) as? String
             val ingestKey = rawKey?.takeIf { it.startsWith(INGEST_KEY_PREFIX) }

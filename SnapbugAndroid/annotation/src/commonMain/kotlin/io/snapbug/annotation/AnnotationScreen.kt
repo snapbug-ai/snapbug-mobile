@@ -51,36 +51,32 @@ import kotlin.math.sqrt
 fun AnnotationScreen(
     imageBitmap: ImageBitmap,
     strings: AnnotationScreenStrings = AnnotationScreenStrings(),
-    /**
-     * Не используется: диалога комментария больше нет, комментарий пишется в карточке метки;
-     * оставлен ради совместимости API.
-     */
+    /** Unused: comments are written in the mark's card. Kept for API compatibility. */
     showArrowLabelDialog: Boolean = true,
     enableFirstTimeHint: Boolean = true,
     /**
-     * [AnnotationColorScheme.dark] (graphite) by default — the Android SDK's always-dark
-     * overlay. RecorderApp and the iOS SDK pass [AnnotationColorScheme.light] to keep the
-     * pre-graphite Recorder look; they are out of scope for the graphite redesign.
+     * [AnnotationColorScheme.dark] (graphite) by default, the Android SDK's always-dark overlay.
+     * RecorderApp and the iOS SDK pass [AnnotationColorScheme.light].
      */
     colors: AnnotationColorScheme = AnnotationColorScheme.dark(),
     bottomBar: @Composable (annotations: SnapshotStateList<Annotation>) -> Unit,
     onDismiss: () -> Unit,
-    /** Поверх скриншота, без масштаба холста (например, индикатор идущей записи голоса). */
+    /** Drawn over the screenshot, without canvas scaling (e.g. a live voice recording indicator). */
     canvasOverlay: @Composable BoxScope.(annotations: List<Annotation>) -> Unit = {},
     /**
-     * Кому достанется новая стрелка/рамка, пока идёт запись голоса: клип, отказ (в клипе уже
-     * есть отметка — жест отметку не создаёт) или «записи нет». Зовётся, когда жест закончен.
+     * Who gets a new arrow/rect while voice is recording: a clip, a rejection (the clip already has
+     * a mark, so the gesture creates none) or "not recording". Called when the gesture ends.
      */
     claimVoiceClip: (annotations: List<Annotation>) -> VoiceClaim = { VoiceClaim.NotRecording },
-    /** Действия справа в верхней панели (например, меню ⋮ хозяина экрана). */
+    /** Actions on the right of the top bar (e.g. the host's ⋮ menu). */
     topBarActions: @Composable RowScope.() -> Unit = {},
     /**
-     * Отметки экрана. По умолчанию живут только пока экран в композиции; хозяин, которому они
-     * нужны дольше (lite открывает редактор вторым шагом и закрывает его), передаёт свой список.
+     * The screen's marks. By default they live only while the screen is in composition; a host that
+     * needs them longer (lite opens the editor as a second step and closes it) passes its own list.
      */
     annotations: SnapshotStateList<Annotation> = remember { mutableStateListOf() },
 ) {
-    // pointerInput не перезапускается на новую лямбду хозяина — читаем всегда свежую.
+    // pointerInput doesn't restart for a new host lambda, so always read the latest one.
     val claimVoice by rememberUpdatedState(claimVoiceClip)
 
     // First-time onboarding hint (finger draws an arrow). Shown once per install;
@@ -108,10 +104,8 @@ fun AnnotationScreen(
     // Selected annotation index (highlighted when tapping arrow on canvas)
     var selectedAnnotationIndex by remember { mutableStateOf(-1) }
 
-    // Drag-move state for selected arrow
     var isDraggingSelected by remember { mutableStateOf(false) }
 
-    // Annotation list scroll state + auto-scroll
     val listState = rememberLazyListState()
     LaunchedEffect(selectedAnnotationIndex) {
         if (selectedAnnotationIndex >= 0) {
@@ -149,9 +143,8 @@ fun AnnotationScreen(
             topBarActions()
         }
 
-        // Image + Canvas overlay — screenshot card per the Recorder design
-        // (surface-container fill, 18dp radius, subtle outline; the screenshot
-        // letterboxes inside on the tinted fill).
+        // Image + canvas overlay: a screenshot card (surface-container fill, 18dp radius, subtle
+        // outline; the screenshot letterboxes inside on the tinted fill).
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -333,7 +326,7 @@ fun AnnotationScreen(
                         annotation, color, textMeasurer, mapping,
                         textLabelBgColor = themeColors.textLabelBg,
                         number = markNumberAt(annotations, index),
-                        // The selected arrow gets a wider halo instead of the old colored glow.
+                        // The selected arrow gets a wider halo.
                         haloWidthRatio = if (isSelected) SELECTED_HALO_WIDTH_RATIO else HALO_WIDTH_RATIO,
                     )
                 }
@@ -356,7 +349,6 @@ fun AnnotationScreen(
             canvasOverlay(annotations)
         }
 
-        // Annotation list
         if (annotations.isNotEmpty()) {
             AnnotationList(
                 annotations = annotations,
@@ -386,7 +378,6 @@ fun AnnotationScreen(
             )
         }
 
-        // Bottom bar slot
         bottomBar(annotations)
     }
 

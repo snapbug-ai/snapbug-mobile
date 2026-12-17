@@ -18,8 +18,8 @@ void main() {
       DemoFeed.instance.start();
     }
 
-    // Демо Logs-плагина: Android ловит через logcat, iOS — через
-    // Dart-форвардинг (debugPrint-хук + zoneSpecification ниже для print).
+    // Logs plugin demo: Android captures via logcat, iOS via Dart forwarding
+    // (debugPrint hook + the zoneSpecification below for print).
     Timer(const Duration(seconds: 3), () {
       print('Flutter sample: Logs plugin demo — print() after launch');
       debugPrint('Flutter sample: Logs plugin demo — debugPrint() after launch');
@@ -30,8 +30,6 @@ void main() {
     SnapbugCrashReporter.reportError(error, stack);
   }, zoneSpecification: SnapbugLogs.zoneSpecification());
 }
-
-// --- Data ---
 
 class Product {
   final int id;
@@ -77,8 +75,6 @@ List<Review> reviewsFor(int productId) => const [
       Review(5, 'Eve', 2, 'Had some connectivity issues. Support was helpful.'),
       Review(6, 'Frank', 4, 'Solid build quality. Using it daily.'),
     ];
-
-// --- App ---
 
 class SnapbugSampleApp extends StatelessWidget {
   const SnapbugSampleApp({super.key});
@@ -179,7 +175,6 @@ class _SampleHomeState extends State<SampleHome> {
       body: SafeArea(
         child: Column(
           children: [
-            // Action buttons
             Padding(
               padding: const EdgeInsets.all(8),
               child: Wrap(
@@ -232,8 +227,6 @@ class _SampleHomeState extends State<SampleHome> {
     );
   }
 }
-
-// --- Screens ---
 
 class _ProductListScreen extends StatelessWidget {
   final void Function(int) onProductClick;
@@ -564,8 +557,6 @@ class _AboutScreen extends StatelessWidget {
     );
   }
 }
-
-// --- Shared Widgets ---
 
 class _BackHeader extends StatelessWidget {
   final String title;

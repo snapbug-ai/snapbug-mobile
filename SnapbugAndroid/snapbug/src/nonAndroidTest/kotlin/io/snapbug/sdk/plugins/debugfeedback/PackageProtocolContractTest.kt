@@ -16,12 +16,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Контракт протокола передачи пакета `.snapbug` со стороны устройства.
+ * Device-side contract of the `.snapbug` package transfer protocol.
  *
- * Литералы ниже — общий эталон для устройства и десктопа: ровно те же строки проверяет
- * контрактный тест десктопа. Менять их можно только в обоих тестах сразу — иначе одна
- * сторона молча перестанет понимать другую. Сравнение идёт разбором JSON, поэтому порядок
- * полей не важен, а лишнее или пропавшее поле — важно.
+ * The literals below are the shared reference for device and desktop: the desktop's contract test
+ * checks exactly the same strings. Change them only in both tests at once, or one side silently
+ * stops understanding the other. Comparison parses JSON, so field order doesn't matter, but an
+ * extra or missing field does.
  */
 class PackageProtocolContractTest {
 

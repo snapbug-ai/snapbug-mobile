@@ -3,37 +3,34 @@ package io.snapbug.reportcore
 import kotlin.math.sqrt
 
 /**
- * Детектор встряхивания по потоку сэмплов акселерометра. Чистая математика:
- * ни одной платформенной зависимости, поэтому калибровка порогов проверяется
- * юнит-тестами без устройства.
+ * Shake detector over a stream of accelerometer samples. Pure math with no platform
+ * dependencies, so threshold calibration is unit-tested without a device.
  *
- * Как работает:
- * 1. Low-pass фильтр оценивает вектор гравитации, вычитание даёт линейное ускорение.
- * 2. Магнитуда линейного ускорения переводится в g.
- * 3. Пик — магнитуда выше порога, и с предыдущего пика прошло не меньше
- *    [MIN_PEAK_GAP_MS]: один толчок при 60 Гц даёт несколько сэмплов подряд
- *    выше порога, и считать их за несколько пиков нельзя.
- * 4. Шейк — `requiredPeaks` пиков в скользящем окне [WINDOW_MS].
- * 5. После срабатывания — глухота [DEBOUNCE_MS] и полный сброс буфера: иначе
- *    хвост той же тряски сработал бы второй раз.
+ * How it works:
+ * 1. A low-pass filter estimates gravity; subtracting it gives linear acceleration.
+ * 2. The linear acceleration magnitude is converted to g.
+ * 3. A peak is a magnitude above the threshold at least [MIN_PEAK_GAP_MS] after the previous
+ *    peak: one jolt at 60 Hz yields several samples above the threshold in a row, and they must
+ *    not count as several peaks.
+ * 4. A shake is `requiredPeaks` peaks within the sliding [WINDOW_MS] window.
+ * 5. After a trigger: mute for [DEBOUNCE_MS] and clear the buffer, otherwise the tail of the
+ *    same shake would trigger again.
  *
- * Почему тряска обязана менять направление: постоянное ускорение в одну
- * сторону — это НАКЛОН, и low-pass фильтр по построению впитывает его в оценку
- * гравитации. Так и должно быть: наклонённый на столе телефон не багрепорт.
+ * A shake must change direction: constant acceleration one way is TILT, and the low-pass filter
+ * absorbs it into the gravity estimate by design. That's intended: a phone tilted on a desk is
+ * not a bug report.
  *
- * Класс НЕ потокобезопасен. Платформенные мониторы обязаны скармливать
- * сэмплы с одного потока (Android — main Looper, а не отдельный поток сенсора; iOS —
- * main queue).
+ * NOT thread-safe. Platform monitors must feed samples from a single thread (Android: the main
+ * Looper, not a separate sensor thread; iOS: the main queue).
  *
- * Пороги (`thresholdG`, `requiredPeaks`) задаются вызывающей стороной — класс
- * ничего не знает о калибровке по уровням чувствительности, та живёт у хоста
- * (например, `ShakeSensitivity` в debug-feedback).
+ * Thresholds (`thresholdG`, `requiredPeaks`) come from the caller; sensitivity-level calibration
+ * lives in the host (e.g. `ShakeSensitivity` in debug-feedback).
  */
 @InternalSnapbugApi
 class ShakeAlgorithm(
     thresholdG: Double,
     private val requiredPeaks: Int,
-    /** Множитель порога под устройство (например, планшет vs телефон). */
+    /** Per-device threshold multiplier (e.g. tablet vs phone). */
     thresholdScale: Double = 1.0,
 ) {
 
@@ -44,34 +41,32 @@ class ShakeAlgorithm(
     private var gravityZ = 0.0
     private var gravityInitialised = false
 
-    /** Времена пиков в миллисекундах, только внутри текущего окна. */
+    /** Peak times in milliseconds, only within the current window. */
     private val peaks = ArrayDeque<Long>()
 
     /**
-     * Время последнего пика, `null` — пиков ещё не было.
+     * Time of the last peak, `null` if there were none yet.
      *
-     * Именно `Long?`, а НЕ `Long.MIN_VALUE`: `nowMs - Long.MIN_VALUE` переполняет
-     * `Long` и заворачивается в отрицательное число, которое всегда меньше
-     * [MIN_PEAK_GAP_MS] — то есть первый пик отбрасывался бы всегда, и детектор
-     * не срабатывал бы ни разу за всё время жизни. Не «упрощать» обратно к
-     * sentinel-значению.
+     * Deliberately `Long?`, NOT `Long.MIN_VALUE`: `nowMs - Long.MIN_VALUE` overflows into a
+     * negative number that is always below [MIN_PEAK_GAP_MS], so the first peak would always be
+     * dropped and the detector would never fire. Don't "simplify" it back to a sentinel.
      */
     private var lastPeakMs: Long? = null
 
-    /** До какого времени срабатывания подавлены, `null` — подавления нет. */
+    /** Triggers are muted until this time; `null` means not muted. */
     private var mutedUntilMs: Long? = null
 
     /**
-     * Принимает один сэмпл акселерометра в м/с² (включая гравитацию).
+     * Feeds one accelerometer sample in m/s² (including gravity).
      *
-     * @return `true` ровно в тот сэмпл, на котором распознан шейк.
+     * @return `true` exactly on the sample where a shake is detected.
      */
     fun feed(x: Double, y: Double, z: Double, timestampNanos: Long): Boolean {
         val nowMs = timestampNanos / 1_000_000
 
         if (!gravityInitialised) {
-            // Первый сэмпл целиком уходит в оценку гравитации: иначе фильтр
-            // стартует с нуля и первые ~20 сэмплов выглядят как мощный рывок.
+            // The first sample seeds the gravity estimate; otherwise the filter starts from zero
+            // and the first ~20 samples look like a violent jolt.
             gravityX = x
             gravityY = y
             gravityZ = z
@@ -110,7 +105,7 @@ class ShakeAlgorithm(
         return true
     }
 
-    /** Забывает накопленные пики. Вызывается при остановке монитора. */
+    /** Forgets accumulated peaks. Called when the monitor stops. */
     fun reset() {
         peaks.clear()
         lastPeakMs = null
@@ -119,19 +114,19 @@ class ShakeAlgorithm(
     }
 
     companion object {
-        /** Скользящее окно, в которое должны уложиться все пики, мс. */
+        /** Sliding window all peaks must fit in, ms. */
         const val WINDOW_MS = 1_000L
 
-        /** Минимальный зазор между пиками, мс: один толчок = один пик. */
+        /** Minimum gap between peaks, ms: one jolt = one peak. */
         const val MIN_PEAK_GAP_MS = 100L
 
-        /** Глухота после срабатывания, мс. */
+        /** Mute period after a trigger, ms. */
         const val DEBOUNCE_MS = 2_000L
 
-        /** Коэффициент low-pass фильтра оценки гравитации. */
+        /** Low-pass filter coefficient for the gravity estimate. */
         const val GRAVITY_FILTER = 0.9
 
-        /** м/с² в одном g. */
+        /** m/s² in one g. */
         const val EARTH_G = 9.81
     }
 }

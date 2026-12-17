@@ -10,7 +10,7 @@ interface CrashReporterConfig {
  * Snapbug crash reporter plugin for React Native.
  *
  * Automatically captures uncaught JS exceptions and sends them
- * to the Snapbug Desktop for inspection.
+ * to the Snapbug inspector.
  *
  * Usage:
  * ```typescript
@@ -49,7 +49,7 @@ export class SnapbugCrashReporter extends SnapbugPlugin {
     });
   }
 
-  /** Reports an error to the Snapbug Desktop. */
+  /** Reports an error to the Snapbug inspector. */
   static reportError(error: Error | string, stackTrace?: string): void {
     const errorMessage = typeof error === 'string' ? error : error.message;
     const stack =

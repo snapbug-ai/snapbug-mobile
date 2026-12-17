@@ -26,7 +26,7 @@ dependencyResolutionManagement {
 }
 
 // -PsnapbugSdkVersion=<version> builds against that SDK from Maven Central instead —
-// what an outside developer gets (.github/workflows/samples_published.yml).
+// what an outside developer gets.
 if (providers.gradleProperty("snapbugSdkVersion").orNull == null) {
     includeBuild("../../SnapbugAndroid") {
         dependencySubstitution {

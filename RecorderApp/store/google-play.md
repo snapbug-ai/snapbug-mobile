@@ -19,7 +19,7 @@ CAPTURE BUGS IN SECONDS
 Take screenshots, pick one from your gallery, or record video of any screen on your device. No complicated setup — just tap the floating button and capture.
 
 • Screenshot capture — grab exactly what's on screen
-• Video recording — record multi-step bugs, animations, and transitions; mark key moments and attach a voice note
+• Video recording — record multi-step bugs, animations, and transitions and narrate them; your desktop cuts the key frames from what you say
 • Works with any app on your device
 
 ━━━━━━━━━━━━━━━━━━━━━━━━

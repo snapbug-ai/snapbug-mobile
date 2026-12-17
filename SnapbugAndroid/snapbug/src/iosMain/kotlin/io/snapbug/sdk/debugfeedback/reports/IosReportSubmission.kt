@@ -7,13 +7,14 @@ import io.snapbug.annotation.renderAnnotations
 import io.snapbug.reportpackage.ManifestAnnotation
 import io.snapbug.reportpackage.PackagePaths
 import io.snapbug.reportpackage.ReportSource
+import io.snapbug.reportpackage.ReportType
 import io.snapbug.sdk.debugfeedback.DebugFeedbackConfig
 import io.snapbug.sdk.debugfeedback.consent.IosConsent
 import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.sdk.debugfeedback.internal.logError
 import io.snapbug.sdk.debugfeedback.overlay.isConnectedToDesktop
-import io.snapbug.sdk.debugfeedback.video.toByteArray
-import io.snapbug.sdk.debugfeedback.video.toNSData
+import io.snapbug.sdk.debugfeedback.internal.toByteArray
+import io.snapbug.sdk.debugfeedback.internal.toNSData
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CancellationException
@@ -38,32 +39,32 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Общие шаги iOS-источников отчёта (скриншот с аннотациями из `OverlayWindow`, видео-ревью из
- * `VideoFlowViewController`) на пути «черновик → пакет `.snapbug`» — iOS-двойник
- * `AndroidReportSubmission`: подготовка черновика с уборкой временных файлов, выбор
- * идентификатора, отрисованные копии и миниатюра, вызов [ReportsEngine.submit] и текст итога.
+ * Shared steps of iOS report sources (annotated screenshot from `OverlayWindow`, video from
+ * `VideoReportSheet`) on the "draft → `.snapbug` package" path — the iOS twin of
+ * `AndroidReportSubmission`: draft preparation with temp file cleanup, choosing the
+ * identifier, rendered copies and thumbnail, calling [ReportsEngine.submit] and the result text.
  *
- * Согласие на скриншоты здесь не проверяется: его применяет [ReportBuilder]. Всё, кроме
- * [messageFor], вызывается вне главного потока: здесь чтение, кодирование и запись файлов.
- * `UIImage` и `UIGraphicsImageRenderer` потокобезопасны и в фоне допустимы.
+ * Screenshot consent isn't checked here: [ReportBuilder] applies it. Everything except
+ * [messageFor] is called off the main thread: this is where files are read, encoded and written.
+ * `UIImage` and `UIGraphicsImageRenderer` are thread-safe and fine in the background.
  */
 internal object IosReportSubmission {
 
     private const val TAG = "IosReportSubmission"
 
-    /** Подкаталог `NSTemporaryDirectory()`, куда SDK кладёт свои скриншоты, запись экрана и кадры. */
+    /** Subdirectory of `NSTemporaryDirectory()` where the SDK puts its screenshots, screen recording and frames. */
     private const val SDK_TEMP_DIR = "snapbug-debug-feedback/"
 
     private const val JPEG_QUALITY = 0.85
 
-    /** Длинная сторона миниатюры: ячейка списка 56 pt, с запасом на плотность экрана. */
+    /** Long side of the thumbnail: the list cell is 56 pt, with headroom for screen density. */
     private const val THUMBNAIL_MAX_SIDE = 256.0
 
     private const val THUMBNAIL_JPEG_QUALITY = 0.8
 
     /**
-     * Временные файлы, накопленные источником до передачи черновика в сборку.
-     * Файл добавляется сюда ДО записи: недописанный файл тоже должен быть удалён.
+     * Temp files accumulated by the source before the draft is handed to the build.
+     * A file is added here BEFORE writing: a partially written file must be deleted too.
      */
     class TemporaryFiles {
         private val paths = mutableListOf<Path>()
@@ -76,36 +77,24 @@ internal object IosReportSubmission {
     }
 
     /**
-     * Подготовленный кадр видео-ревью: скриншот черновика и его аннотации в пикселях кадра.
-     * [thumbnail] — миниатюра для списка отчётов, только у кадра с индексом 0.
-     */
-    class PreparedFrame(
-        val screenshot: DraftScreenshot,
-        val annotations: List<Annotation>,
-        val width: Int,
-        val height: Int,
-        val thumbnail: ByteArray?,
-    )
-
-    /**
-     * Итог отрисованной копии: [path] — записанная копия (`null` — аннотаций нет или
-     * отрисовка/запись не удалась), [thumbnail] — миниатюра, если её просили.
+     * Result of the rendered copy: [path] is the written copy (`null` means no annotations or
+     * rendering/writing failed), [thumbnail] is the thumbnail, if requested.
      */
     private class AnnotatedCopy(val path: String?, val thumbnail: ByteArray?)
 
     /**
-     * Подготовка черновика и сборка пакета одним шагом, безопасным для процесса хоста.
+     * Prepares the draft and builds the package in one step that is safe for the host process.
      *
-     * [prepare] складывает каждый временный файл в переданный [TemporaryFiles] сразу, как тот
-     * появился, и обязан передать в черновик `temporaryFiles = temporary.toList()`.
+     * [prepare] adds each temp file to the given [TemporaryFiles] as soon as it
+     * appears, and must pass `temporaryFiles = temporary.toList()` into the draft.
      *
-     * - Исключение в [prepare] (хостовый `screenNameProvider`, сеть, декодирование) не
-     *   вылетает наружу: ошибка уходит в лог, накопленные файлы удаляются, возвращается
-     *   [BuildResult.Failed] — источник показывает `reportSaveFailed`.
-     * - Отмена (экран закрыт во время подготовки) пробрасывается, но накопленные файлы тоже
-     *   удаляются.
-     * - После передачи черновика в [submit] файлами владеет сборка: при успехе их удаляет
-     *   [ReportBuilder], при неудаче — [submit].
+     * - An exception in [prepare] (the host's `screenNameProvider`, network, decoding) doesn't
+     *   escape: the error is logged, accumulated files are deleted, and
+     *   [BuildResult.Failed] is returned — the source shows `reportSaveFailed`.
+     * - Cancellation (screen closed during preparation) is rethrown, but accumulated files are
+     *   deleted too.
+     * - Once the draft is handed to [submit], the build owns the files: on success
+     *   [ReportBuilder] deletes them, on failure [submit] does.
      */
     suspend fun buildAndSubmit(prepare: suspend (TemporaryFiles) -> ReportDraft): BuildResult {
         val temporary = TemporaryFiles()
@@ -125,14 +114,14 @@ internal object IosReportSubmission {
     }
 
     /**
-     * Черновик отчёта со скриншотом из экрана аннотаций. [image] — скриншот, показанный на
-     * экране аннотаций: по его размеру в пикселях нормализуются аннотации (координаты
-     * аннотаций — в пикселях картинки, так же их рисует `renderAnnotations`) и с него снимается
-     * миниатюра, если отрисованной копии нет. Исходный файл [screenshotPath] не
-     * перезаписывается: разметка рисуется в отдельную копию, и в пакет уходят оба.
+     * Report draft with a screenshot from the annotation screen. [image] is the screenshot shown on
+     * the annotation screen: annotations are normalized by its pixel size (annotation
+     * coordinates are in image pixels, which is how `renderAnnotations` draws them too) and the
+     * thumbnail is taken from it if there's no rendered copy. The original file [screenshotPath]
+     * is not overwritten: markup is drawn into a separate copy, and both go into the package.
      *
-     * Во временные файлы попадают файлы `extra`, отрисованная копия и исходный скриншот, если
-     * он лежит во временном каталоге SDK.
+     * Temp files include the `extra` files, the rendered copy and the original screenshot if
+     * it lives in the SDK temp directory.
      */
     suspend fun screenshotDraft(
         temporary: TemporaryFiles,
@@ -145,6 +134,10 @@ internal object IosReportSubmission {
         annotations: List<Annotation>,
         audioPath: String? = null,
         voiceClipPaths: List<String> = emptyList(),
+        // Only from screens with the type switch: reportTypeChoice.take().
+        reportType: ReportType? = null,
+        // Only from screens with the project picker: reportProjectChoice.take()?.id.
+        projectId: String? = null,
     ): ReportDraft {
         audioPath?.let { temporary.add(it) }
         voiceClipPaths.forEach { temporary.add(it) }
@@ -180,13 +173,15 @@ internal object IosReportSubmission {
             extraFiles = extraFiles,
             temporaryFiles = temporary.toList(),
             thumbnail = annotated.thumbnail,
+            reportType = { reportType },
+            projectId = { projectId },
         )
     }
 
     /**
-     * Черновик голосовой заметки из меню пузыря: звук плюс снимок экрана, на котором её
-     * начали, без аннотаций. Снимка может не быть (не снялся, не читается) — заметка всё равно
-     * уходит, только звуком: ради звука её и записывали. Двойник Android `voiceNoteDraft`.
+     * Voice note draft from the bubble menu: audio plus a snapshot of the screen it was
+     * started on, without annotations. The snapshot may be missing (not taken, unreadable) — the
+     * note still goes out with audio only: the audio is why it was recorded. Twin of Android `voiceNoteDraft`.
      */
     suspend fun voiceNoteDraft(
         temporary: TemporaryFiles,
@@ -228,56 +223,23 @@ internal object IosReportSubmission {
     }
 
     /**
-     * Кадр видео-ревью: из байтов кадра ([frameBytes], с десктопа приходят PNG) берутся размер,
-     * JPEG без разметки (`<reportId>.<index>.jpg`; в пакете кадры лежат как `screenshots/N.jpg`)
-     * и отрисованная копия с [annotations] (в пикселях кадра). `null` — кадр не декодируется
-     * или не записывается; источник его пропускает.
-     */
-    fun prepareFrame(
-        temporary: TemporaryFiles,
-        reportId: String,
-        index: Int,
-        frameBytes: ByteArray,
-        annotations: List<Annotation>,
-    ): PreparedFrame? {
-        val image = UIImage.imageWithData(frameBytes.toNSData()) ?: return null
-        val width = pixelWidth(image)
-        val height = pixelHeight(image)
-        if (width <= 0 || height <= 0) return null
-        val original = tempFile("$reportId.$index.jpg")
-        temporary.add(original)
-        val jpeg = UIImageJPEGRepresentation(image, JPEG_QUALITY) ?: return null
-        if (!writeData(jpeg, original)) return null
-        val target = annotatedCopyTarget(reportId, index)
-        temporary.add(target)
-        val annotated = writeAnnotatedCopy(image, frameBytes, annotations, target, withThumbnail = index == 0)
-        return PreparedFrame(
-            screenshot = DraftScreenshot(original = Path(original), annotated = annotated.path?.let { Path(it) }),
-            annotations = annotations,
-            width = width,
-            height = height,
-            thumbnail = annotated.thumbnail,
-        )
-    }
-
-    /**
-     * Идентификатор отчёта: `taskId` источника, если он годится в имя пакета
-     * ([PackagePaths.isValidReportId]), иначе новый UUID. Сохранение `taskId` связывает пакет
-     * с временными файлами, названными по нему (скриншот, файлы `extra`).
+     * Report identifier: the source's `taskId` if it's valid as a package name
+     * ([PackagePaths.isValidReportId]), otherwise a new UUID. Keeping `taskId` links the package
+     * to temp files named after it (screenshot, `extra` files).
      */
     fun reportIdFor(taskId: String?): String =
         taskId?.takeIf { PackagePaths.isValidReportId(it) } ?: ReportDraftFactory.newReportId()
 
-    /** Лежит ли [path] во временном каталоге SDK — только такие исходники удаляются после сборки. */
+    /** Whether [path] is in the SDK temp directory — only such sources are deleted after the build. */
     fun isSdkTempFile(path: String): Boolean = path.startsWith(sdkTempDir())
 
     /**
-     * Собирает пакет. Сборка не отменяется вместе с экраном-источником ([NonCancellable]):
-     * закрытый посреди сборки экран не должен оставить отчёт недописанным. Среда отчётов не
-     * запущена — [BuildResult.Failed], старым путём ничего не отправляется.
+     * Builds the package. The build isn't cancelled together with the source screen ([NonCancellable]):
+     * a screen closed mid-build must not leave the report half-written. Reports environment not
+     * started — [BuildResult.Failed]; nothing is sent via the old path.
      *
-     * При неудаче [ReportDraft.temporaryFiles] удаляются здесь: [ReportBuilder] оставляет их
-     * вызывающему, а iOS-источник повторить сборку не может — экран закрывается.
+     * On failure [ReportDraft.temporaryFiles] are deleted here: [ReportBuilder] leaves them to
+     * the caller, and the iOS source can't retry the build — the screen is closing.
      */
     suspend fun submit(draft: ReportDraft): BuildResult {
         val engine = ReportsRuntime.engineState.value
@@ -298,9 +260,9 @@ internal object IosReportSubmission {
     }
 
     /**
-     * Сообщение об итоге: собран — «сохранено, отправляем» или «сохранено, нет связи»
-     * (отправит очередь при подключении); не собран — локализованная строка, причина — в лог,
-     * сырым текстом исключения пользователю не показывается.
+     * Result message: built — "saved, sending" or "saved, no connection"
+     * (the queue sends it when connected); not built — a localized string, the cause goes to the log,
+     * the raw exception text is never shown to the user.
      */
     fun messageFor(result: BuildResult): String = when (result) {
         is BuildResult.Built -> if (isConnectedToDesktop()) Strings.issueSavedSending else Strings.issueSavedNotConnected
@@ -311,13 +273,13 @@ internal object IosReportSubmission {
     }
 
     /**
-     * Отрисованная копия: [annotations] рисуются тем же рендерером (`renderAnnotations`), что и
-     * по старому пути, по байтам исходника [sourceBytes] и пишутся JPEG-ом в [target]. Файла
-     * нет — аннотаций нет или отрисовка/запись не удалась: отчёт уходит без копии, а не
-     * проваливается.
+     * Rendered copy: [annotations] are drawn by the same renderer (`renderAnnotations`) as on the
+     * old path, over the source bytes [sourceBytes], and written as JPEG to [target]. No
+     * file means no annotations or rendering/writing failed: the report goes out without a copy
+     * rather than failing.
      *
-     * При [withThumbnail] миниатюра снимается с отрисованной копии (разметка и размытие видны и
-     * в списке), а если копии нет — с [source].
+     * With [withThumbnail] the thumbnail is taken from the rendered copy (markup and blur are visible
+     * in the list too), and if there's no copy, from [source].
      */
     private fun writeAnnotatedCopy(
         source: UIImage,
@@ -345,9 +307,9 @@ internal object IosReportSubmission {
     }
 
     /**
-     * Миниатюра для списка отчётов: [source], уменьшенный до [THUMBNAIL_MAX_SIDE] по длинной
-     * стороне, в JPEG. `null` — не удалось: отчёт уходит без миниатюры, а список показывает
-     * заглушку. В пакет она попадает только с согласием на скриншоты (это решает [ReportBuilder]).
+     * Thumbnail for the report list: [source] scaled down to [THUMBNAIL_MAX_SIDE] on the long
+     * side, as JPEG. `null` means it failed: the report goes out without a thumbnail and the list
+     * shows a placeholder. It goes into the package only with screenshot consent ([ReportBuilder] decides).
      */
     private fun thumbnailOf(source: UIImage): ByteArray? = try {
         val width = source.size.useContents { width } * source.scale
@@ -378,7 +340,7 @@ internal object IosReportSubmission {
     private fun readBytes(path: String): ByteArray? =
         NSFileManager.defaultManager.contentsAtPath(path)?.toByteArray()
 
-    /** [data] в [target] (каталог создаётся); при неудаче недописанный файл удаляется. */
+    /** Writes [data] to [target] (the directory is created); on failure the partial file is deleted. */
     private fun writeData(data: NSData, target: String): Boolean {
         val fm = NSFileManager.defaultManager
         fm.createDirectoryAtPath(
@@ -397,10 +359,10 @@ internal object IosReportSubmission {
 
     private fun sdkTempDir(): String = NSTemporaryDirectory().let { if (it.endsWith("/")) it else "$it/" } + SDK_TEMP_DIR
 
-    /** Файл [name] во временном каталоге SDK (каталог создаётся при записи). */
+    /** File [name] in the SDK temp directory (the directory is created on write). */
     private fun tempFile(name: String): String = sdkTempDir() + name
 
-    /** Файл для отрисованной копии скриншота [screenshot] отчёта [reportId]. */
+    /** File for the rendered copy of screenshot [screenshot] of report [reportId]. */
     private fun annotatedCopyTarget(reportId: String, screenshot: Int): String =
         tempFile("$reportId.$screenshot.annotated.jpg")
 

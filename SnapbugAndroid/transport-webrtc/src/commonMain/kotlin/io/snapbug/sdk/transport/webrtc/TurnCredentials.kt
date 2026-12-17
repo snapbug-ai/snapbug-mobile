@@ -32,16 +32,12 @@ fun TurnIceServersResponse.toIceServers(): List<IceServer> =
     }
 
 /**
- * Fetches TURN ICE servers from the relay/license server. Returns an empty list
- * on any failure (caller falls back to STUN-only). [relayHost] may include a
- * port; scheme is http for localhost, https otherwise — mirroring the
- * signaling ws/wss rule.
+ * Fetches TURN ICE servers from the relay server. Returns an empty list on any failure
+ * (caller falls back to STUN-only). [relayHost] may include a port; scheme is http for
+ * localhost, https otherwise, like the signaling ws/wss rule.
  *
- * Sends whatever proof of legitimacy the device happens to have, because the server
- * accepts either: [token] as a Bearer header when one exists, and [roomCode] as `?code=`,
- * which is what a device actually has — devices pair by code and hold no token by design.
- * Both are optional here so a caller without either still degrades to STUN-only rather
- * than failing to connect.
+ * The server accepts either [token] (Bearer) or [roomCode] (`?code=`); devices pair by code
+ * and usually hold no token. Both are optional: without either it degrades to STUN-only.
  */
 internal suspend fun fetchTurnIceServers(
     httpClient: HttpClient,
@@ -55,10 +51,9 @@ internal suspend fun fetchTurnIceServers(
 }
 
 /**
- * Caps the optional TURN lookup. The client has no timeouts of its own, so an unreachable
- * or slow relay used to stall the whole connect behind a request the transport can do
- * without — STUN-only is a worse connection, never a missing one, and the wait is paid
- * again for every relay host the SDK tries.
+ * Caps the optional TURN lookup. The client has no timeouts of its own, so a slow relay would
+ * otherwise stall the whole connect, once per relay host tried. STUN-only is a worse
+ * connection, never a missing one.
  */
 internal suspend fun withTurnFetchTimeout(
     timeoutMs: Long,
@@ -88,9 +83,8 @@ private suspend fun fetchTurnIceServersUncapped(
     if (response.status.isSuccess() && response.status.value != 204) {
         json.decodeFromString(TurnIceServersResponse.serializer(), response.bodyAsText()).toIceServers()
     } else {
-        // Not fatal — the caller keeps its STUN servers — but it is the difference
-        // between connecting behind symmetric NAT and not, and it is otherwise
-        // invisible, so say which status caused it.
+        // Not fatal (STUN remains), but it decides whether a device behind symmetric NAT
+        // connects, so log the status.
         WebRtcLog.w("TurnCredentials", "TURN credentials refused: ${response.status}")
         emptyList()
     }

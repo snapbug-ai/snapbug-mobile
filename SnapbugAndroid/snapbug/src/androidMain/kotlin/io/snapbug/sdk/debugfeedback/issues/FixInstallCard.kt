@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -20,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.snapbug.sdk.debugfeedback.install.FixApkState
 import io.snapbug.sdk.debugfeedback.internal.Strings
@@ -38,11 +43,11 @@ import io.snapbug.sdk.plugins.debugfeedback.InstallRun
 import io.snapbug.tokens.SnapbugColors
 
 /**
- * «Фикс готов» вверху карточки issue: прогон Flow завершён, его ветку можно собрать и
- * поставить на этот телефон. Ход сборки — шаги с точкой статуса, лог свёрнут.
+ * "Fix ready" at the top of the issue card: the Flow run is finished, its branch can be built and
+ * installed on this phone. Build progress — steps with a status dot, the log is collapsed.
  *
- * Демон ставит сам по adb, если видит этот телефон; иначе (`mode = "apk"`) собирает APK, телефон
- * скачивает его ([apkState]) и открывает системный установщик ([onOpenInstaller]).
+ * The daemon installs it itself over adb if it sees this phone; otherwise (`mode = "apk"`) it builds an APK, the phone
+ * downloads it ([apkState]) and opens the system installer ([onOpenInstaller]).
  */
 @Composable
 internal fun FixInstallCard(
@@ -54,7 +59,7 @@ internal fun FixInstallCard(
     val shape = RoundedCornerShape(SnapbugSdkRadii.card)
     val building = installRun?.status == "RUNNING"
     val apkMode = installRun?.mode == InstallRun.MODE_APK
-    // Состояние загрузки — только этого прогона: от прошлого мог остаться готовый APK.
+    // Download state — only for this run: a ready APK may be left over from a previous one.
     val apk = apkState?.takeIf { it.runId == installRun?.runId }
     Column(
         modifier = Modifier
@@ -108,7 +113,7 @@ internal fun FixInstallCard(
     }
 }
 
-/** Неактивная кнопка с крутилкой: идёт сборка или загрузка. */
+/** Disabled button with a spinner: a build or download is in progress. */
 @Composable
 private fun BusyButton(label: String) {
     SnapbugPrimaryButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
@@ -117,7 +122,7 @@ private fun BusyButton(label: String) {
     }
 }
 
-/** Лог под заголовком-переключателем: по умолчанию свёрнут, чтобы не вытеснять карточку. */
+/** Log under a toggle header: collapsed by default so it doesn't crowd out the card. */
 @Composable
 internal fun CollapsibleLog(title: String, text: String) {
     var open by rememberSaveable(title) { mutableStateOf(false) }
@@ -144,6 +149,53 @@ internal fun CollapsibleLog(title: String, text: String) {
         }
     }
 }
+
+/**
+ * The analysis log as a one-line strip pinned at the very bottom of the task screen: collapsed it
+ * shows the last line, a tap opens the whole log above it — capped and scrollable, so the
+ * composer above stays on screen.
+ */
+@Composable
+internal fun PinnedLogStrip(text: String, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    // A log is read from its tail: open at the latest lines.
+    LaunchedEffect(open, text) { if (open) scroll.scrollTo(scroll.maxValue) }
+    Column(modifier.fillMaxWidth().background(SnapbugColors.surfaceContainerLow)) {
+        if (open) {
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = LOG_MAX_HEIGHT).verticalScroll(scroll)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text(text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = SnapbugColors.textSecondary)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { open = !open }
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(Strings.logTitle, style = MaterialTheme.typography.labelLarge, color = SnapbugColors.textSecondary)
+            Text(
+                if (open) "" else text.trimEnd().substringAfterLast('\n'),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = SnapbugColors.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                contentDescription = if (open) Strings.a11yCollapse else Strings.a11yExpand,
+                tint = SnapbugColors.textSecondary,
+            )
+        }
+    }
+}
+
+private val LOG_MAX_HEIGHT = 240.dp
 
 @Composable
 private fun StatusDot(color: Color) {

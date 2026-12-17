@@ -44,12 +44,12 @@ class ReportsRuntimeTest {
 
     @AfterTest fun cleanup() = dir.deleteRecursively()
 
-    /** Доставка «с packageAck»; [gate] подвешивает её, [fail] — временная неудача канала. */
+    /** Delivery "with packageAck"; [gate] suspends it, [fail] is a transient channel failure. */
     private class FakeTransport : PackageTransport {
         val calls = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
         var fail = false
-        /** Окончательный отказ десктопа (`packageReject` без повтора). */
+        /** Final desktop refusal (`packageReject` without retry). */
         var reject = false
         override suspend fun deliver(reportId: String, pkg: Path, size: Long, sha256: String): DeliveryOutcome {
             calls += reportId
@@ -62,7 +62,7 @@ class ReportsRuntimeTest {
         }
     }
 
-    /** Держит всё, что на него отправлено, до [release] — «медленное» открытие хранилища. */
+    /** Holds everything dispatched to it until [release]: a "slow" store open. */
     private class HeldDispatcher(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
         private val held = mutableListOf<Pair<CoroutineContext, Runnable>>()
         private var released = false
@@ -88,12 +88,11 @@ class ReportsRuntimeTest {
     )
 
     /**
-     * Все диспетчеры — на планировщике теста (как в `ReportQueueTest`). Scope движка — свой,
-     * на тестовом диспетчере, а не `backgroundScope`: `advanceUntilIdle` останавливается, как
-     * только не остаётся задач переднего плана, и работу `backgroundScope` (коллекторы очереди,
-     * её проходы) до конца не прогоняет — очередь в тестах не доходила до транспорта. Свой
-     * scope не дочерний для теста: `runTest` не ждёт его вечных коллекторов, а [engineTest]
-     * гасит его в конце.
+     * All dispatchers run on the test scheduler. The engine scope is its own, on the test
+     * dispatcher, not `backgroundScope`: `advanceUntilIdle` stops once no foreground tasks remain
+     * and doesn't fully run `backgroundScope` work (queue collectors and passes), so the queue never
+     * reached the transport. The scope isn't a child of the test, so `runTest` doesn't wait for its
+     * endless collectors; [engineTest] cancels it at the end.
      */
     private fun TestScope.harness(
         connected: Boolean = false,
@@ -107,7 +106,7 @@ class ReportsRuntimeTest {
         return Harness(scope, store, engine, transport, MutableStateFlow(connected))
     }
 
-    /** Scope на планировщике теста, задачи которого `advanceUntilIdle` прогоняет; гасит вызывающий. */
+    /** A scope on the test scheduler whose tasks `advanceUntilIdle` runs; the caller cancels it. */
     private fun TestScope.foregroundScope(): CoroutineScope =
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
 
@@ -147,7 +146,7 @@ class ReportsRuntimeTest {
 
         h.engine.start(h.connected)
         advanceUntilIdle()
-        // Повторный open() перевёл бы sending в pending.
+        // A repeated open() would turn sending into pending.
         assertEquals(ReportStatus.SENDING, h.store.state("a")?.status)
         assertEquals(listOf("a"), h.engine.listing.value?.reports?.map { it.reportId })
 
@@ -165,7 +164,7 @@ class ReportsRuntimeTest {
             val result = async { h.engine.submit(draft("a")) }
             advanceUntilIdle()
             assertFalse(result.isCompleted)
-            // Сборка ещё не начиналась: пакета на диске нет.
+            // The build hasn't started yet: no package on disk.
             assertFalse(SystemFileSystem.exists(h.store.packagePath("a")))
 
             slowIo.release()
@@ -218,8 +217,8 @@ class ReportsRuntimeTest {
         h.engine.submit(draft("a"))
         advanceUntilIdle()
         assertEquals(ReportStatus.PENDING, h.status("a"))
-        // Сколько попыток было до кнопки, зависит от того, кто первым увидел отчёт: проход по
-        // подключению или по добавлению. Важно, что кнопка добавляет ровно одну.
+        // How many attempts happened before the button depends on which pass saw the report first
+        // (on connect or on add). What matters is that the button adds exactly one.
         val before = h.transport.calls.size
         assertTrue(before >= 1)
 
@@ -231,8 +230,8 @@ class ReportsRuntimeTest {
     }
 
     /**
-     * Отвергнутый десктопом отчёт не уходит сам ни при переподключении, но «Отправить снова»
-     * возвращает его в очередь.
+     * A report rejected by the desktop doesn't go out by itself, even on reconnect, but "Send again"
+     * puts it back in the queue.
      */
     @Test
     fun `resend delivers a report the desktop rejected`() = engineTest(connected = true) { h ->

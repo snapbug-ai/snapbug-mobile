@@ -17,7 +17,6 @@ const config = {
     blockList: [
       new RegExp(`^${snapbugReactNativePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/node_modules/.*`),
     ],
-    // Ensure snapbug-react-native resolves to the local package
     extraNodeModules: {
       'snapbug-react-native': snapbugReactNativePath,
     },

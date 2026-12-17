@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
-/** Пакет — обычный zip: его открывает любой распаковщик, не только наш читатель. */
+/** A package is a plain zip: any unzipper can open it, not just our reader. */
 class JavaZipInteropTest {
 
     private val dir = newTempDir()

@@ -7,8 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
 /**
- * Кодирование и проверка манифеста. Строгое: неизвестный ключ — отказ. Добавить поле
- * можно только вместе с новой `formatVersion`, иначе старый десктоп молча потерял бы его.
+ * Manifest encoding and validation. Strict: an unknown key is rejected. A new field can only
+ * come with a new `formatVersion`, otherwise an older reader would silently drop it.
  */
 object ManifestJson {
 
@@ -38,8 +38,8 @@ object ManifestJson {
         }
         val root = (element as? JsonObject)
             ?: invalid(InvalidPackageReason.BAD_MANIFEST, "manifest is not a JSON object")
-        // Версию смотрим до разбора схемы: у манифеста новой версии схема другая, и
-        // пользователю нужна причина «обновите десктоп», а не «битый файл».
+        // Check the version before the schema: a newer manifest has a different schema, and
+        // the user needs "update the desktop app", not "corrupt file".
         val versionElement = root["formatVersion"]
             ?: invalid(InvalidPackageReason.BAD_MANIFEST, "formatVersion is missing")
         val versionPrimitive = (versionElement as? JsonPrimitive)
@@ -71,8 +71,8 @@ object ManifestJson {
             if (file.size < 0) bad("negative size for ${file.path}")
             if (!SHA256_HEX.matches(file.sha256)) bad("sha256 of ${file.path}")
         }
-        // Аннотированный скриншот — это отметки поверх оригинала, а не его замена:
-        // без screenshots/N.jpg показывать N.annotated.jpg нечего.
+        // An annotated screenshot is markup over the original, not a replacement:
+        // N.annotated.jpg is meaningless without screenshots/N.jpg.
         for (file in m.files) {
             val index = PackagePaths.screenshotIndex(file.path) ?: continue
             if (file.path == PackagePaths.annotatedScreenshot(index) && PackagePaths.screenshot(index) !in seen) {

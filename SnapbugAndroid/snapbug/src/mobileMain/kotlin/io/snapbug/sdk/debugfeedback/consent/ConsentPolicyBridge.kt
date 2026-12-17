@@ -14,9 +14,7 @@ private const val TAG = "SnapbugDebugFeedback"
 
 /**
  * Bridges [SnapbugDebugFeedbackPlugin.policyUpdates] (raw `ToDevice.policy`
- * bodies, forwarded as-is by `:snapbug` — which cannot depend on this module)
- * into [ConsentPolicyReceiver], which owns policy decode + cache here in
- * debug-feedback (`mobileMain`).
+ * bodies) into [ConsentPolicyReceiver], which owns policy decode + cache.
  *
  * [attach] is idempotent and best-effort: call it once from each platform's
  * SDK init entry point (after plugin install), e.g.
@@ -48,22 +46,16 @@ internal object ConsentPolicyBridge {
      * [ConsentPolicyReceiver.onPolicyJson], isolating per-emission failures so
      * one bad update doesn't kill the collector.
      *
-     * Extracted out of [attach] as the smallest honest unit-testable seam of
-     * the bridge: [attach]'s dependency on [Snapbug.instance] (a real plugin
-     * instance) can't be faked without heavy infra, but this forward loop —
-     * the actual "does an emitted policy end up cached" behavior — can be
-     * exercised directly against a fake source [Flow] and a fake
-     * [ConsentStore], with no [Snapbug] involved.
+     * Separate from [attach] so it can be tested with a fake [Flow] and
+     * [ConsentStore], without a real [Snapbug] instance.
      */
     internal suspend fun forward(
         policyUpdates: Flow<String>,
         store: ConsentStore = createConsentStore(),
     ) {
         policyUpdates.collect { policyJson ->
-            // Isolate per-emission failures (e.g. a store write throwing): an
-            // uncaught exception here would exit collect entirely, and the
-            // outer try/catch only fires once — silently dropping every
-            // subsequent policy update for the process lifetime.
+            // An uncaught exception here would exit collect and silently drop
+            // every later policy update for the process lifetime.
             try {
                 ConsentPolicyReceiver.onPolicyJson(policyJson, store)
             } catch (t: Throwable) {

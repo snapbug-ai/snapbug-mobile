@@ -29,11 +29,11 @@ interface SnapbugWebSocketClient {
     suspend fun sendMessage(message: String): Boolean
 
     /**
-     * Текстовый кадр только в живой сокет — без отката в офлайн-очередь. Через него идёт
+     * A text frame to the live socket only, with no fallback to the offline queue. It carries
      * [io.snapbug.sdk.core.SnapbugMessageSender.sendImmediate] (`packageOffer`/`packageEnd`
-     * пакета `.snapbug`) и заголовок файла, отправляемого через relay: кадр, повторённый из
-     * очереди после переподключения, пришёл бы без своего продолжения (бинарных кадров или
-     * ждущего ответа отправителя). `true` — только если кадр отдан подключённому сокету.
+     * of a `.snapbug` package) and the header of a file sent via relay: a frame replayed from the
+     * queue after a reconnect would arrive without its continuation (the binary frames or
+     * a sender waiting for the response). `true` only if the frame was handed to a connected socket.
      */
     suspend fun sendMessageImmediate(message: String): Boolean = sendMessage(message)
 
@@ -44,17 +44,17 @@ interface SnapbugWebSocketClient {
     suspend fun sendBinaryMessage(data: ByteArray): Boolean = false
 
     /**
-     * Сколько байт уже передано сокету, но ещё не ушло в сеть. По нему отправитель
-     * бинарных кадров пакета ждёт, пока очередь не опустится ниже порога. 0 — платформа
-     * не отдаёт размер очереди (давление там обеспечивает сама подвешенная отправка).
-     * Реализации по умолчанию нет: каждая платформа задаёт значение явно.
+     * How many bytes were handed to the socket but have not yet gone out to the network. The sender
+     * of package binary frames waits on it until the queue drops below the threshold. 0 means the platform
+     * does not expose the queue size (there the suspended send itself provides backpressure).
+     * There is no default implementation: each platform sets the value explicitly.
      */
     fun queuedBytes(): Long
 
     /**
-     * Отправляет бинарный кадр пакета `.snapbug` только в живой сокет — мимо офлайн-очереди.
-     * false — сокета нет или он отказал в отправке. Реализации по умолчанию нет: молчаливый
-     * `false` незаметно выключил бы доставку пакетов на платформе, забывшей его реализовать.
+     * Sends a binary frame of a `.snapbug` package to the live socket only, bypassing the offline queue.
+     * false means there is no socket or it refused to send. There is no default implementation: a silent
+     * `false` would quietly disable package delivery on a platform that forgot to implement it.
      */
     suspend fun sendBinaryFrame(bytes: ByteArray): Boolean
 

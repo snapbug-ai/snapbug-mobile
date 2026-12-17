@@ -48,7 +48,7 @@ internal class AskAiActivity : ComponentActivity(), SnapbugOwnUi {
             val intent = Intent(context, AskAiActivity::class.java).apply {
                 if (screenshotPath != null) putExtra(EXTRA_SCREENSHOT_PATH, screenshotPath)
             }
-            // Из шторки/редактора — поверх них, Back возвращает к ним (см. startSdkScreen).
+            // From the sheet/editor: on top of them, Back returns to them (see startSdkScreen).
             context.startSdkScreen(intent)
         }
     }

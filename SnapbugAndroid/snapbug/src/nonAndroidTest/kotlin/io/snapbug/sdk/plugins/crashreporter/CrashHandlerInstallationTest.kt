@@ -7,8 +7,8 @@ import kotlin.test.assertEquals
 
 class CrashHandlerInstallationTest {
 
-    // Установка — глобальное состояние процесса, а тестовый бинарник общий с плагинами:
-    // обработчик мог поставить тест, прошедший раньше.
+    // Installation is process-global state and the test binary is shared with the plugins: an
+    // earlier test may already have installed the handler.
     @BeforeTest
     fun setUp() {
         CrashHandlerInstallation.resetForTest()
@@ -27,8 +27,8 @@ class CrashHandlerInstallationTest {
         CrashHandlerInstallation.install(installer) {}
         CrashHandlerInstallation.install(installer) {}
 
-        // A second install used to chain the handler into itself: every crash was saved twice
-        // on Android, and on iOS the NSException handler called itself until the stack died.
+        // A second install would chain the handler into itself: every crash saved twice on
+        // Android, and on iOS the NSException handler calling itself until the stack died.
         assertEquals(1, installs)
     }
 

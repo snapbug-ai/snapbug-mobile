@@ -5,7 +5,7 @@ import { Protocol } from '../../protocol';
 /**
  * Snapbug analytics plugin for React Native.
  *
- * Logs analytics events to the Snapbug Desktop for inspection.
+ * Logs analytics events to the Snapbug inspector.
  *
  * Usage:
  * ```typescript
@@ -26,9 +26,8 @@ export interface AnalyticsEvent {
 let analyticsCounter = 0;
 
 /**
- * Mirrors SnapbugNetwork.generateCallId's shape, and the native SDK's use of a
- * per-item id: the Desktop stores analytics keyed by this id with REPLACE-on-conflict,
- * so items that share an id overwrite each other instead of accumulating.
+ * Per-item id, like the native SDK's: the inspector stores analytics keyed by this id
+ * with REPLACE-on-conflict, so items that share an id overwrite each other.
  */
 function newAnalyticsId(): string {
   analyticsCounter++;
@@ -39,12 +38,11 @@ function newAnalyticsId(): string {
 export class AnalyticsBuilder {
   constructor(private readonly analyticsTableId: string) {}
 
-  /** Logs analytics events to the Snapbug Desktop. */
+  /** Logs analytics events to the Snapbug inspector. */
   logEvents(events: AnalyticsEvent[]): void {
     // `id` and `createdAt` belong to the send, not to the event object — logging the
-    // same event twice is two items. Omitting them used to let the Desktop's defaults
-    // ("" / 0) apply, which collapsed every event an RN app ever sent into a single
-    // row dated 1970.
+    // same event twice is two items. Without them the inspector's defaults ("" / 0)
+    // would collapse every event into a single row dated 1970.
     const items = events.map((event) => ({
       id: newAnalyticsId(),
       analyticsTableId: this.analyticsTableId,

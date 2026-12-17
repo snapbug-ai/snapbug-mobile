@@ -5,7 +5,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Flow text-style metrics (`design-tokens` `SnapbugTypeSpecs`: button/body/labelUpper).
+ * Text-style metrics (`design-tokens` `SnapbugTypeSpecs`: button/body/labelUpper).
  * Pure values (no font family) so they are host-testable; families are
  * applied in [snapbugSdkTypography].
  */
@@ -18,7 +18,7 @@ object SnapbugSdkTextMetrics {
     val labelWeight = FontWeight.Medium
 }
 
-/** Overlays Flow metrics onto the slots the overlay actually uses. */
+/** Overlays these metrics onto the slots the overlay actually uses. */
 fun Typography.withSnapbugMetrics(): Typography = copy(
     labelLarge = labelLarge.copy(
         fontSize = SnapbugSdkTextMetrics.buttonSize,

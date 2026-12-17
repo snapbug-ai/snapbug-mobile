@@ -41,8 +41,6 @@ import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import coil3.compose.AsyncImage
 
-// ── Data ─────────────────────────────────────────────────────────────
-
 private data class Product(val id: Int, val name: String, val price: String, val imageId: Int, val description: String)
 private data class Review(val id: Int, val author: String, val rating: Int, val text: String)
 
@@ -65,8 +63,6 @@ private fun reviewsFor(productId: Int): List<Review> = listOf(
     Review(5, "Eve", 2, "Had some issues with connectivity. Customer support was helpful though."),
     Review(6, "Frank", 4, "Solid build quality. Using it daily without any problems."),
 )
-
-// ── Product List ─────────────────────────────────────────────────────
 
 @Composable
 fun ProductListScreen(
@@ -119,8 +115,6 @@ fun ProductListScreen(
     }
 }
 
-// ── Product Detail ───────────────────────────────────────────────────
-
 @Composable
 fun ProductDetailScreen(
     modifier: Modifier = Modifier,
@@ -168,8 +162,6 @@ fun ProductDetailScreen(
     }
 }
 
-// ── Review List ──────────────────────────────────────────────────────
-
 @Composable
 fun ReviewListScreen(
     modifier: Modifier = Modifier,
@@ -213,8 +205,6 @@ fun ReviewListScreen(
         }
     }
 }
-
-// ── Review Detail ────────────────────────────────────────────────────
 
 @Composable
 fun ReviewDetailScreen(
@@ -262,8 +252,6 @@ fun ReviewDetailScreen(
         }
     }
 }
-
-// ── Settings ─────────────────────────────────────────────────────────
 
 @Composable
 fun SettingsScreen(
@@ -313,8 +301,6 @@ private fun SettingsToggle(label: String, checked: Boolean, onCheckedChange: (Bo
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
-
-// ── About ────────────────────────────────────────────────────────────
 
 @Composable
 fun AboutScreen(

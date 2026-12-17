@@ -144,7 +144,7 @@ fun initializeDatabases(context: Context) {
             )
         )
 
-        // Manual query logging, the path documented under "Manual Logging" in docs/database.md.
+        // Manual query logging, as documented under "Manual Logging" in the database docs.
         // It doubles as a compile-time guard on no-op parity: the release variant of this sample
         // resolves against snapbug-all-no-op, so the call has to exist in room-no-op as well.
         snapbugLogDatabaseQuery(

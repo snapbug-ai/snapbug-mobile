@@ -27,7 +27,7 @@ object SnapbugDebugFeedbackIos {
         set(value) { alwaysShowBubble = value }
 
     /**
-     * Colors of the report sheet (SNA-272): `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
+     * Colors of the report sheet: `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
      * (follows the device's dark mode) or `ReportSheetTheme.fromAccent(0xFF0A84FF)` — a palette
      * around your brand color, its text kept ≥ 4.5:1. `null` (default) — Info.plist
      * `SnapbugSheetTheme` (`dark` / `light` / `system`) and `SnapbugAccent` (`#RRGGBB`), else

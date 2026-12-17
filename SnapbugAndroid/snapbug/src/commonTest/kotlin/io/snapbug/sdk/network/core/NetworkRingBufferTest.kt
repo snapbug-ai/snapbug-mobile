@@ -12,6 +12,6 @@ class NetworkRingBufferTest {
     @Test fun capsByTotalBytes() {
         val buf = NetworkRingBuffer(maxItems = 100, maxTotalBytes = 100)
         (1..10).forEach { buf.addRaw("x".repeat(30), 30) }
-        assertTrue(buf.snapshotRaw().sumOf { it.length } <= 100 + 30)  // выселяет старые пока не влезет
+        assertTrue(buf.snapshotRaw().sumOf { it.length } <= 100 + 30)  // evicts old ones until it fits
     }
 }

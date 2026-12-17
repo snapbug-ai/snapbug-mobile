@@ -3,17 +3,14 @@ package io.snapbug.sdk.debugfeedback.internal
 /**
  * Localized strings for the debug-feedback SDK overlay.
  *
- * The en/ru table lives here rather than in the platform actuals: it used to be duplicated
- * verbatim in both, and the copies drifted — an overlay string translated on one platform
- * silently stayed English on the other. Only locale detection is genuinely platform-specific.
+ * The en/ru table lives here rather than in the platform actuals so translations can't drift
+ * between platforms. Only locale detection is platform-specific.
  */
 internal object Strings {
     /**
-     * Test seam: forces the Russian column regardless of the platform locale.
-     *
-     * Without it a host test can only ever observe the English column, which makes the
-     * one defect worth guarding — a string that silently stays English on a Russian
-     * device — structurally unobservable. `null` (the default) defers to the platform.
+     * Test seam: forces the Russian column regardless of the platform locale. Without it a host
+     * test only ever sees English, so a string that stays English on a Russian device is
+     * unobservable. `null` (the default) defers to the platform.
      */
     internal var forceRussianForTests: Boolean? = null
 
@@ -48,13 +45,12 @@ internal object Strings {
     val downloadingBuild get() = localized("Downloading build…", "Скачивание сборки…")
     val downloadFailed get() = localized("Download failed", "Ошибка скачивания")
 
-    val extractedFrames get() = localized("Extracted frames (tap to annotate)", "Извлечённые кадры (нажмите для аннотации)")
-    val transcriptEditable get() = localized("Transcript (editable)", "Транскрипция (редактируемая)")
-    val transcriptPlaceholder get() = localized("Voice transcription from the video", "Голосовая транскрипция из видео")
-    val description get() = localized("Description", "Описание")
-    val descriptionPlaceholder get() = localized("What is broken? What did you expect?", "Что сломалось? Что вы ожидали?")
     val send get() = localized("Send", "Отправить")
     val autopilot get() = localized("Autopilot", "Автопилот")
+    val reportType get() = localized("Report type", "Тип отчёта")
+    val reportTypeAuto get() = localized("Auto", "Авто")
+    val reportTypeBug get() = localized("Bug", "Баг")
+    val reportTypeIdea get() = localized("Idea", "Идея")
     val decisionNeeded get() = localized("Your decision is needed", "Нужно ваше решение")
     val decisionAnswer get() = localized("Answer", "Ответить")
     fun decisionGate(gate: String): String = when (gate) {
@@ -62,21 +58,13 @@ internal object Strings {
         "gate1" -> localized("The agent proposes a fix plan", "Агент предлагает план исправления")
         "gate2" -> localized("The fix is ready — accept the result", "Исправление готово — примите результат")
         "limit" -> localized("Out of attempts — decide what is next", "Попытки кончились — решите, что дальше")
+        "command" -> localized("A project command looks broken — apply the manager's fix", "Похоже, сломана команда проекта — примените исправление менеджера")
         else -> localized("The run is waiting for you", "Прогон ждёт вашего ответа")
     }
     val autopilotHint get() = localized(
         "Fix without asking: questions and the plan are accepted automatically",
         "Чинить без вопросов: вопросы и план принимаются сами",
     )
-    val tapMarkHint get() = localized(
-        "Tap Mark while the video is playing to capture key moments.",
-        "Нажимайте «Отметить» во время воспроизведения видео для захвата ключевых моментов.",
-    )
-    val remove get() = localized("Remove", "Удалить")
-    val pause get() = localized("Pause", "Пауза")
-    val play get() = localized("Play", "Воспроизвести")
-    val mark get() = localized("Mark +", "Отметить +")
-    val prepare get() = localized("Prepare \u2192", "Подготовить \u2192")
 
     val cameraPermissionRequired get() = localized(
         "Camera permission is required to scan QR codes",
@@ -103,18 +91,8 @@ internal object Strings {
     val screenRecordingDenied get() = localized("Screen recording denied", "Запись экрана отклонена")
     val recordingFileNotFound get() = localized("Recording file not found", "Файл записи не найден")
     val noActiveRecording get() = localized("No active recording", "Нет активной записи")
-    val processingVideo get() = localized(
-        "Processing video... this can take up to 30 seconds",
-        "Обработка видео... это может занять до 30 секунд",
-    )
     val videoFileNotFound get() = localized("Video file not found", "Видеофайл не найден")
-    val desktopDraftUnavailable get() = localized(
-        "Desktop draft not available, sending directly",
-        "Черновик десктопа недоступен, отправка напрямую",
-    )
-    val sendingFeedback get() = localized("Sending feedback...", "Отправка отзыва...")
     val notConnected get() = localized("Snapbug not connected", "Snapbug не подключён")
-    val sendingVideo get() = localized("Sending video...", "Отправка видео...")
     val requestingPermissions get() = localized("Requesting permissions...", "Запрос разрешений...")
     val recording get() = localized("\u2B1B Recording...", "\u2B1B Запись...")
     val stop get() = localized("Stop", "Стоп")
@@ -124,7 +102,7 @@ internal object Strings {
     val menuScreenshot get() = localized("Screenshot", "Скриншот")
     val menuVoiceNote get() = localized("Voice note", "Голосовая заметка")
 
-    /** Описание отчёта-заметки: текст демон добавит сам, распознав звук. */
+    /** The text is added by the desktop after transcribing the audio. */
     val voiceNoteDescription get() = localized("Voice note", "Голосовая заметка")
     val voiceNoteRecordingHint
         get() = localized(
@@ -157,20 +135,22 @@ internal object Strings {
             "Кнопка скрыта. Сейчас её никак не вернуть.",
         )
 
-    // Report sheet (SNA-268): the bubble tap opens it instead of the old menu.
+    // Report sheet: the bubble tap opens it.
     val sheetTitle get() = localized("Report a problem", "Сообщить о проблеме")
     val sheetDescribe get() = localized("What went wrong?", "Что пошло не так?")
     val sheetMarkUp get() = localized("Mark up", "Отметить")
-    /** Подпись под кадром видео в шторке: тап открывает просмотр с ключевыми моментами. */
     val sheetVideoMarkUp get() = localized("Key moments", "Моменты")
     val sheetRecordVideo get() = localized("Record video", "Записать видео")
-    /** Плашка видео-шторки: к отчёту уже приложено записанное видео. */
     val sheetVideoAttached get() = localized("Video added", "Видео добавлено")
-    /** Подпись под полем шторки, пока десктоп распознаёт запись. */
     val sheetTranscribing get() = localized("Recognising…", "Распознаём…")
     val sheetShake get() = localized("Shake to report", "Встряхнуть, чтобы сообщить")
-    /** Кнопка редактора разметки, открытого из шторки: вернуться к шторке с отметками. */
     val sheetDone get() = localized("Done", "Готово")
+
+    // Shake chooser: shown after a shake, the screenshot is already taken.
+    val chooserTitle get() = localized("What do you want to do?", "Что сделать?")
+    val chooserScreenshot get() = localized("Screenshot", "Скриншот")
+    val chooserVideo get() = localized("Video", "Видео")
+    val chooserIssues get() = localized("Issues", "Задачи")
 
     val roomCodeTitle get() = localized("Connect to Desktop", "Подключение к десктопу")
     val roomCodeHint get() = localized("Enter 6-digit code", "Введите 6-значный код")
@@ -232,17 +212,15 @@ internal object Strings {
     )
     val issuesShare get() = localized("Share", "Поделиться")
 
-    /** Пункт меню отчёта: пакет целиком файлом `sb_*.zip` — его можно перетащить в окно десктопа. */
     val issuesShareReport get() = localized("Share report", "Поделиться отчётом")
 
-    /** Пункт меню отчёта: только картинка (отрисованная копия первого скриншота). */
     val issuesShareScreenshot get() = localized("Share screenshot", "Поделиться скриншотом")
 
     val issuesShareReportConfirmTitle get() = localized("Share the whole report?", "Поделиться всем отчётом?")
 
     /**
-     * Предупреждение перед отдачей пакета наружу. [categories] — согласованные категории данных
-     * через запятую, по-человечески; `null` — кроме скриншотов, видео и описания, в пакете ничего нет.
+     * Warning before handing the package out. [categories] are the consented data categories,
+     * comma-separated and human-readable; `null` means nothing beyond screenshots, video and description.
      */
     fun issuesShareReportWarning(categories: String?): String = if (categories == null) {
         localized(
@@ -259,13 +237,12 @@ internal object Strings {
         )
     }
 
-    /** Дополнение к предупреждению, если в отчёте есть размытие: в пакете лежит и исходный скриншот. */
+    /** Appended when the report has blur: the original screenshot is in the package too. */
     val issuesShareReportBlurWarning get() = localized(
         "Blur is not applied to the original screenshot in the file — what you hid will be visible.",
         "Размытие в файле не применено к исходному скриншоту — скрытое будет видно.",
     )
 
-    /** Копию пакета для «Поделиться» сделать не удалось (чаще всего — нет места). */
     val issuesShareFailed get() = localized(
         "Couldn't prepare the file to share. The report may have been deleted, or the device is low on space.",
         "Не удалось подготовить файл. Возможно, отчёт удалён или на устройстве не хватает места.",
@@ -284,6 +261,11 @@ internal object Strings {
     val runPlanTitle get() = localized("The plan is ready", "План готов")
     val runAcceptTitle get() = localized("Ready for review", "Готово к приёмке")
     val runLimitTitle get() = localized("Out of attempts", "Попытки кончились")
+    val runCommandTitle get() = localized("A project command looks broken", "Похоже, сломана команда проекта")
+    val runCommandHint get() = localized(
+        "The manager proposed a fix below — apply it on the computer, and the run continues",
+        "Менеджер предложил исправление ниже — примените его на компьютере, и прогон продолжится",
+    )
     val runAnswerHint get() = localized("Your answer", "Ваш ответ")
     val runCommentHint get() = localized("Comment (needed to send back)", "Комментарий (нужен, чтобы вернуть)")
     val runSendAnswers get() = localized("Answer", "Ответить")
@@ -291,35 +273,42 @@ internal object Strings {
     val runApprove get() = localized("Approve", "Принять")
     val runReject get() = localized("Send back", "Вернуть")
     val runFix get() = localized("Small fix", "Мелкая правка")
+    val runStartTitle get() = localized("Fix this report?", "Починить по этому отчёту?")
+    val runStartHint get() = localized(
+        "The agent on your computer starts a fix run. With Autopilot it accepts the plan itself; you still review the result.",
+        "Агент на компьютере начнёт прогон. С автопилотом он сам примет план, приёмка остаётся за вами.",
+    )
+    val runStart get() = localized("Fix", "Починить")
+    val runDismiss get() = localized("Dismiss", "Отклонить")
+    val flowNoRepo get() = localized(
+        "The app isn't linked to a repository yet. Press Fix once on the computer and pick the folder.",
+        "Приложение ещё не привязано к репозиторию. Один раз нажмите «Починить» на компьютере и выберите папку.",
+    )
     val runAcceptAsIs get() = localized("Accept as is", "Принять как есть")
     val managerTitle get() = localized("Run manager", "Менеджер прогона")
     val managerHint get() = localized("Ask about the run…", "Спросите о прогоне…")
     val managerApply get() = localized("Apply", "Применить")
     val managerDismiss get() = localized("Dismiss", "Отклонить")
-    val managerCommandOnComputer get() = localized("Run the command on the computer", "Команду запускайте на компьютере")
+    val managerCommandOnComputer get() = localized("Apply it on the computer", "Применяйте на компьютере")
     val flowDone get() = localized("Done", "Готово")
     val flowStopped get() = localized("Stopped", "Остановлено")
     val flowCancelled get() = localized("Cancelled", "Отменено")
     val flowDismissed get() = localized("Dismissed", "Отклонено")
     val issuesOnDevice get() = localized("On device", "На устройстве")
 
-    /** Отчёт прямо сейчас уходит на десктоп очередью. */
     val issuesSending get() = localized("Sending…", "Отправляется…")
 
-    /** Пакет отчёта не читается: его можно только удалить. */
     val issuesCorrupt get() = localized("Damaged", "Повреждён")
 
-    /** Заголовок повреждённого отчёта: описания и типа у него нет. */
     val issuesUnreadable get() = localized("Unreadable report", "Отчёт не читается")
 
-    /** Неотправленные отчёты одни занимают больше лимита хранилища. */
     val issuesLowSpaceWithPending get() = localized(
         "Low storage: some reports haven't been sent yet",
         "Мало места, есть неотправленные отчёты",
     )
 
-    // Причина последней неудачной отправки — по коду отказа десктопа (см. `sendFailureOf`).
-    // Сырой текст ошибки пользователю не показывается.
+    // Reason for the last failed send, by the desktop's refusal code (see `sendFailureOf`).
+    // The raw error text is never shown to the user.
     val issuesFailureTooLarge get() =
         localized("The report is too large for the desktop", "Отчёт слишком большой для десктопа")
     val issuesFailureDiskFull get() = localized("The desktop is out of disk space", "На десктопе нет места")
@@ -367,7 +356,6 @@ internal object Strings {
     val issueSavedNotConnected get() =
         localized("Issue saved — not connected to Desktop", "Отчёт сохранён — нет связи с десктопом")
 
-    /** Пакет отчёта не собран (нет места, SDK выключен, хранилище недоступно). */
     val reportSaveFailed get() =
         localized("Couldn't save the report", "Не удалось сохранить отчёт")
 
@@ -381,6 +369,14 @@ internal object Strings {
     // Task detail (issue → inspector status).
     val taskDetailTitle get() = localized("Task", "Задача")
     val taskNotFoundOnDevice get() = localized("Task not found on this device.", "Задача не найдена на устройстве.")
+    val projectLabel get() = localized("Project", "Проект")
+    val projectNotDetermined get() = localized("Not determined", "Не определён")
+    val projectChange get() = localized("Change", "Изменить")
+    val projectLocked get() = localized(
+        "Can't be changed: work on this issue has already started.",
+        "Нельзя изменить: работа по задаче уже началась.",
+    )
+    val projectMoveFailed get() = localized("Couldn't change the project.", "Не удалось сменить проект.")
     val annotationsHeader get() = localized("Annotations", "Аннотации")
     val inspectorStatusTitle get() = localized("Inspector status", "Статус в инспекторе")
     val reportNotSentYet get() = localized(
@@ -401,6 +397,9 @@ internal object Strings {
     val mediaVoice get() = localized("Voice", "Голос")
     fun mediaVoiceMark(mark: Int) = localized("Voice $mark", "Голос $mark")
     val logTitle get() = localized("Log", "Лог")
+    val reportSectionTitle get() = localized("Report", "Отчёт")
+    val a11yExpand get() = localized("Expand", "Развернуть")
+    val a11yCollapse get() = localized("Collapse", "Свернуть")
     val deviceReproTitle get() = localized("Bug on the device", "Баг на устройстве")
     val deviceVerifyTitle get() = localized("Fix on the device", "Фикс на устройстве")
     fun deviceVerdict(verdict: String) = when (verdict) {
@@ -472,6 +471,7 @@ internal object Strings {
         "flow-down" -> flowDown
         "not-found" -> flowNotFound
         "not-allowed" -> flowNotAllowed
+        "no-repo" -> flowNoRepo
         else -> code
     }
     val askAiNotConnected get() = localized(
@@ -482,27 +482,22 @@ internal object Strings {
     // Audio state on the annotation / feedback screens
     val noAudio get() = localized("No audio", "Без звука")
     val recordingShort get() = localized("Recording…", "Запись…")
-    /** Подпись живого графика записи голоса (SNA-272): «● Запись 0:07». */
     val voiceRecording get() = localized("Recording", "Запись")
     fun audioSize(kilobytes: Long) = localized("Audio: $kilobytes KB", "Аудио: $kilobytes КБ")
-    /** Подсказка на плашке записи экрана аннотации: одна отметка на клип. */
     val annotationVoiceHint get() = localized(
         "Speak and draw one mark — then tap Next mark",
         "Говорите и нарисуйте одну отметку — потом «Следующая отметка»",
     )
-    /** Адресат клипа: номер отметки; ✓ — отметка в клипе уже нарисована. */
+    /** Clip target: the mark number; ✓ means the mark in the clip is already drawn. */
     fun annotationVoiceTarget(number: Int, claimed: Boolean = false) =
         if (claimed) localized("→ mark $number ✓", "→ отметка $number ✓") else localized("→ mark $number", "→ отметка $number")
-    /** Кнопка плашки: закрыть клип и сразу начать новый. */
     val annotationVoiceNext get() = localized("Next mark", "Следующая отметка")
     fun audioAttached(duration: String) = localized("Audio $duration", "Аудио $duration")
 
-    // Update banner
     fun updateAvailable(version: String) =
         localized("Snapbug $version available", "Доступен Snapbug $version")
     val update get() = localized("Update", "Обновить")
 
-    // Build details
     val buildBranch get() = localized("Branch", "Ветка")
     val buildCommit get() = localized("Commit", "Коммит")
     val buildDuration get() = localized("Duration", "Длительность")
@@ -510,16 +505,15 @@ internal object Strings {
     // Foreground-service notifications. These sit in the system shade of the
     // host app, so an English-only one is as visible as any in-app string.
     val bubbleNotificationTitle get() = localized("Snapbug: report a bug", "Snapbug: сообщить об ошибке")
-    // SNA-271: no bubble by default — the notification is the way in without a shake.
+    // No bubble by default: the notification is the way in without a shake.
     val bubbleNotificationText get() = localized("Tap here or shake the phone", "Нажмите сюда или встряхните телефон")
     val recordingNotificationTitle get() = localized("Recording screen", "Запись экрана")
     val recordingNotificationText get() = localized("Tap Stop to finish", "Нажмите «Стоп», чтобы завершить")
     val recordingNotificationChannel get() = localized("Debug Feedback recording", "Запись Debug Feedback")
 
-    // App-icon quick action (long-press the launcher icon)
     val shortcutLongLabel get() = localized("Report a bug", "Сообщить об ошибке")
 
-    // SNA-271: the bubble is drawn only while recording — and needs «display over other apps».
+    // The bubble is drawn only while recording, and that needs "display over other apps".
     val recordNeedsOverlayPermission
         get() = localized(
             "Allow \u201cDisplay over other apps\u201d: while recording, the Stop button floats over the app.",
@@ -540,7 +534,6 @@ internal object Strings {
     val a11yRecordVideo get() = localized("Record video", "Записать видео")
     val a11yWarning get() = localized("Warning", "Внимание")
 
-    // Report type — the Issues row title when the report has no description.
     val issueTypeVideo get() = localized("Video", "Видео")
     val issueTypeScreenshot get() = localized("Screenshot", "Скриншот")
 
@@ -553,8 +546,6 @@ internal object Strings {
     fun recordingFailed(message: String): String =
         localized("Recording failed: $message", "Ошибка записи: $message")
 
-    fun markMoments(current: Int, max: Int): String =
-        localized("Mark key moments ($current/$max)", "Отметьте ключевые моменты ($current/$max)")
 
     fun connectingViaRelay(relayHost: String): String =
         localized("Connecting via relay $relayHost…", "Подключение через relay $relayHost…")

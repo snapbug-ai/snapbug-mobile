@@ -7,16 +7,12 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * `DebugFeedbackConfig` живого модуля и no-op обязаны совпадать поле в поле,
- * включая порядок и дефолты: потребитель меняет только артефакт
- * (`debugImplementation` / `releaseImplementation`) и не трогает код.
- * Рассинхрон ломает ТОЛЬКО release-сборку — то есть у потребителя, а не у нас.
+ * The live and no-op `DebugFeedbackConfig` must match field for field, including order and
+ * defaults: consumers swap only the artifact (`debugImplementation` / `releaseImplementation`),
+ * so a mismatch breaks only their release build.
  *
- * Это проверка исходного текста, как и NoOpTimelineParityTest: список полей
- * `DebugFeedbackConfig` читается из ЖИВОГО модуля, поэтому тест начинает падать
- * только если no-op ЗАБЫЛИ обновить следом; уровни `ShakeSensitivity`, наоборот,
- * зафиксированы литералом намеренно — это фиксированный набор из трёх, а не
- * то, что может легитимно разрастись.
+ * A source-text check: fields are read from the live module, so the test fails only when the
+ * no-op falls behind. The `ShakeSensitivity` levels are pinned as a literal on purpose.
  */
 class ConfigNoOpParityTest {
 
@@ -36,22 +32,17 @@ class ConfigNoOpParityTest {
 
     @Test
     fun `iOS preference still distinguishes an absent key from a stored false`() {
-        // Сторож против «упрощения» до одного boolForKey. NSUserDefaults.boolForKey
-        // возвращает false и для сохранённого false, и для отсутствующего ключа, поэтому
-        // без проверки objectForKey дефолт true молча превращается в false у каждого, кто
-        // тоггл ни разу не трогал. Такая регрессия компилируется и проходит весь остальной
-        // набор тестов, а поднять настоящий NSUserDefaults в host-тесте нельзя — поэтому
-        // контракт пиннится по исходному тексту, как это уже делает NoOpTimelineParityTest.
+        // NSUserDefaults.boolForKey returns false both for a stored false and for a missing
+        // key, so without the objectForKey check the default true silently becomes false.
+        // NSUserDefaults is unavailable in a host test, so the contract is pinned by source text.
         val root = findRepoDir()
         val file = File(
             root,
             "snapbug/src/iosMain/kotlin/io/snapbug/sdk/debugfeedback/shake/ShakePreference.ios.kt",
         )
         if (!file.isFile) fail("нет файла: ${file.path}")
-        // Комментарии вырезаются ДО поиска. Над isEnabled() висит пояснение, где оба
-        // токена упомянуты в ТОМ ЖЕ порядке, что и в коде ниже; без вырезания indexOf
-        // находит их в комментарии, и сторож сверяет порядок СЛОВ, а не порядок вызовов —
-        // то есть проходит и с вернувшимся багом. Ровно так он и был написан сначала.
+        // Strip comments first: a comment mentioning both tokens in the same order would
+        // otherwise satisfy the check even with the bug back.
         val code = file.readText()
             .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
             .lineSequence()
@@ -77,9 +68,8 @@ class ConfigNoOpParityTest {
 
     @Test
     fun `no-op DebugFeedbackConfigBuilder mirrors every field of the live one`() {
-        // Global Constraint плана: любое новое поле DebugFeedbackConfigBuilder обязано
-        // появиться в DebugFeedbackNoOpConfig — иначе ломается ТОЛЬКО release-сборка
-        // потребителя snapbug-all-no-op, что молча не заметит ни один тест этого модуля.
+        // Any new DebugFeedbackConfigBuilder field must also appear in DebugFeedbackNoOpConfig;
+        // otherwise only the release build of a snapbug-all-no-op consumer breaks.
         val root = findRepoDir()
         val live = readClassVarFields(
             File(root, "snapbug-all/src/androidMain/kotlin/io/snapbug/sdk/SnapbugStart.kt"),
@@ -95,23 +85,16 @@ class ConfigNoOpParityTest {
     }
 
     /**
-     * `snapbug-all` не имеет собственного test source set (`withHostTest {}` не настроен
-     * на android-таргете этого модуля), поэтому настоящий поведенческий тест — вызвать
-     * `Snapbug.start()` с `OverlayMode.NONE` и проверить построенный `DebugFeedbackConfig` —
-     * недостижим без правки build-файла, которая вне полномочий этой сессии. Это заведомо
-     * СЛАБЕЕ поведенческого теста: сторож ловит удаление строки-гейта в исходнике, но
-     * ничего не говорит о том, что построенный в рантайме конфиг реально совпадает с тем,
-     * что здесь написано. И этого достаточно как дешёвая растяжка на регресс, пока
-     * `snapbug-all` не обзаведётся своим test source set.
+     * `snapbug-all` has no test source set, so a behavioural test (`Snapbug.start()` with
+     * `OverlayMode.NONE`, then inspect the built config) is not possible here. This source check
+     * is weaker: it only catches removal of the gate line.
      */
     @Test
     fun `shake is gated to OverlayMode BUBBLE in SnapbugStart's start()`() {
         val root = findRepoDir()
         val file = File(root, "snapbug-all/src/androidMain/kotlin/io/snapbug/sdk/SnapbugStart.kt")
         if (!file.isFile) fail("нет файла: ${file.path}")
-        // Комментарии вырезаются ДО поиска — тем же способом, что и iOS-сторож выше.
-        // Без вырезания indexOf мог бы найти токены в комментарии над гейтом и молча
-        // проходить даже после того, как саму строку с гейтом удалили из кода.
+        // Strip comments first, as in the iOS guard above.
         val code = file.readText()
             .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
             .lineSequence()
@@ -154,8 +137,8 @@ class ConfigNoOpParityTest {
     }
 
     /**
-     * Возвращает строки объявлений полей data-класса: имя + тип + дефолт,
-     * с схлопнутыми пробелами. KDoc и комментарии отбрасываются.
+     * Returns the field declaration lines of a data class (name + type + default),
+     * with whitespace collapsed.
      */
     private fun readConfigFields(file: File): List<String> {
         if (!file.isFile) fail("нет файла: ${file.path}")
@@ -166,12 +149,8 @@ class ConfigNoOpParityTest {
     }
 
     /**
-     * Возвращает объявления `var` из тела ОДНОГО класса в файле, где несколько
-     * классов живут бок о бок (`snapbug-all`/`snapbug-all-no-op`'s `SnapbugStart.kt`) —
-     * поэтому, в отличие от [readConfigFields], сначала находит границы тела класса
-     * по балансу фигурных скобок, а не фильтрует весь файл: иначе поля СОСЕДНИХ
-     * классов (`SnapbugStartConfig` и другие No-op-стабы в том же файле) попали бы
-     * в список и тест сравнивал бы не то с не тем.
+     * Returns the `var` declarations from the body of one class. The file holds several
+     * classes, so the body is located by brace balance to keep neighbours' fields out.
      */
     private fun readClassVarFields(file: File, className: String): List<String> {
         if (!file.isFile) fail("нет файла: ${file.path}")
@@ -213,7 +192,6 @@ class ConfigNoOpParityTest {
             .toList()
     }
 
-    /** Поднимается от рабочей директории теста до каталога SnapbugAndroid. */
     private fun findRepoDir(): File {
         var dir: File? = File("").absoluteFile
         while (dir != null) {

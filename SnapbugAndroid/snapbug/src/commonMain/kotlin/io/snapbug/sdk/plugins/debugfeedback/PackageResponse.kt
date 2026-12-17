@@ -1,30 +1,30 @@
 package io.snapbug.sdk.plugins.debugfeedback
 
 /**
- * Ответ десктопа на передачу пакета `.snapbug` (`packageAccept` / `packageAck` / `packageReject`).
- * Сопоставляется с передачей по паре ([reportId], [transferId]): [transferId] устройство
- * генерирует заново на каждую попытку, поэтому поздний ответ прошлой попытки того же отчёта
- * не спутать с ответом текущей.
+ * Desktop response to a `.snapbug` package transfer (`packageAccept` / `packageAck` / `packageReject`).
+ * Matched to the transfer by the ([reportId], [transferId]) pair: the device generates [transferId]
+ * anew for every attempt, so a late response to a previous attempt for the same report
+ * cannot be mistaken for a response to the current one.
  */
 sealed interface PackageResponse {
     val reportId: String
     val transferId: String
 
-    /** Десктоп готов принимать чанки начиная с [offset] (докачка — ненулевой offset). Не терминальный. */
+    /** The desktop is ready to accept chunks starting at [offset] (resume means a non-zero offset). Not terminal. */
     data class Accept(
         override val reportId: String,
         override val transferId: String,
         val offset: Long,
     ) : PackageResponse
 
-    /** Пакет принят целиком; [taskId] — задача, заведённая на десктопе. Терминальный. */
+    /** The package was accepted in full; [taskId] is the task created on the desktop. Terminal. */
     data class Ack(
         override val reportId: String,
         override val transferId: String,
         val taskId: String,
     ) : PackageResponse
 
-    /** Пакет отклонён; при [restart] = true передачу стоит один раз повторить с нуля. Терминальный. */
+    /** The package was rejected; with [restart] = true the transfer should be retried once from scratch. Terminal. */
     data class Reject(
         override val reportId: String,
         override val transferId: String,

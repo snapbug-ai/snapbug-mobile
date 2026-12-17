@@ -5,7 +5,7 @@ import kotlinx.io.files.FileSystem
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 
-/** Размер и sha256 файла пакета целиком — то, что отправитель объявляет в `packageOffer`. */
+/** Size and sha256 of the whole package file, as the sender declares them in `packageOffer`. */
 data class PackageDigest(val size: Long, val sha256: String) {
     companion object {
         fun of(path: Path, fs: FileSystem = SystemFileSystem): PackageDigest {

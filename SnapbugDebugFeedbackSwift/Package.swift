@@ -25,11 +25,10 @@ import Foundation
 //
 // releaseChecksum must match the archive at releaseVersion. Zipping is not
 // reproducible, so it cannot be recovered by rebuilding — take it from the release
-// notes publish_ios.yml writes, or run `swift package compute-checksum` on the
-// downloaded asset. The same pair is duplicated in the public snapbug-ai/snapbug-ios
+// notes, or run `swift package compute-checksum` on the downloaded asset. The same pair is duplicated in the public snapbug-ai/snapbug-ios
 // package; bump both together.
-let releaseVersion = "1.0.10"
-let releaseChecksum = "f48c750aa5874a697147f0291c5b40a58026dbe025e6407a4fefb825632597a3"
+let releaseVersion = "1.0.17"
+let releaseChecksum = "fc0018a65d5135273d754b8b6417f1680eae36c7671f97340392664fcceb4c59"
 
 let sdkSource = ProcessInfo.processInfo.environment["SNAPBUG_SDK_SOURCE"]
 let useLite = sdkSource == "lite"

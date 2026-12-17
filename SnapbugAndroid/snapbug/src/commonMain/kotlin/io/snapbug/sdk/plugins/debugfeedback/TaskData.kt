@@ -10,8 +10,11 @@ data class TaskSummary(
     val createdAtMs: Long = 0,
     val pageUrl: String? = null,
     val flowStatus: String? = null,
-    /** Заголовок, который придумал AI по тексту и голосу отчёта; null — ещё нет или не придумывался. */
+    /** Title the AI came up with from the report's text and voice; null — not yet or never generated. */
     val title: String? = null,
+    /** Project the report is attributed to on the desktop; null = not determined. */
+    val projectId: String? = null,
+    val projectName: String? = null,
 )
 
 @Serializable
@@ -30,12 +33,14 @@ data class TaskDetail(
     val log: String = "",
     val availableImageKinds: List<String> = emptyList(),
     val flowStatus: String? = null,
-    /** AI-заголовок отчёта — как во «Входящих» десктопа. */
+    /** The report's AI title — as in the desktop "Inbox". */
     val title: String? = null,
-    /** Что сказано в голосовой заметке или видео — распознанный текст; null — речи нет или ещё распознаётся. */
+    /** What was said in the voice note or video — the transcribed text; null — no speech or still transcribing. */
     val transcript: String? = null,
-    /** QA-заметки анализа. */
     val qaNotes: String? = null,
+    /** Project the report is attributed to on the desktop; null = not determined. */
+    val projectId: String? = null,
+    val projectName: String? = null,
 )
 
 @Serializable
@@ -61,11 +66,11 @@ data class InstallRun(
     val steps: List<InstallRunStep> = emptyList(),
     val log: String = "",
     val error: String? = null,
-    /** `adb` — демон ставит сам; `apk` — телефон скачивает [apk] и ставит системным установщиком. */
+    /** `adb` — the desktop installs it itself; `apk` — the phone downloads [apk] and installs it with the system installer. */
     val mode: String? = null,
     val apk: InstallApk? = null,
 ) {
-    /** Сборка готова, APK ждёт загрузки на телефон (режим без adb). */
+    /** The build is ready, the APK awaits download to the phone (no-adb mode). */
     val apkReady: InstallApk? get() = apk.takeIf { mode == MODE_APK && status == "COMPLETED" }
 
     companion object {
@@ -74,11 +79,11 @@ data class InstallRun(
     }
 }
 
-/** APK фикса на демоне: размер и sha256 (hex) для проверки после загрузки. */
+/** The fix APK on the desktop: size and sha256 (hex) for verification after download. */
 @Serializable
 data class InstallApk(val size: Long, val sha256: String)
 
-/** Кто просит установку: демон ищет по этим полям свой телефон среди `adb devices`. */
+/** Who requests the install: the desktop uses these fields to find this phone among `adb devices`. */
 @Serializable
 internal data class InstallDevice(val model: String, val manufacturer: String, val fingerprint: String)
 
@@ -96,5 +101,5 @@ internal data class FixApkDataBody(
     val error: String? = null,
 )
 
-/** Кусок APK фикса от демона: [data] или [error]. */
+/** A chunk of the fix APK from the desktop: [data] or [error]. */
 class FixApkChunk(val runId: String, val offset: Long, val data: ByteArray?, val error: String?)

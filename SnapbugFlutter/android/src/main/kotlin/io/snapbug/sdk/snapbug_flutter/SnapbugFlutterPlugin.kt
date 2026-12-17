@@ -137,10 +137,6 @@ class SnapbugFlutterPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
      * Boots the native SDK with every plugin installed, so a Flutter app needs no Kotlin of
      * its own: `Snapbug.start()` in Dart is the whole integration.
      *
-     * Previously the plugin only bridged an SDK someone else had already started, and every
-     * host app had to paste `Snapbug.start(this) { ... }` into its MainActivity. Getting it
-     * wrong left the plugin silently inert, since every method here no-ops on a null instance.
-     *
      * Returns `false` when there is no Activity yet or the SDK is already running (a host that
      * still starts it itself keeps working, and a repeated `Snapbug.start()` is harmless).
      */
@@ -194,7 +190,7 @@ class SnapbugFlutterPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             snapbug.addBridgeConnectionListener(connectionListener)
             listenersRegistered = true
         } catch (_: IllegalStateException) {
-            // Snapbug not initialized yet — listeners will be added when Dart side retries
+            // Not initialized yet; startNativeSdk registers them later.
         }
     }
 

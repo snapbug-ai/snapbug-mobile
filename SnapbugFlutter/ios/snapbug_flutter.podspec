@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name             = 'snapbug_flutter'
   # Keep in step with pubspec.yaml `version:`.
-  s.version          = '0.1.1'
+  s.version          = '1.0.11'
   s.summary          = 'Snapbug SDK for Flutter — debug inspection tool for mobile apps.'
   s.description      = <<-DESC
 Snapbug SDK for Flutter. Inspect network requests, analytics events, crashes

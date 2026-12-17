@@ -4,14 +4,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * [selectSampleTimestampNanos] is pure — runs without a device or a sensor. Moved here from
- * `debug-feedback`'s `ShakeMonitorTimestampTest` (androidHostTest) when the function itself
- * moved to `report` (`mobileMain`) so `snapbug-lite` could share it too — see `LiteShake`.
+ * [selectSampleTimestampNanos] is pure — runs without a device or a sensor.
  *
  * Covers both sides of the trade-off: `event.timestamp` is preferred (otherwise a main-thread
- * stall glues genuinely distinct peaks together — the original bug this function fixed), but
- * not blindly (otherwise a device with a mismatched sensor clock base collapses every sample
- * to the same millisecond — the bug that predated this function).
+ * stall glues genuinely distinct peaks together), but not blindly (otherwise a device with a
+ * mismatched sensor clock base collapses every sample to the same millisecond).
  */
 class SampleTimestampTest {
 

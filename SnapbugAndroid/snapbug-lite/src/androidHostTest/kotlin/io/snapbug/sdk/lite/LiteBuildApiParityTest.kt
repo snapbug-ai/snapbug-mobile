@@ -7,14 +7,12 @@ import kotlin.test.fail
 
 /**
  * `snapbug-lite/build.gradle.kts` must expose every `api(project(":X"))` dependency that
- * `snapbug-all-no-op/build.gradle.kts` exposes (minus `:snapbug-all-no-op` itself, which never
- * appears in either file anyway). A consumer writes `debugImplementation("ai.snapbug:snapbug")`
- * and `releaseImplementation("ai.snapbug:snapbug-lite")` against the SAME app code: anything
- * the real SDK (via its `-no-op` twin, the shape every build variant shares) re-exports as
- * `api` — e.g. `io.snapbug.annotation.*` — must resolve unchanged in a release build too. An
- * `implementation` dependency where the no-op twin has `api` compiles fine inside this module
- * but fails only in a consumer's release build (see the regression this guards against: TASK
- * review finding "4" — `:annotation` was `implementation` here while `api` everywhere else).
+ * `snapbug-all-no-op/build.gradle.kts` exposes. A consumer writes
+ * `debugImplementation("ai.snapbug:snapbug")` and `releaseImplementation("ai.snapbug:snapbug-lite")`
+ * against the SAME app code: anything the real SDK (via its `-no-op` twin) re-exports as `api` —
+ * e.g. `io.snapbug.annotation.*` — must resolve in a release build too. An `implementation`
+ * dependency where the no-op twin has `api` compiles fine inside this module but fails only in
+ * a consumer's release build.
  */
 class LiteBuildApiParityTest {
 
@@ -51,7 +49,7 @@ class LiteBuildApiParityTest {
             .map { ":" + it.groupValues[1] }
             .toSet()
 
-    /** Поднимается от рабочей директории теста до каталога SnapbugAndroid. */
+    /** Walks up from the test's working directory to the SnapbugAndroid directory. */
     private fun findRepoDir(): File {
         var dir: File? = File("").absoluteFile
         while (dir != null) {

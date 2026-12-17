@@ -12,9 +12,9 @@ enum class ReportStatus {
 }
 
 /**
- * Состояние отправки одного пакета. В пакет не пишется: пакет неизменяем, а статус меняется.
- * `size`/`sha256` считаются один раз при добавлении и при отправке не пересчитываются.
- * `createdAtMs` дублирует манифест, чтобы очередь упорядочивалась без чтения пакетов.
+ * Delivery state of one package. Kept outside the package: the package is immutable, the status
+ * changes. `size`/`sha256` are computed once on add and not recomputed on send. `createdAtMs`
+ * duplicates the manifest so the queue can be ordered without reading packages.
  */
 @Serializable
 @InternalSnapbugApi
@@ -27,19 +27,24 @@ data class ReportState(
     val attempts: Int = 0,
     val lastError: String? = null,
     /**
-     * Пакет подхвачен при [ReportStore.open], но его отпечаток нельзя посчитать или манифест
-     * нельзя прочитать. Такая запись остаётся в списке (`isCorrupt` в `StoredReport` — для
-     * UI), но не отправляется: [ReportStore.pendingOldestFirst] её пропускает, иначе один
-     * битый файл на диске стопорит очередь для всех остальных `pending`. Default `false`
-     * держит старый `state.json` читаемым — там этого поля не было.
+     * The package was picked up by [ReportStore.open] but its digest or manifest can't be read.
+     * It stays in the list (`isCorrupt` in `StoredReport`, for the UI) but is never sent:
+     * [ReportStore.pendingOldestFirst] skips it, otherwise one broken file would block the queue
+     * for every other `pending` report. Defaults to `false` so older `state.json` files still parse.
      */
     val corrupt: Boolean = false,
     /**
-     * Десктоп отказал окончательно (`packageReject` без повтора): отчёт остаётся `pending` с
-     * причиной в [lastError], но автоматический проход очереди его больше не берёт — иначе
-     * пакет (до сотен МБ) уходил бы заново на каждом подключении. Повтор — только по кнопке
-     * «Отправить снова» ([ReportStore.clearRejected]). Default `false` держит старый
-     * `state.json` читаемым — там этого поля не было.
+     * The desktop rejected the package for good (`packageReject` without retry): the report stays
+     * `pending` with the reason in [lastError], but automatic queue passes skip it, otherwise a
+     * package of up to hundreds of MB would be resent on every connection. Retry only on user
+     * request ([ReportStore.clearRejected]). Defaults to `false` so older `state.json` files still parse.
      */
     val rejected: Boolean = false,
+    /**
+     * The desktop (room code, else server host) the SDK was paired with when a package naming a
+     * project (`ReportManifest.projectId`) was built; `null` when it names none. The project id
+     * means something only to that desktop, and an older one rejects the field: delivered to any
+     * other desktop, the package goes without it. Defaults to `null` so older `state.json` files still parse.
+     */
+    val projectRoom: String? = null,
 )

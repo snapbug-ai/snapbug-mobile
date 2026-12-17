@@ -9,11 +9,6 @@ import java.io.File
  * bound app [Context] and serializes it to the `prefs.json` report-file format
  * (see [prefsToJson]).
  *
- * This mirrors the enumeration logic of the (dormant) SharedPreferences
- * inspector plugin (`SnapbugSharedPreferenceDataSourceAndroid.getSharedPreferences()`
- * in `:snapbug`) but is a standalone copy — debug-feedback (`mobileMain`) does not depend
- * on that module's internals.
- *
  * Best-effort: returns `null` if no app [Context] is currently bound (SDK not
  * initialised) or if there are no shared_prefs files to report. Never throws —
  * any per-file read failure is skipped rather than aborting the whole snapshot.

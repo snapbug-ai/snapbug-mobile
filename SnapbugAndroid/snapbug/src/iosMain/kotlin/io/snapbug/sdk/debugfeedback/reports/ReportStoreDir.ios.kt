@@ -17,7 +17,7 @@ internal actual fun reportStoreDir(): Path {
     }
     val dir = checkNotNull(base.URLByAppendingPathComponent("snapbug/reports", isDirectory = true))
     fm.createDirectoryAtURL(dir, withIntermediateDirectories = true, attributes = null, error = null)
-    // Вне iCloud-бэкапа: отчёты — отладочные данные, в облако им незачем.
+    // Excluded from iCloud backup: reports are debug data, no reason for them to be in the cloud.
     dir.setResourceValue(NSNumber(bool = true), forKey = NSURLIsExcludedFromBackupKey, error = null)
     return Path(checkNotNull(dir.path))
 }

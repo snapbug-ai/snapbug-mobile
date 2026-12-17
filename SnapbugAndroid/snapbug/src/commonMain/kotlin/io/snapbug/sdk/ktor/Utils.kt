@@ -34,25 +34,23 @@ internal fun HttpResponse.cloneWithBody(newBody: ByteReadChannel): HttpResponse 
 internal suspend fun extractAndReplaceRequestBody(request: HttpRequestBuilder): String? {
     val originalBody = request.body
 
-    // If it's already a type that can be read multiple times (e.g., a String), no problem.
+    // Byte-array content can be read multiple times as is.
     if (originalBody is OutgoingContent.ByteArrayContent) {
         return originalBody.bytes().decodeToString()
     }
 
-    // If it's a data stream, we need to read and replace it.
+    // A stream can be read only once: consume it and put a re-readable copy back.
     if (originalBody is OutgoingContent.ReadChannelContent) {
         val bytes = originalBody.readFrom().toByteArray()
         val bodyString = bytes.decodeToString()
 
-        // We replace the original body with a new one that contains the bytes we just read.
-        // We create a new OutgoingContent that can be read again.
         request.setBody(ByteArrayContent(bytes))
 
         return bodyString
     }
 
     return when (originalBody) {
-        is OutgoingContent.WriteChannelContent -> null // Still complex to handle
+        is OutgoingContent.WriteChannelContent -> null
         is OutgoingContent.NoContent -> null
         else -> originalBody?.toString()
     }

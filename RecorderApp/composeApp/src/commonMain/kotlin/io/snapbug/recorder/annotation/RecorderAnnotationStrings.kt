@@ -65,8 +65,7 @@ fun rememberRecorderAnnotationStrings(): AnnotationScreenStrings {
  * Confirm label for the annotation editor's bottom bar.
  *
  * The bar is supplied by the caller (androidApp), which cannot read composeApp's
- * generated `Res` — it is internal to that module. Exposing the one string it needs
- * here keeps the label localized instead of the hardcoded "Done" it used to be.
+ * generated `Res` — it is internal to that module, so the one string it needs is exposed here.
  */
 @Composable
 fun rememberAnnotationDoneLabel(): String = stringResource(Res.string.annotation_done)

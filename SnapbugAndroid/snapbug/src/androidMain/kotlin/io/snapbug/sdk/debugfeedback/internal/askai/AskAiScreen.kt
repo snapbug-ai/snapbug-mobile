@@ -26,8 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -98,9 +96,9 @@ import java.io.File
 private val BANNER_HEIGHT = 44.dp
 
 /**
- * Чат с агентом Flow на компьютере (тот же, что в «Чатах» Snapbug Fix): демон проксирует
- * запросы в движок и пушит ответ по мере написания ([FlowChatClient]). Чат с телефона — только
- * чтение кода; первое сообщение несёт роль и экран.
+ * Chat with the Flow agent on the computer (the same one as in Snapbug Fix "Chats"): the daemon proxies
+ * requests to the engine and pushes the reply as it is written ([FlowChatClient]). Chat from the phone is
+ * code-reading only; the first message carries the role and the screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,7 +118,7 @@ internal fun AskAiScreen(onBack: () -> Unit, initialScreenshotPath: String? = nu
     val chat by (client?.chat ?: remember { MutableStateFlow(null) }).collectAsState()
     val chats by (client?.chats ?: remember { MutableStateFlow(null) }).collectAsState()
 
-    // Скриншот с экрана аннотаций уходит вложением первого же сообщения; дальше он уже в истории чата.
+    // The screenshot from the annotation screen goes as an attachment of the very first message; after that it's in the chat history.
     var attachedImageBase64 by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(initialScreenshotPath) {
         val path = initialScreenshotPath ?: return@LaunchedEffect
@@ -239,14 +237,14 @@ internal fun AskAiContent(
     onSend: () -> Unit,
     onBack: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
-    /** Пояснение над чатом: отказ демона или «этот чат только для чтения». */
+    /** Note above the chat: a daemon refusal or "this chat is read-only". */
     notice: String? = null,
-    /** Агент отвечает — в шапке «Остановить». */
+    /** The agent is replying — "Stop" in the header. */
     busy: Boolean = false,
     onStop: () -> Unit = {},
-    /** Тап по варианту ответа на вопрос агента. */
+    /** Tap on an answer option for the agent's question. */
     onOption: (String) -> Unit = {},
-    /** Чаты проекта: id → название; `null` в [onOpenChat] — новый чат. */
+    /** Project chats: id → title; `null` in [onOpenChat] — a new chat. */
     history: List<Pair<String, String>> = emptyList(),
     onOpenChat: (String?) -> Unit = {},
 ) {
@@ -409,7 +407,7 @@ private fun EmptyState(modifier: Modifier = Modifier) {
 
 @Composable
 private fun ChatsMenu(history: List<Pair<String, String>>, onOpenChat: (String?) -> Unit) {
-    // Box + DropdownMenu, не ExposedDropdownMenuBox — см. BranchDropdown.
+    // Box + DropdownMenu, not ExposedDropdownMenuBox — see BranchDropdown.
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -511,12 +509,15 @@ private fun ChatBubble(message: ChatMessage, onOption: (String) -> Unit = {}) {
         }
     }
     if (message.options.isNotEmpty()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        // Stacked full width: long options wrap instead of hiding behind a horizontal scroll.
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
             message.options.forEach { option ->
-                FilterChip(selected = false, onClick = { onOption(option) }, label = { Text(option) })
+                FilterChip(
+                    selected = false,
+                    onClick = { onOption(option) },
+                    label = { Text(option, modifier = Modifier.padding(vertical = 6.dp)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

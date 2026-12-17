@@ -15,9 +15,7 @@ kotlin {
 
     // Produces an XCFramework with the SAME module name as the live one (:snapbug), so
     // `import SnapbugSDK` compiles unchanged and a Release configuration can link this one
-    // instead. Without it iOS had no release story at all: CocoaPods/SPM only ever got the live
-    // framework, so an App Store build shipped 31 MB of Compose/Skia AND ran the overlay in
-    // front of real users. Android has had `snapbug-no-op` for exactly this since the start.
+    // instead, keeping Compose/Skia and the overlay out of App Store builds.
     // Built here, not in :snapbug-no-op, because the iOS entry SnapbugDebugFeedbackIos lives
     // here — snapbug-lite replaces it with its own over the same core no-op.
     val xcf = org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFrameworkConfig(project, "SnapbugSDK")
@@ -35,10 +33,6 @@ kotlin {
             dependencies {
                 api(project(":snapbug-no-op"))
                 api(project(":annotation"))
-//                api(project(":files-no-op"))
-//                api(project(":sharedprefs-no-op"))
-//                api(project(":datastores-no-op"))
-//                api(project(":tables-no-op"))
             }
         }
 

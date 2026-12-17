@@ -36,9 +36,9 @@ public enum Snapbug {
         /// Host of the Snapbug Desktop app. Use your Mac's LAN IP for physical devices,
         /// or `nil` / `"localhost"` for simulators.
         public var serverHost: String?
-        /// Project key (`sb_pub_…`, from the desktop's project settings — the same key as the
-        /// release inbox). With it the phone joins its project's lobby and connects to whichever
-        /// desktop claimed it, without QR or code. `nil` — pairing as before.
+        /// Project key (`sb_pub_…`, from the desktop's project settings). With it the phone joins
+        /// its project's lobby and connects to whichever desktop claimed it, without QR or code.
+        /// `nil` — pair by QR or room code.
         public var projectKey: String?
         /// Your organization's own relay (self-hosted Snapbug, e.g. `"snapbug.corp.example:443"`).
         /// A typed room code and the project lobby then go only there, never to the public
@@ -103,17 +103,15 @@ public enum Snapbug {
     @MainActor
     public static func start(config: Config = Config()) {
         #if SNAPBUG_LITE
-        // Snapbug-lite (release): no inspector, no overlay, no debug-menu shortcut — only the
-        // shake → report sheet → cloud inbox path, all of it in the lite framework's Kotlin
-        // (the same SnapbugDebugFeedbackIos entry a Compose Multiplatform app calls). The key is
-        // Info.plist SnapbugKey; config.projectKey stands in when the plist has none.
+        // Snapbug-lite (release): no inspector, no overlay, no shortcut — only
+        // shake → report sheet → cloud inbox. The key is Info.plist SnapbugKey;
+        // config.projectKey stands in when the plist has none.
         let info = Bundle.main.infoDictionary ?? [:]
         if config.enabled, info["SnapbugKey"] == nil, let key = config.projectKey {
             _ = SnapbugLiteIos.shared.start(ingestKey: key, serverUrl: info["SnapbugServer"] as? String)
         }
         SnapbugDebugFeedbackIos.shared.start(config: debugFeedbackConfig(config))
         #else
-        // Step 1: Initialize the core SDK with all plugins
         SnapbugConfigurationKt.startSnapbug(
             context: SnapbugContext(),
             block: { sdkConfig in
@@ -139,14 +137,12 @@ public enum Snapbug {
             }
         )
 
-        // Step 2: Start the debug feedback overlay
         SnapbugDebugFeedbackIos.shared.start(config: debugFeedbackConfig(config))
 
         // start() usually runs inside SwiftUI's App.init(), i.e. before the app finishes
         // launching. Assigning UIApplication.shared.shortcutItems that early is silently
         // dropped by UIKit, so the "Snapbug" quick action never appears. Defer the write to
-        // the next main-runloop turn — by then didFinishLaunching has run and SpringBoard
-        // picks the item up. Idempotent, so a later re-run is harmless.
+        // the next main-runloop turn, after didFinishLaunching.
         let shouldRegister = config.enabled && config.registerHomeScreenShortcut
         DispatchQueue.main.async {
             if shouldRegister {
@@ -164,7 +160,6 @@ public enum Snapbug {
     /// No-op build: does nothing.
     @MainActor
     public static func report() {
-        // Both lite and the full SDK open the report sheet here (SNA-268: the bubble has no menu).
         openMenu()
     }
 
@@ -225,8 +220,7 @@ public enum Snapbug {
             userInfo: nil
         )
         var items = UIApplication.shared.shortcutItems ?? []
-        // Idempotent: drop any prior Snapbug item, then append — keeps other apps'
-        // shortcuts intact and avoids duplicates on repeated start().
+        // Replace only our item: keeps the app's other shortcuts and avoids duplicates.
         items.removeAll { $0.type == openMenuShortcutType }
         items.append(item)
         UIApplication.shared.shortcutItems = items

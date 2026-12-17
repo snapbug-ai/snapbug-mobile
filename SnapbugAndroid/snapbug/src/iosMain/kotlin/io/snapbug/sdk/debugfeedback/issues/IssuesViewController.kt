@@ -25,7 +25,7 @@ import io.snapbug.sdk.debugfeedback.reports.SHARE_DIR_NAME
 import io.snapbug.reportcore.StoredReport
 import io.snapbug.sdk.debugfeedback.reports.connectedFlowOf
 import io.snapbug.sdk.debugfeedback.reports.writeForShare
-import io.snapbug.sdk.debugfeedback.video.toNSData
+import io.snapbug.sdk.debugfeedback.internal.toNSData
 import io.snapbug.sdk.SnapbugLogger
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ObjCAction
@@ -51,14 +51,12 @@ import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.UIKit.*
 
 /**
- * iOS-список отчётов, двойник Android `IssuesScreen`: пакеты `.snapbug` из [ReportsRuntime].
- * Экран ничего не отправляет сам: «Отправить» запускает проход очереди ([ReportsEngine.resend]),
- * статусы пишет очередь, список обновляется из [ReportsEngine.listing]. SDK не запущен —
- * список пуст. Строки рисуются вручную в scroll view — как и остальной iOS-оверлей: источник
- * данных UITableView потребовал бы реализации ObjC-протокола без выигрыша на таких размерах.
+ * iOS report list, the twin of Android `IssuesScreen`. The screen never sends anything itself:
+ * "Send" triggers a queue pass ([ReportsEngine.resend]) and the list follows [ReportsEngine.listing].
+ * Rows are drawn by hand in a scroll view: a UITableView data source would need an ObjC protocol
+ * implementation for no gain at these sizes.
  *
- * Всё, что трогает UIKit, идёт на главном потоке ([scope] — `Dispatchers.Main`); чтение и
- * удаление в хранилище — на `Dispatchers.IO`.
+ * UIKit work runs on the main thread ([scope] is `Dispatchers.Main`); store I/O on `Dispatchers.IO`.
  */
 internal class IssuesViewController(
     private val onBack: () -> Unit,
@@ -66,25 +64,24 @@ internal class IssuesViewController(
 
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    /** Запущенный движок отчётов; `null` — SDK ещё не запущен (появится позже — экран увидит). */
+    /** `null` until the SDK starts; the screen picks the engine up when it appears. */
     private var engine: ReportsEngine? = null
     private var listing: ReportListing? = null
     private val reports: List<StoredReport> get() = listing?.reports.orEmpty()
     private var isConnected: Boolean = false
-    /** Этап Flow доставленных отчётов: список задач демона + живые runUpdate поверх. */
     private var flowStatuses: Map<String, String?> = emptyMap()
     private val liveStatuses = mutableMapOf<String, String>()
     private var openRun: RunViewController? = null
     /**
-     * Копия для «Поделиться» в работе (пакет до 1 ГиБ копируется секунды). Новый share в это
-     * время игнорируется: иначе он вычистил бы каталог копий из-под первого, и тот отдал бы
-     * наружу удалённый файл. Только главный поток.
+     * A "Share" copy in progress (a package up to 1 GiB takes seconds to copy). A new share during
+     * that time is ignored: otherwise it would wipe the copies directory from under the first one,
+     * and that one would hand out a deleted file. Main thread only.
      */
     private var shareInProgress = false
 
     /**
-     * Декодированные миниатюры по id отчёта: пакет неизменяем, поэтому миниатюра декодируется
-     * один раз, а не на каждую перерисовку списка. `null` — миниатюры нет или она не читается.
+     * Decoded thumbnails by report id. Packages are immutable, so each is decoded once rather than
+     * on every redraw. `null` means there is no thumbnail or it can't be read.
      */
     private val thumbnails = mutableMapOf<String, UIImage?>()
 
@@ -148,10 +145,10 @@ internal class IssuesViewController(
     }
 
     /**
-     * Подписки экрана. Движок берётся из [ReportsRuntime.engineState], а не один раз: рантайм
-     * может запуститься, пока экран открыт. Список перечитывается сам после каждого изменения;
-     * [ReportsEngine.refresh] здесь — на случай, если хранилище поменялось без движка, пока
-     * экран был закрыт. Подключение — живое, от него зависят точка статуса и кнопка отправки.
+     * Screen subscriptions. The engine is taken from [ReportsRuntime.engineState], not once: the runtime
+     * may start while the screen is open. The list re-reads itself after every change;
+     * [ReportsEngine.refresh] here covers the case where the store changed without the engine while
+     * the screen was closed. Connection is live; the status dot and the send button depend on it.
      */
     private fun observe() {
         scope.launch {
@@ -172,7 +169,7 @@ internal class IssuesViewController(
         scope.launch {
             connectedFlowOf(current = { Snapbug.instance }, stateOf = { it.connectionState }).collect { connected ->
                 isConnected = connected
-                // Список задач — этапы Flow; заодно подписывает устройство на живые runUpdate.
+                // Also subscribes the device to live runUpdate.
                 if (connected) plugin()?.requestTasks()
                 statusDot.backgroundColor = if (connected) SnapbugStatusConnected else SnapbugStatusDisconnected
                 renderRows()
@@ -246,7 +243,6 @@ internal class IssuesViewController(
         scrollView.setContentSize(CGSizeMake(width, y))
     }
 
-    /** «Мало места, есть неотправленные»: новые отчёты могут вытеснить старые неотправленные. */
     private fun buildLowSpaceBanner(y: Double, bannerWidth: Double): UIView =
         UILabel(frame = CGRectMake(12.0, y, bannerWidth, BANNER_HEIGHT)).apply {
             text = "ⓘ ${Strings.issuesLowSpaceWithPending}"
@@ -276,7 +272,6 @@ internal class IssuesViewController(
         }
         row.addSubview(thumb)
         if (thumbImage == null) {
-            // Без миниатюры (нет согласия на скриншоты, пакет не читается) — заглушка по типу.
             val placeholder = UILabel(frame = CGRectMake(8.0, 8.0, 56.0, 56.0)).apply {
                 text = if (isVideo) "🎬" else "📷"
                 font = UIFont.systemFontOfSize(20.0)
@@ -295,7 +290,6 @@ internal class IssuesViewController(
         }
         row.addSubview(title)
 
-        // Тап по доставленному отчёту — его прогон: вопросы, гейты, менеджер.
         if (showsFlowStage(report)) {
             val open = UIButton.buttonWithType(UIButtonTypeCustom) as UIButton
             open.setFrame(CGRectMake(0.0, 0.0, 76.0 + textWidth, ROW_HEIGHT))
@@ -313,7 +307,6 @@ internal class IssuesViewController(
         row.addSubview(subtitle)
 
         val badge = reportBadge(report)
-        // Доставленный отчёт показывает этап Flow, недоставленный — доставку (как на Android).
         val stage = if (showsFlowStage(report)) flowStage(liveStatuses[report.reportId] ?: flowStatuses[report.reportId]) else null
         val colors = if (stage != null) flowStageColors(stage) else badgeColors(badge.kind)
         val badgeLabel = UILabel().apply {
@@ -333,7 +326,6 @@ internal class IssuesViewController(
         badgeLabel.setFrame(CGRectMake(76.0, 49.0, badgeWidth, 18.0))
         row.addSubview(badgeLabel)
 
-        // Локализованная причина неудачной отправки — рядом с бейджем, без сырого текста ошибки.
         badge.detail?.let { detail ->
             val detailX = 76.0 + badgeWidth + 6.0
             val detailLabel = UILabel(frame = CGRectMake(detailX, 49.0, maxOf(0.0, 76.0 + textWidth - detailX), 18.0)).apply {
@@ -345,7 +337,7 @@ internal class IssuesViewController(
             row.addSubview(detailLabel)
         }
 
-        // Отправка — только отчёту, который очередь действительно отправит: pending и читаемому.
+        // Only for reports the queue will actually send: pending and readable.
         if (!report.isDamaged) {
             val canSend = isConnected && canResend(report)
             val send = UIButton.buttonWithType(UIButtonTypeSystem) as UIButton
@@ -366,7 +358,6 @@ internal class IssuesViewController(
             row.addSubview(send)
         }
 
-        // «Поделиться»: меню из доступных действий — файл отчёта целиком и/или скриншот.
         if (shareActions(report).isNotEmpty()) {
             val share = UIButton.buttonWithType(UIButtonTypeSystem) as UIButton
             share.setImage(UIImage.systemImageNamed("square.and.arrow.up"), forState = UIControlStateNormal)
@@ -381,7 +372,7 @@ internal class IssuesViewController(
             row.addSubview(share)
         }
 
-        // Отчёт в отправке удалять нельзя: пакет сейчас читает очередь.
+        // A report being sent can't be deleted: the queue is reading the package right now.
         val deletable = canDelete(report)
         val delete = UIButton.buttonWithType(UIButtonTypeSystem) as UIButton
         delete.setTitle("✕", forState = UIControlStateNormal)
@@ -403,7 +394,6 @@ internal class IssuesViewController(
         return row
     }
 
-    /** Миниатюра из пакета (`StoredReport.thumbnail`), декодированная один раз на отчёт. */
     private fun thumbnailFor(report: StoredReport): UIImage? {
         if (thumbnails.containsKey(report.reportId)) return thumbnails[report.reportId]
         val image = report.thumbnail?.takeIf { it.isNotEmpty() }?.let { UIImage(data = it.toNSData()) }
@@ -432,26 +422,26 @@ internal class IssuesViewController(
         openRun = null
     }
 
-    /** Отменяет подписки экрана и незавершённое удаление, иначе они удерживали бы закрытый экран. */
+    /** Cancels screen subscriptions and a pending delete; otherwise they'd keep the closed screen alive. */
     fun dispose() {
         openRun?.dispose()
         scope.cancel()
     }
 
-    /** Отчёт уже `pending`: пересборки нет, только проход очереди (при подключении). */
+    /** The report is already `pending`: no rebuild, only a queue pass (when connected). */
     @ObjCAction
     fun sendTapped(sender: UIButton) {
         val current = engine ?: return
         val report = reports.getOrNull(sender.tag.toInt()) ?: return
         sender.enabled = false
-        // Связь пропала между кадром и нажатием: статус не изменится, и без перерисовки кнопка осталась бы серой.
+        // Connection dropped between the frame and the tap: the status won't change, and without a redraw the button would stay grey.
         if (!current.resend(report.reportId)) renderRows()
     }
 
     /**
-     * Меню «Поделиться» (action sheet) из действий [shareActions]. Якорь для iPad-поповеров
-     * запоминается в координатах [view] в момент нажатия: строки перерисовываются при каждом
-     * изменении списка, и сама кнопка к моменту показа может быть уже снята с экрана.
+     * "Share" menu (action sheet) built from [shareActions]. The anchor for iPad popovers is
+     * remembered in [view] coordinates at tap time: rows are redrawn on every list change,
+     * and the button itself may already be gone from the screen by the time the menu shows.
      */
     @ObjCAction
     fun shareTapped(sender: UIButton) {
@@ -483,8 +473,8 @@ internal class IssuesViewController(
     }
 
     /**
-     * Подтверждение перед отдачей пакета наружу: в нём исходные скриншоты и данные, согласие на
-     * которые давалось для десктопа ([packageShareWarning]).
+     * Confirmation before handing the package out: it contains the original screenshots and data
+     * that consent was given for the desktop ([packageShareWarning]).
      */
     private fun confirmSharePackage(current: ReportsEngine, report: StoredReport, anchor: CValue<CGRect>) {
         val alert = UIAlertController.alertControllerWithTitle(
@@ -502,9 +492,9 @@ internal class IssuesViewController(
     }
 
     /**
-     * Копия пакета в `NSTemporaryDirectory()/snapbug_share/` (потоково, на IO-диспетчере движка)
-     * и системное окно с файлом `sb_*.zip` ([sharedPackageFileName]). Сам пакет наружу не отдаётся: очередь может
-     * удалить его после доставки.
+     * Copies the package to `NSTemporaryDirectory()/snapbug_share/` and shares the copy as `sb_*.zip`
+     * ([sharedPackageFileName]). The package itself is never handed out: the queue may delete it
+     * after delivery.
      */
     private fun sharePackage(current: ReportsEngine, reportId: String, anchor: CValue<CGRect>) {
         launchShare {
@@ -513,7 +503,7 @@ internal class IssuesViewController(
         }
     }
 
-    /** Картинка без раскрытия размытого ([shareableScreenshotPath]) — файлом JPEG. */
+    /** The image without unblurring ([shareableScreenshotPath]), as a JPEG file. */
     private fun shareScreenshot(current: ReportsEngine, report: StoredReport, anchor: CValue<CGRect>) {
         val entryPath = shareableScreenshotPath(report) ?: return
         launchShare {
@@ -562,8 +552,8 @@ internal class IssuesViewController(
     }
 
     /**
-     * На iPad action sheet и окно «Поделиться» показываются поповером, и без источника UIKit
-     * бросает исключение. Источник — [view] с прямоугольником нажатой кнопки.
+     * On iPad the action sheet and the "Share" sheet are shown as popovers, and without a source UIKit
+     * throws. The source is [view] with the tapped button's rect.
      */
     private fun anchorPopover(controller: UIViewController, anchor: CValue<CGRect>) {
         controller.popoverPresentationController?.let { popover ->
@@ -573,8 +563,8 @@ internal class IssuesViewController(
     }
 
     /**
-     * `false` от [ReportsEngine.delete] — отчёт ушёл в отправку между кадром и нажатием:
-     * список сам покажет «отправляется», удалять нечего.
+     * `false` from [ReportsEngine.delete] means the report went to sending between the frame and the
+     * tap: the list will show "sending" by itself, nothing to delete.
      */
     @ObjCAction
     fun deleteTapped(sender: UIButton) {
@@ -583,18 +573,16 @@ internal class IssuesViewController(
         sender.enabled = false
         scope.launch {
             val deleted = withContext(Dispatchers.IO) { current.delete(report.reportId) }
-            // Удалённый отчёт уберёт перечитанный список; неудалённому вернуть кнопку.
+            // A deleted report disappears with the re-read list; for one not deleted, restore the button.
             if (!deleted) renderRows()
         }
     }
 }
 
-/** Каталог копий для «Поделиться»: `NSTemporaryDirectory()/snapbug_share`. */
 private fun shareDir(): Path = Path(NSTemporaryDirectory(), SHARE_DIR_NAME)
 
 private class BadgeColors(val content: UIColor, val container: UIColor)
 
-/** Цвета этапа Flow — как у Android `flowStageColor`; акцент — там, где ход за человеком. */
 private fun flowStageColors(stage: FlowStage): BadgeColors = when (stage) {
     FlowStage.DONE -> BadgeColors(SnapbugStatusSent, SnapbugStatusSentContainer)
     FlowStage.INBOX, FlowStage.IN_PROGRESS -> BadgeColors(SnapbugStatusLocal, SnapbugStatusLocalContainer)
@@ -604,7 +592,6 @@ private fun flowStageColors(stage: FlowStage): BadgeColors = when (stage) {
         BadgeColors(UIColor.secondaryLabelColor, UIColor.tertiarySystemFillColor)
 }
 
-/** Цвета бейджа по виду — те же токены, что у Android `DeliveryBadge`. */
 private fun badgeColors(kind: ReportBadgeKind): BadgeColors = when (kind) {
     ReportBadgeKind.SENT -> BadgeColors(SnapbugStatusSent, SnapbugStatusSentContainer)
     ReportBadgeKind.SENDING, ReportBadgeKind.ON_DEVICE -> BadgeColors(SnapbugStatusLocal, SnapbugStatusLocalContainer)

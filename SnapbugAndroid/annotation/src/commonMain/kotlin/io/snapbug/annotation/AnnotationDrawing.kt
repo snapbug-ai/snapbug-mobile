@@ -18,7 +18,6 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Drawing constants
 internal const val MIN_DRAG_DISTANCE = 20f
 internal const val ARROW_HEAD_LENGTH = 24f
 internal val ARROW_HEAD_ANGLE = kotlin.math.PI / 6.4 // ~28 degrees
@@ -33,7 +32,7 @@ internal const val ARROW_TAP_THRESHOLD = 40f
  */
 internal const val HALO_WIDTH_RATIO = 2f
 
-/** Halo ratio for the selected arrow on the canvas — replaces the old colored glow. */
+/** Halo ratio for the selected arrow on the canvas. */
 internal const val SELECTED_HALO_WIDTH_RATIO = 3.5f
 
 /** Halo shaft width for an arrow drawn with [strokeWidth]. */
@@ -47,9 +46,9 @@ internal fun haloHeadOutlineWidthFor(strokeWidth: Float, ratio: Float = HALO_WID
     haloWidthFor(strokeWidth, ratio) - strokeWidth
 
 /**
- * The one color every new mark is drawn in (design token `annotation.mark`). The screen has no
- * color picker any more: a single bright red reads on almost any screenshot, and the white
- * [AnnotationMarkHaloColor] ring keeps it readable on the rest.
+ * The one color every new mark is drawn in (design token `annotation.mark`): a single bright red
+ * reads on almost any screenshot, and the white [AnnotationMarkHaloColor] ring keeps it readable
+ * on the rest.
  */
 internal val AnnotationMarkColor: Color = SnapbugAnnotationColors.mark
 
@@ -57,7 +56,7 @@ internal val AnnotationMarkColor: Color = SnapbugAnnotationColors.mark
 internal val AnnotationMarkHaloColor: Color = SnapbugAnnotationColors.markHalo
 
 /**
- * Color a mark is drawn in: its own `colorArgb` (old drafts, re-opened reports keep theirs),
+ * Color a mark is drawn in: its own `colorArgb` (older drafts and reports carry one),
  * or [AnnotationMarkColor] when it carries none (`0`).
  */
 internal fun markColorOf(annotation: Annotation): Color =
@@ -93,7 +92,7 @@ internal val badgeTextStyle = TextStyle(
  * Draw an annotation converting from image-space to canvas-space using the mapping.
  *
  * An arrow is drawn twice: first in [haloColor] ([haloWidthFor] wide shaft plus a
- * [haloHeadOutlineWidthFor] outline round the head), then in its own [color] on top — a contrast ring instead of the old colored glow.
+ * [haloHeadOutlineWidthFor] outline round the head), then in its own [color] on top.
  * `haloColor = null` skips the ring.
  */
 internal fun DrawScope.drawAnnotationMapped(

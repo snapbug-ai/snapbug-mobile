@@ -20,7 +20,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * System back with the «Данные к отчёту» sheet open closes the sheet; it must not reach the
+ * System back with the "Report data" sheet open closes the sheet; it must not reach the
  * Activity (AnnotationActivity would finish and the draft would be lost).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -73,9 +73,9 @@ class ReportDataSheetBackTest {
     }
 
     /**
-     * Редактор поверх шторки (SNA-268): Back при открытом листе «Данные к отчёту» закрывает
-     * лист и не отменяет правку; следующий Back — уже отмена правки. Раньше BackHandler отмены
-     * стоял после редактора и перехватывал Back всегда — отметки пропадали.
+     * Editor over the sheet (SNA-268): Back with the "Report data" sheet open closes the
+     * sheet and does not cancel the edit; the next Back cancels the edit. Previously the cancel
+     * BackHandler came after the editor and always intercepted Back, so the marks were lost.
      */
     @Test
     fun `editor over the sheet - back closes the data sheet first, then cancels the edit`() {

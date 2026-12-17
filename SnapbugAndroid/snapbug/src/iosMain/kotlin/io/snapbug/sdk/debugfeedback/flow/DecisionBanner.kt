@@ -17,10 +17,10 @@ import platform.Foundation.NSTimer
 import platform.UIKit.*
 
 /**
- * «Нужно ваше решение» на iOS (SNA-228): баннер сверху по [FlowDecisions.needed], тап — экран
- * прогона задачи ([RunViewController]), где отвечают на вопросы и принимают план. Системных
- * уведомлений нет: они потребовали бы у хоста разрешения, а баннер виден, пока приложение открыто;
- * пропущенное решение демон дошлёт при следующем подключении.
+ * Top banner shown while a run on the user's report awaits a decision ([FlowDecisions.needed]);
+ * a tap opens the run screen ([RunViewController]) to answer questions and accept the plan. Not a
+ * system notification, so the host needs no notification permission; a missed decision is
+ * re-sent on the next connection.
  */
 internal object DecisionBanner {
     private var started = false
@@ -28,7 +28,7 @@ internal object DecisionBanner {
     private var runWindow: UIWindow? = null
     private var hideTimer: NSTimer? = null
 
-    /** С главного потока. */
+    /** On the main thread. */
     fun start() {
         if (started) return
         started = true

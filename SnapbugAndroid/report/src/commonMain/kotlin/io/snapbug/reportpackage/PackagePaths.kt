@@ -1,9 +1,8 @@
 package io.snapbug.reportpackage
 
 /**
- * Белый список путей внутри пакета. Всё, чего здесь нет, читатель отклоняет, поэтому
- * отдельные проверки на `..`, абсолютные пути и обратные слэши не нужны: такие имена
- * просто не совпадают ни с одним разрешённым.
+ * Allowlist of paths inside a package. The reader rejects anything not listed here, so no
+ * separate checks for `..`, absolute paths or backslashes are needed: such names never match.
  */
 object PackagePaths {
     const val MANIFEST = "manifest.json"
@@ -20,7 +19,7 @@ object PackagePaths {
 
     const val MAX_SCREENSHOTS = 64
 
-    /** Клипы голоса экрана аннотации — по одному на отметку (спека v2). */
+    /** Annotation voice clips, one per mark. */
     const val MAX_VOICE_CLIPS = 64
 
     private val FIXED = setOf(
@@ -28,12 +27,12 @@ object PackagePaths {
         EXTRA_PREFS, EXTRA_ANALYTICS, EXTRA_NETWORK, EXTRA_LOGS,
     )
 
-    // Без ведущих нулей: у одного скриншота ровно одно имя, иначе "0.jpg" и "00.jpg"
-    // дали бы два разных пути к одному индексу.
+    // No leading zeros: each screenshot has exactly one name, otherwise "0.jpg" and "00.jpg"
+    // would be two paths to the same index.
     private val SCREENSHOT = Regex("""screenshots/(0|[1-9][0-9]?)(\.annotated)?\.jpg""")
     private val REPORT_ID = Regex("""[A-Za-z0-9._-]{1,128}""")
 
-    // Как у скриншотов: без ведущих нулей, у клипа ровно одно имя.
+    // Same as screenshots: no leading zeros, one name per clip.
     private val VOICE_CLIP = Regex("""voice/(0|[1-9][0-9]?)\.m4a""")
 
     fun screenshot(index: Int): String {
@@ -60,6 +59,6 @@ object PackagePaths {
     fun isAllowed(path: String): Boolean =
         path in FIXED || screenshotIndex(path) != null || voiceClipIndex(path) != null
 
-    /** `reportId` становится именем файла и каталога на обеих сторонах. */
+    /** `reportId` becomes a file and directory name on both sides. */
     fun isValidReportId(id: String): Boolean = REPORT_ID.matches(id) && id != "." && id != ".."
 }

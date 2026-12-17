@@ -19,7 +19,7 @@ class FlowDecisionWatcherTest {
     @Test
     fun `own waiting run is announced once per gate`() {
         assertEquals(DecisionNeeded("mine", "gate1", "Посмотрите план", "Кнопка не жмётся"), watcher.onEvent(update("mine", "gate1")))
-        // Демон досылает ждущие прогоны при каждом подключении — второй раз не беспокоим.
+        // The desktop re-sends waiting runs on every connect; don't notify twice.
         assertNull(watcher.onEvent(update("mine", "gate1")))
         assertEquals("gate2", watcher.onEvent(update("mine", "gate2"))?.gate)
         assertEquals(setOf("mine"), watcher.waiting)

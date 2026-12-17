@@ -1,5 +1,6 @@
 package io.snapbug.recorder.auth
 
+import io.snapbug.recorder.platform.isDebugBuild
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
+import io.snapbug.recorder.designsystem.RecorderButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +64,7 @@ fun LoginScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(Res.string.login_back),
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -75,6 +77,7 @@ fun LoginScreen(
         Text(
             text = stringResource(Res.string.login_title),
             style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
@@ -88,29 +91,30 @@ fun LoginScreen(
         )
         Spacer(Modifier.height(24.dp))
 
-        EnvironmentDropdown(
-            selected = RelayEnvironment.current,
-            onSelected = { RelayEnvironment.current = it },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(16.dp))
+        // Dev is for us; release builds stay on production.
+        if (isDebugBuild) {
+            EnvironmentDropdown(
+                selected = RelayEnvironment.current,
+                onSelected = { RelayEnvironment.current = it },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+        }
 
         if (supabase != null) {
             val googleSignIn = supabase.composeAuth.rememberSignInWithGoogle(
                 onResult = { busy = false },
             )
-            Button(
+            RecorderButton(
+                text = stringResource(Res.string.login_google),
                 onClick = {
                     busy = true
                     googleSignIn.startFlow()
                 },
                 enabled = !busy,
-                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(Res.string.login_google))
-            }
+            )
             Spacer(Modifier.height(12.dp))
         }
 

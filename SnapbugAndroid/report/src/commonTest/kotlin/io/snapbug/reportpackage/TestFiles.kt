@@ -35,7 +35,7 @@ internal fun sampleManifest(reportId: String = "fb-1-abc") = ReportManifest(
     consentCategories = listOf("SCREENSHOT"),
 )
 
-/** Пакет из скриншота, превью и «видео» заданного размера. */
+/** A package with a screenshot, a thumbnail and a "video" of the given size. */
 internal fun writeSamplePackage(dir: Path, videoBytes: Int = 300_000): WrittenPackage {
     val video = Path(dir, "input-video.mp4").apply { writeBytes(ByteArray(videoBytes) { (it % 251).toByte() }) }
     return ReportPackageWriter().write(

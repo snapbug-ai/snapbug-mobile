@@ -68,8 +68,6 @@ private fun CodeBlockView(code: String, language: String?) {
     )
 }
 
-// ── Block parsing ──────────────────────────────────────────────
-
 internal sealed interface Block {
     data class CodeBlock(val code: String, val language: String?) : Block
     data class TextBlock(val annotated: AnnotatedString) : Block
@@ -117,7 +115,6 @@ private fun parseTextBlock(text: String): Block.TextBlock {
 private fun AnnotatedString.Builder.appendMarkdownLine(line: String) {
     val trimmed = line.trimStart()
 
-    // Headers
     when {
         trimmed.startsWith("### ") -> {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 16.sp)) {
@@ -139,14 +136,12 @@ private fun AnnotatedString.Builder.appendMarkdownLine(line: String) {
         }
     }
 
-    // Bullet lists
     if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
         append("  •  ")
         appendInline(trimmed.drop(2))
         return
     }
 
-    // Numbered lists
     val numberedMatch = Regex("^(\\d+)\\.\\s").find(trimmed)
     if (numberedMatch != null) {
         append("  ${numberedMatch.groupValues[1]}.  ")
@@ -156,8 +151,6 @@ private fun AnnotatedString.Builder.appendMarkdownLine(line: String) {
 
     appendInline(line)
 }
-
-// ── Inline formatting ──────────────────────────────────────────
 
 private val inlinePatterns = listOf(
     Regex("`([^`]+)`") to InlineStyle.CODE,

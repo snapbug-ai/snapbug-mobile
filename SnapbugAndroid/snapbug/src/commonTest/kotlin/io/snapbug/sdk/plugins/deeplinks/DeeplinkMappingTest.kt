@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 /**
  * Characterization tests for the deeplinks -> remote JSON mapping (protocol shape
- * consumed by SnapbugDesktop). Verifies nested wrapping, parameter mapping and the
+ * consumed by the inspector). Verifies nested wrapping, parameter mapping and the
  * encodeDefaults=false behaviour for nullable label/description.
  */
 class DeeplinkMappingTest {

@@ -117,9 +117,9 @@ internal fun formatAppVersion(name: String?, build: String?): String? {
 
 /**
  * Keeps the platform handlers installed once per process, whatever the number of plugin
- * installs. A handler installed twice chains into itself: on Android every crash was saved
- * twice, and on iOS the NSException handler became its own "previous" handler and recursed
- * until the stack died. A later install only redirects crashes to its own sink.
+ * installs. A handler installed twice chains into itself: on Android every crash is saved
+ * twice, and on iOS the NSException handler becomes its own "previous" handler and recurses
+ * until the stack dies. A later install only redirects crashes to its own sink.
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal object CrashHandlerInstallation {

@@ -109,13 +109,13 @@ object Protocol {
                 const val RequestTaskDetail = "requestTaskDetail"
                 const val RequestTaskImage = "requestTaskImage"
                 const val InstallTask = "installTask"
-                // Кусок APK фикса (режим установки без adb): `{runId, offset, length ≤ 512 КБ}`.
+                // Fix APK chunk (install without adb): `{runId, offset, length ≤ 512 KB}`.
                 const val FixApkRead = "fixApkRead"
                 const val RequestPolicy = "requestPolicy"
-                // Передача пакета `.snapbug` одним файлом (тело — JSON, чанки — бинарные кадры SBP1).
+                // Transfers a `.snapbug` package as one file (body is JSON, chunks are SBP1 binary frames).
                 const val PackageOffer = "packageOffer"
                 const val PackageEnd = "packageEnd"
-                // Чат и прогоны Flow с телефона (демон проксирует в движок, см. FlowMobileHandler).
+                // Chat and fix runs from the phone, proxied by the desktop.
                 const val ChatList = "chatList"
                 const val ChatOpen = "chatOpen"
                 const val ChatSend = "chatSend"
@@ -123,8 +123,15 @@ object Protocol {
                 const val RunOpen = "runOpen"
                 const val RunAnswer = "runAnswer"
                 const val RunGate = "runGate"
+                // Start a fix run for a report from the phone: `{taskId, autopilot}`; dismiss: `{taskId}`.
+                const val RunStart = "runStart"
+                const val RunDismiss = "runDismiss"
                 const val ManagerSend = "managerSend"
                 const val ManagerResolve = "managerResolve"
+                // Project picker on the phone: list `{requestId}` -> `projectListResponse`;
+                // move an issue `{requestId, taskId, projectId}` -> `flowResult`.
+                const val ProjectList = "projectList"
+                const val IssueSetProject = "issueSetProject"
             }
         }
 
@@ -228,8 +235,8 @@ object Protocol {
             const val Plugin = "debugFeedback"
 
             object Method {
-                // Result of an on-inspector voice-note transcription (Whisper on the daemon).
-                // Correlated to the pending request via requestId; recognition never runs on-device.
+                // Voice-note transcription result from the desktop (never runs on-device),
+                // matched to the pending request by requestId.
                 const val TranscribeResult = "transcribeResult"
                 const val BuildsResponse = "buildsResponse"
                 const val BuildDetailResponse = "buildDetailResponse"
@@ -238,14 +245,14 @@ object Protocol {
                 const val TaskDetailResponse = "taskDetailResponse"
                 const val TaskImageResponse = "taskImageResponse"
                 const val InstallProgress = "installProgress"
-                // Ответ на `fixApkRead`: `{runId, offset, data: base64, error?}`.
+                // Reply to `fixApkRead`: `{runId, offset, data: base64, error?}`.
                 const val FixApkData = "fixApkData"
                 const val Policy = "policy"
-                // Ответы десктопа на передачу пакета `.snapbug`.
+                // Desktop replies to a `.snapbug` package transfer.
                 const val PackageAccept = "packageAccept"
                 const val PackageAck = "packageAck"
                 const val PackageReject = "packageReject"
-                // Чат и прогоны Flow на телефоне: ответы на запросы и пуш событий движка.
+                // Replies to chat/run requests and pushed run events.
                 const val FlowResult = "flowResult"
                 const val ChatListResponse = "chatListResponse"
                 const val ChatSnapshot = "chatSnapshot"
@@ -253,6 +260,8 @@ object Protocol {
                 const val RunSnapshot = "runSnapshot"
                 const val RunUpdate = "runUpdate"
                 const val ManagerUpdate = "managerUpdate"
+                // Reply to `projectList`: `{requestId, projects:[{id, name}]}` (never repository paths).
+                const val ProjectListResponse = "projectListResponse"
             }
         }
     }

@@ -29,10 +29,6 @@ data class AnnotationData(
     val text: String? = null,
 )
 
-// ---------------------------------------------------------------------------
-// Converters
-// ---------------------------------------------------------------------------
-
 private fun Int.toHexColor(): String {
     val r = (this shr 16) and 0xFF
     val g = (this shr 8) and 0xFF
@@ -48,13 +44,10 @@ private fun Int.hexByte(): String {
 /**
  * Normalizes a pixel coordinate into [0..1] image space.
  *
- * Guards against non-finite output: a zero/non-finite divisor OR a non-finite
- * numerator (an upstream Infinity/NaN coordinate, e.g. from a degenerate
- * canvas→image mapping) would yield Infinity/NaN, which crashes
- * kotlinx.serialization because JSON forbids non-finite floating-point values.
- * In any such degenerate case the coordinate collapses to 0f rather than
- * producing garbage that aborts encoding. The contract is absolute: a
- * [NormalizedGeometry] must never hold a non-finite value.
+ * A zero/non-finite divisor or a non-finite coordinate would yield Infinity/NaN,
+ * which crashes kotlinx.serialization (JSON forbids non-finite floats), so such
+ * a coordinate collapses to 0f. A [NormalizedGeometry] must never hold a
+ * non-finite value.
  */
 private fun Float.normalizedBy(dimension: Float): Float {
     if (dimension <= 0f || !dimension.isFinite()) return 0f
@@ -161,10 +154,6 @@ fun AnnotationData.toAnnotation(canvasWidth: Float, canvasHeight: Float): Annota
         )
     }
 }
-
-// ---------------------------------------------------------------------------
-// Export helper
-// ---------------------------------------------------------------------------
 
 /**
  * Converts [annotations] from normalized coordinates to pixel-space [Annotation] objects,

@@ -28,7 +28,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 
-/** Ход установки фикса без adb: загрузка APK с демона и системный установщик. */
+/** Progress of installing a fix build without adb: APK download, then the system installer. */
 internal sealed interface FixApkState {
     val runId: String
 
@@ -36,21 +36,21 @@ internal sealed interface FixApkState {
         val percent: Int get() = if (total <= 0) 0 else (done * 100 / total).toInt()
     }
 
-    /** APK проверен. [installerShown] — установщик уже открывали (сам, один раз). */
+    /** APK verified. [installerShown]: the installer was already opened automatically once. */
     data class Ready(override val runId: String, val file: File, val installerShown: Boolean = false) : FixApkState
 
-    /** Приложению не разрешено ставить APK — пользователь в системных настройках. */
+    /** The app may not install APKs yet; the user is in system settings. */
     data class NeedsPermission(override val runId: String, val file: File) : FixApkState
 
     data class Failed(override val runId: String, val message: String) : FixApkState
 }
 
 /**
- * Установка фикса без adb (`installProgress.mode = "apk"`): APK прогона качается кусками
- * ([FixApkDownloader]) в `cacheDir/snapbug_share/fix-<runId>.apk` — этот каталог отдаёт наружу
- * [io.snapbug.sdk.debugfeedback.platform.SnapbugShareFileProvider], — сверяется по sha256 и
- * открывается системным установщиком. Процессный объект: загрузка переживает поворот экрана и
- * выход из карточки; новый прогон или повторное нажатие отменяют прежнюю.
+ * Installs a fix build without adb (`installProgress.mode = "apk"`): the APK is downloaded in
+ * chunks ([FixApkDownloader]) into `cacheDir/snapbug_share/fix-<runId>.apk` (exposed by
+ * [io.snapbug.sdk.debugfeedback.platform.SnapbugShareFileProvider]), verified by sha256 and
+ * opened with the system installer. Process-wide, so the download survives rotation and leaving
+ * the screen; a new run or a repeated tap cancels the previous one.
  */
 internal object FixApkInstall {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -58,7 +58,7 @@ internal object FixApkInstall {
     val state: StateFlow<FixApkState?> = _state.asStateFlow()
     private var job: Job? = null
 
-    /** Начинает загрузку APK прогона [runId]; повторный вызов для того же прогона — no-op, пока он не упал. */
+    /** Starts downloading the APK of run [runId]; repeated calls for the same run are no-ops unless it failed. */
     @Synchronized
     fun download(context: Context, plugin: SnapbugDebugFeedbackPlugin, runId: String, apk: InstallApk) {
         val current = _state.value
@@ -79,7 +79,6 @@ internal object FixApkInstall {
         }
     }
 
-    /** Новый запрос установки: прежняя загрузка больше не нужна. */
     @Synchronized
     fun reset() {
         job?.cancel()
@@ -88,8 +87,8 @@ internal object FixApkInstall {
     }
 
     /**
-     * Открывает системный установщик для готового APK. Нет разрешения ставить приложения —
-     * открывает его экран в настройках; после возврата карточка зовёт [onResumed].
+     * Opens the system installer for a ready APK. Without permission to install apps it opens
+     * that settings screen instead; the caller must call [onResumed] on return.
      */
     fun openInstaller(context: Context) {
         val file = when (val s = _state.value) {
@@ -120,7 +119,7 @@ internal object FixApkInstall {
         }
     }
 
-    /** Вернулись в карточку: если ждали разрешения и оно дано — сразу к установщику. */
+    /** If we were waiting for the install permission and it is now granted, opens the installer. */
     fun onResumed(context: Context) {
         if (_state.value !is FixApkState.NeedsPermission) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()) {
@@ -129,7 +128,6 @@ internal object FixApkInstall {
     }
 
     private suspend fun fetch(plugin: SnapbugDebugFeedbackPlugin, runId: String, apk: InstallApk, dir: File): File {
-        // Прежние копии каталога (старые APK, файлы «Поделиться») удаляются — как у любой новой копии.
         val (partPath, targetPath) = freshShareTarget(SystemFileSystem, Path(dir.absolutePath), "fix-${safeName(runId)}.apk")
         val part = File(partPath.toString())
         val target = File(targetPath.toString())
@@ -145,18 +143,18 @@ internal object FixApkInstall {
         }
     }
 
-    // Поздний результат отменённой загрузки не должен затереть состояние нового прогона или сброс.
+    // A late result of a cancelled download must not overwrite a new run's state or a reset.
     private fun publish(next: FixApkState) {
         _state.update { current -> if (current?.runId == next.runId) next else current }
     }
 
-    // runId приходит с демона; в имени файла — только безопасные символы.
+    // runId comes from the network; keep only safe characters in the file name.
     private fun safeName(runId: String): String = runId.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
     private const val APK_MIME = "application/vnd.android.package-archive"
 }
 
-/** Качает APK прогона в [out] и сверяет sha256 с [apk]; расхождение — [FixApkDownloadException]. */
+/** Downloads the APK into [out] and checks its sha256; a mismatch throws [FixApkDownloadException]. */
 internal suspend fun downloadVerified(
     channel: FixApkChannel,
     runId: String,

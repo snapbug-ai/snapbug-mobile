@@ -3,6 +3,8 @@ package io.snapbug.reportpackage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ManifestJsonTest {
@@ -156,7 +158,7 @@ class ManifestJsonTest {
 
     @Test
     fun `voiceClip must point at a voice clip that is in the package`() {
-        // В manifest() есть только screenshots/0.jpg — ни одного клипа.
+        // manifest() has only screenshots/0.jpg and no voice clips.
         listOf(0, 63, 64, -1).forEach { clip ->
             val bytes = ManifestJson.encode(
                 manifest().copy(annotations = listOf(ManifestAnnotation(screenshot = 0, type = "arrow", voiceClip = clip))),
@@ -164,5 +166,33 @@ class ManifestJsonTest {
             val e = assertFailsWith<InvalidPackageException>("clip $clip") { ManifestJson.decode(bytes) }
             assertEquals(InvalidPackageReason.BAD_MANIFEST, e.reason)
         }
+    }
+
+    @Test
+    fun reportTypeRoundTripsAndAutoIsOmitted() {
+        val base = ReportManifest(reportId = "r", createdAtMs = 1, source = ReportSource.ANDROID_SDK)
+        val auto = ManifestJson.encode(base).decodeToString()
+        assertFalse("reportType" in auto, auto)
+        val idea = base.copy(reportType = ReportType.IDEA.wire)
+        assertEquals("idea", ManifestJson.decode(ManifestJson.encode(idea)).reportType)
+    }
+
+    @Test
+    fun reportTypeFromWireIgnoresUnknownValues() {
+        assertEquals(ReportType.BUG, ReportType.fromWire("bug"))
+        assertEquals(ReportType.IDEA, ReportType.fromWire("IDEA"))
+        assertNull(ReportType.fromWire("epic"))
+        assertNull(ReportType.fromWire(null))
+    }
+
+    @Test
+    fun projectIdRoundTripsAndNotChosenIsOmitted() {
+        val base = ReportManifest(reportId = "r", createdAtMs = 1, source = ReportSource.RECORDER_APP)
+        val notChosen = ManifestJson.encode(base).decodeToString()
+        assertFalse("projectId" in notChosen, notChosen)
+        assertNull(ManifestJson.decode(ManifestJson.encode(base)).projectId)
+        val chosen = base.copy(projectId = "project_42")
+        assertTrue("\"projectId\":\"project_42\"" in ManifestJson.encode(chosen).decodeToString())
+        assertEquals("project_42", ManifestJson.decode(ManifestJson.encode(chosen)).projectId)
     }
 }

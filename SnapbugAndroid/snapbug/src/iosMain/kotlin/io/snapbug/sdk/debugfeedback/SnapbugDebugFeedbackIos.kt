@@ -36,7 +36,7 @@ object SnapbugDebugFeedbackIos {
 
     /**
      * Keep the floating bubble on screen all the time (tap — screenshot → report sheet, hold 2 s —
-     * recording, drag onto ✕ — hide). Default `false` (SNA-271): no bubble; shake and the
+     * recording, drag onto ✕ — hide). Default `false`: no bubble; shake and the
      * home-screen quick action ([openMenu]) open the report sheet, and the bubble shows only
      * while a screen recording runs (red, with a timer; tap — stop). When shake cannot open the
      * report (disabled by the config or by the user, no accelerometer) the bubble stays on screen
@@ -51,7 +51,7 @@ object SnapbugDebugFeedbackIos {
         set(value) { alwaysShowBubble = value }
 
     /**
-     * Colors of the report sheet (SNA-272): `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
+     * Colors of the report sheet: `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
      * (follows the device's dark mode) or `ReportSheetTheme.fromAccent(0xFF0A84FF)` — a palette
      * around your brand color, its text kept ≥ 4.5:1. `null` (default) — Info.plist
      * `SnapbugSheetTheme` (`dark` / `light` / `system`) and `SnapbugAccent` (`#RRGGBB`), else
@@ -70,19 +70,16 @@ object SnapbugDebugFeedbackIos {
     /** Start the debug feedback overlay. Call from the main thread. */
     fun start(config: DebugFeedbackConfig = DebugFeedbackConfig()) {
         configRef.value = config
-        // Хранилище и очередь пакетов — одни на процесс; повторный start их не пересоздаёт.
+        // Storage and the package queue are one per process; a repeated start doesn't recreate them.
         if (config.enabled) {
             ReportsRuntime.start(config)
-            // Прогон по отчёту ждёт решения — баннер ведёт на экран прогона (SNA-228).
+            // A run on a report awaits a decision: the banner leads to the run screen.
             io.snapbug.sdk.debugfeedback.flow.DecisionBanner.start()
         }
         // Best-effort, idempotent: subscribes to the plugin's policy updates so
         // a `ToDevice.policy` response is decoded and cached as soon as it
         // arrives, ahead of the next report being built.
         ConsentPolicyBridge.attach()
-        // Timeline subsystems: each one is a standalone start()/stop() pair so a
-        // future source (e.g. tap capture) slots in as one more line per branch
-        // without touching the other subsystems' calls.
         if (config.enabled && config.collectTimeline) {
             TimelineStore.configure(
                 maxEvents = config.timelineMaxEvents,
@@ -100,16 +97,16 @@ object SnapbugDebugFeedbackIos {
             if (overlayController == null) {
                 overlayController = OverlayWindowController(
                     configProvider = { configRef.value },
-                    // Без шейка (хост выключил, тоггл в шторке, нет акселерометра) пузырь —
-                    // единственный вход: у RN/Flutter на iOS нет quick action. Читается при каждом
-                    // решении о видимости — тоггл шейка в шторке действует, как только она закроется.
+                    // Without shake (host disabled it, sheet toggle, no accelerometer) the bubble is
+                    // the only entry point: RN/Flutter on iOS have no quick action. Read on every
+                    // visibility decision, so the shake toggle in the sheet takes effect as soon as it closes.
                     alwaysShowBubble = { bubbleShownWhenIdle(alwaysShowBubble, shakeCanOpenReport = shake.canRaiseOverlay()) },
                 )
             }
-            shake.configure(config) { overlayController?.openMenu() }
+            shake.configure(config) { overlayController?.openShakeChooser() }
             IosShakeLifecycle.start(shake)
-            // SNA-271: окно пузыря заводится всегда, а видно оно только при alwaysShowBubble,
-            // без шейка или во время записи (OverlayWindowController.applyBubbleVisibility).
+            // The bubble window is always created, but it's only visible with alwaysShowBubble,
+            // without shake, or during recording (OverlayWindowController.applyBubbleVisibility).
             overlayController?.show()
         } else {
             overlayController?.hide()
@@ -121,14 +118,14 @@ object SnapbugDebugFeedbackIos {
     /** Update the configuration at runtime. */
     fun updateConfig(config: DebugFeedbackConfig) {
         configRef.value = config
-        // Хозяин мог начать с выключенным SDK и включить его только здесь.
+        // The host may have started with the SDK disabled and enabled it only here.
         if (config.enabled) ReportsRuntime.start(config)
         if (!config.enabled) {
             overlayController?.hide()
             IosShakeLifecycle.stop()
             shake.shutdown()
         } else {
-            shake.configure(config) { overlayController?.openMenu() }
+            shake.configure(config) { overlayController?.openShakeChooser() }
             IosShakeLifecycle.start(shake)
         }
     }
@@ -156,7 +153,7 @@ object SnapbugDebugFeedbackIos {
 
     /**
      * Opens the report programmatically — screenshot → report sheet, the same as a tap on the
-     * overlay bubble (SNA-268: the bubble has no menu any more; the name stays for API
+     * overlay bubble (the bubble has no menu; the name stays for API
      * stability). Backs shake and the iOS home-screen quick action.
      * No-op when the overlay is disabled (FAB hidden). Call from the main thread.
      */

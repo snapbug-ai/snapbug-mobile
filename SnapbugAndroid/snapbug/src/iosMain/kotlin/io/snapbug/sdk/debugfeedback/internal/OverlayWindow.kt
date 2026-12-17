@@ -29,6 +29,11 @@ import io.snapbug.annotation.markNumberAt
 import io.snapbug.annotation.supportsLabel
 import io.snapbug.annotation.VoiceClaim
 import io.snapbug.annotation.ReportSheetColors
+import io.snapbug.annotation.ReportSheetMode
+import io.snapbug.sdk.debugfeedback.sheet.ShakeChoice
+import io.snapbug.sdk.debugfeedback.sheet.keepsShakeScreenshot
+import io.snapbug.sdk.debugfeedback.sheet.label
+import io.snapbug.sdk.debugfeedback.sheet.shakeChoices
 import io.snapbug.sdk.debugfeedback.annotation.DebugFeedbackAnnotationStrings
 import io.snapbug.annotation.report.ReportDataCategory
 import io.snapbug.sdk.debugfeedback.consent.ConsentSelectionMapper
@@ -37,7 +42,6 @@ import io.snapbug.sdk.debugfeedback.issues.IssuesViewController
 import io.snapbug.sdk.debugfeedback.qr.QrScannerViewController
 import io.snapbug.sdk.debugfeedback.qr.parseConnectionUrl
 import io.snapbug.sdk.debugfeedback.video.ScreenRecorderIos
-import io.snapbug.sdk.debugfeedback.video.VideoFlowViewController
 import io.snapbug.sdk.debugfeedback.reports.reportAutopilot
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -79,13 +83,13 @@ import kotlin.math.sqrt
  * Manages the floating overlay UIWindow with the bubble, the report sheet and the video
  * recording flow.
  *
- * The bubble has no menu (SNA-268, as on Android): tap or a 0.5 s hold takes a screenshot and
+ * The bubble has no menu (as on Android): tap or a 0.5 s hold takes a screenshot and
  * opens the report sheet; a 2 s hold starts a screen recording, during which the bubble turns
  * red with the elapsed time and a tap stops it and opens the same sheet with the video.
  * Dragging the bubble shows a ✕ target at the bottom; dropping it there hides the bubble
  * (shake / the home-screen quick action bring it back).
  *
- * SNA-271: by default the bubble window exists but stays hidden — shake and the quick action
+ * By default the bubble window exists but stays hidden — shake and the quick action
  * open the sheet directly — and shows only while recording; [alwaysShowBubble] keeps it up.
  * Either way it hides under Snapbug's own screens ([applyBubbleVisibility], shared rule
  * [bubbleVisible]).
@@ -95,19 +99,21 @@ internal class OverlayWindowController(
     private val alwaysShowBubble: () -> Boolean = { true },
 ) {
     private var overlayWindow: UIWindow? = null
-    /** Окно шторки отчёта: прозрачный корень, с которого показана системная шторка. */
+    /** Report sheet window: a transparent root from which the system sheet is presented. */
     private var sheetWindow: UIWindow? = null
     private var screenshotSheet: ScreenshotReportSheet? = null
+    /** Shake chooser (Screenshot / Video / Issues), shown over the captured frame. */
+    private var chooserWindow: UIWindow? = null
+    private var cancelShakeChooser: (() -> Unit)? = null
     private var videoSheet: VideoReportSheet? = null
     /**
-     * Снимок уже поставлен в очередь главного потока: второй тап до его исполнения шторку не
-     * видит ([sheetWindow] ещё `null`) и ставил бы второй снимок — два отчёта, осиротевшее окно.
+     * A snapshot is already queued on the main thread: a second tap before it runs doesn't see the
+     * sheet ([sheetWindow] is still `null`) and would queue a second snapshot: two reports, an orphaned window.
      */
     private var captureInFlight = false
-    /** Крестик-мишень внизу экрана — только пока пузырь тащат. */
+    /** Dismiss target cross at the bottom of the screen, only while the bubble is being dragged. */
     private var dismissTargetWindow: UIWindow? = null
     private var overDismissTarget = false
-    private var videoFlowWindow: UIWindow? = null
     private var qrScannerWindow: UIWindow? = null
     private var roomCodeWindow: UIWindow? = null
     private var askAiWindow: UIWindow? = null
@@ -119,7 +125,6 @@ internal class OverlayWindowController(
     /** NSNotificationCenter token held while waiting for the first window scene. */
     private var sceneObserver: Any? = null
 
-    // ── Recording state ─────────────────────────────────────────────────
     private var screenRecorder: ScreenRecorderIos? = null
     private var isRecording = false
     private var recordingSeconds = 0
@@ -133,9 +138,7 @@ internal class OverlayWindowController(
         if (windowScene == null) {
             // The documented one-liner is `Snapbug.start()` inside SwiftUI's `App.init()`,
             // which runs BEFORE any UIWindowScene is connected — so there is nothing to
-            // attach a UIWindow to yet. Returning silently here meant the bubble never
-            // appeared at all for the entire process lifetime, which is exactly what the
-            // sample app did. Wait for the scene instead and attach as soon as it exists.
+            // attach a UIWindow to yet. Wait for the scene and attach as soon as it exists.
             awaitWindowScene()
             return
         }
@@ -178,14 +181,14 @@ internal class OverlayWindowController(
         // Android parks the bubble on the right edge at a third of the screen height
         // (BaseBubbleService) — same starting spot here.
         val window = UIWindow(windowScene = windowScene)
-        // Регистрируем СРАЗУ после конструктора, до любой настройки окна: окно Snapbug
-        // не должно быть ни видимым, ни ключевым ни одного statement'а, пока его нет в
-        // реестре. `makeKeyAndVisible()` доставляет UIWindowDidBecomeKeyNotification
-        // синхронно, но и одного `setHidden(false)` достаточно: если ключевого окна ещё
-        // нет, UIKit вправе сделать ключевым только что показанное. attach() вызывается
-        // как раз из UISceneDidActivateNotification — ровно в такой момент. Тогда
-        // распознаватель UiKitTapCapture уехал бы на пузырь 56×56, а вернуть его назад
-        // некому: ни один dismiss*() не возвращает keyWindow хосту.
+        // Register RIGHT AFTER the constructor, before any window setup: a Snapbug window
+        // must not be visible or key for a single statement while it's not in the
+        // registry. `makeKeyAndVisible()` delivers UIWindowDidBecomeKeyNotification
+        // synchronously, but a single `setHidden(false)` is enough too: if there is no key window
+        // yet, UIKit may make the just-shown one key. attach() is called
+        // precisely from UISceneDidActivateNotification, exactly such a moment. Then
+        // the UiKitTapCapture recognizer would move to the 56×56 bubble, and nothing would bring
+        // it back: no dismiss*() returns keyWindow to the host.
         SnapbugOwnedWindows.register(window)
         window.apply {
             setFrame(CGRectMake(screenW - fabSize - 8.0, screenH / 3, fabSize, fabSize))
@@ -194,7 +197,7 @@ internal class OverlayWindowController(
             clipsToBounds = false
             rootViewController = FabViewController(
                 onTap = { perform(bubbleActionFor(BubbleGesture.Up.TAP, isRecording, overDismissTarget = false)) },
-                // Во время записи крестика нет: спрятанный пузырь бросил бы запись (как на Android).
+                // No cross during recording: a hidden bubble would drop the recording (as on Android).
                 onDragStart = { if (showsDismissTarget(isRecording)) showDismissTarget() },
                 onDrag = { dx, dy ->
                     val f = frame.useContents { CGRectMake(origin.x + dx, origin.y + dy, size.width, size.height) }
@@ -202,14 +205,14 @@ internal class OverlayWindowController(
                     updateDismissTarget()
                 },
                 onDragEnded = { cancelled ->
-                    // Отобранный системой жест пузырь не прячет — только доводит до края.
+                    // A gesture taken over by the system doesn't hide the bubble, it only snaps it to the edge.
                     val over = !cancelled && overDismissTarget
                     dismissDismissTarget()
                     perform(bubbleActionFor(BubbleGesture.Up.DRAG_END, isRecording, overDismissTarget = over))
                 },
                 onLongPress = { perform(bubbleActionFor(BubbleGesture.Up.SCREENSHOT, isRecording, overDismissTarget = false)) },
                 onHoldRecord = { startRecording() },
-                // Во время записи удержание не взводится: касание всегда тап (стоп), как на Android.
+                // During recording a hold doesn't arm: a touch is always a tap (stop), as on Android.
                 canLongPress = { bubbleHoldGesturesEnabled(isRecording) },
             )
         }
@@ -218,12 +221,12 @@ internal class OverlayWindowController(
         observeConnectionState()
     }
 
-    /** Свой экран Snapbug поверх приложения: шторка, видео, QR, код, «Спросить AI», «Задачи». */
+    /** Own Snapbug screen on top of the app: sheet, video, QR, code, "Ask AI", "Tasks". */
     private fun snapbugScreenInFront(): Boolean =
-        sheetWindow != null || videoFlowWindow != null || qrScannerWindow != null ||
+        sheetWindow != null || chooserWindow != null || qrScannerWindow != null ||
             roomCodeWindow != null || askAiWindow != null || issuesWindow != null
 
-    /** Единственное место, решающее, виден ли пузырь ([bubbleVisible], общее с Android). */
+    /** The single place that decides whether the bubble is visible ([bubbleVisible], shared with Android). */
     private fun applyBubbleVisibility() {
         overlayWindow?.setHidden(
             !bubbleVisible(
@@ -234,14 +237,14 @@ internal class OverlayWindowController(
         )
     }
 
-    /** Итог касания пузыря → действие; общее правило с Android ([bubbleActionFor]). */
+    /** Bubble touch outcome -> action; the rule is shared with Android ([bubbleActionFor]). */
     private fun perform(action: BubbleAction) {
         when (action) {
             BubbleAction.OPEN_REPORT -> takeScreenshot()
             BubbleAction.STOP_RECORDING -> stopRecording()
             BubbleAction.SNAP_TO_EDGE -> snapBubbleToEdge()
             BubbleAction.DISMISS -> hideWithHint()
-            // Меню пузыря есть только у RecorderApp на Android (tapOpensMenu); на iOS его не просят.
+            // Only RecorderApp on Android has a bubble menu (tapOpensMenu); iOS doesn't ask for it.
             BubbleAction.TOGGLE_MENU, BubbleAction.NONE -> Unit
         }
     }
@@ -301,8 +304,6 @@ internal class OverlayWindowController(
         }
     }
 
-    // ── Крестик-мишень (бывший пункт меню «Закрыть») ────────────────────
-
     private fun showDismissTarget() {
         if (dismissTargetWindow != null) return
         val windowScene = findWindowScene() ?: return
@@ -310,14 +311,14 @@ internal class OverlayWindowController(
         val screenH = UIScreen.mainScreen.bounds.useContents { size.height }
         val side = BubbleDismissGeometry.SIZE.toDouble()
         val window = UIWindow(windowScene = windowScene)
-        // Регистрация до настройки окна — см. комментарий в attach().
+        // Register before configuring the window: see the comment in attach().
         SnapbugOwnedWindows.register(window)
         window.apply {
             setFrame(CGRectMake((screenW - side) / 2, screenH - BubbleDismissGeometry.BOTTOM_MARGIN - side, side, side))
-            // Ниже пузыря: пузырь проезжает над мишенью.
+            // Below the bubble: the bubble passes over the target.
             windowLevel = UIWindowLevelAlert + 90
             backgroundColor = UIColor.clearColor
-            // Только показывает — касания уходят дальше.
+            // Display only: touches pass through.
             userInteractionEnabled = false
             rootViewController = DismissTargetViewController()
             alpha = 0.0
@@ -352,11 +353,11 @@ internal class OverlayWindowController(
         dismissTargetWindow?.setHidden(true)
         dismissTargetWindow?.rootViewController = null
         dismissTargetWindow = null
-        // Без мишени пузырь ни над чем: устаревшее «над крестиком» не должно пережить жест.
+        // Without the target the bubble is over nothing: a stale "over the cross" must not outlive the gesture.
         overDismissTarget = false
     }
 
-    /** Пузырь брошен на крестик: скрыть и подсказать, как вернуть (бывший «Закрыть» меню). */
+    /** The bubble was dropped on the cross: hide it and hint how to bring it back. */
     private fun hideWithHint() {
         val shakeActive = SnapbugDebugFeedbackIos.shakeController().canRaiseOverlay()
         // React Native and Flutter never register a home-screen quick action on iOS
@@ -377,12 +378,12 @@ internal class OverlayWindowController(
     fun hide() {
         stopAwaitingWindowScene()
         dismissDismissTarget()
-        dismissVideoFlow()
         dismissQrScanner()
         dismissRoomCodeEntry()
         dismissAskAi()
         dismissIssues()
         dismissSheet()
+        dismissShakeChooser()
         dismissToast()
         connectionJob?.cancel()
         connectionJob = null
@@ -392,19 +393,19 @@ internal class OverlayWindowController(
         isRecording = false
         overlayWindow?.setHidden(true)
         overlayWindow?.rootViewController = null
-        // Снимаем пузырь с реестра ПОСЛЕДНИМ. Каждый dismiss*() выше заканчивается
-        // `overlayWindow?.setHidden(false)` — то есть снова показывает пузырь в момент,
-        // когда экран Snapbug только что перестал быть ключевым. Если снять регистрацию
-        // раньше (как было), пузырь на это окно успевает выглядеть «окном хоста» для
-        // UiKitTapCapture. Путь достижим: updateConfig(enabled = false) зовёт hide(), но,
-        // в отличие от stop(), НЕ зовёт UiKitTapCapture.stop() перед этим.
+        // Unregister the bubble LAST. Every dismiss*() above ends with
+        // `overlayWindow?.setHidden(false)`, i.e. shows the bubble again right when
+        // the Snapbug screen has just stopped being key. If unregistration happens
+        // earlier, the bubble manages to look like a "host window" to
+        // UiKitTapCapture for that window. The path is reachable: updateConfig(enabled = false) calls hide(), but,
+        // unlike stop(), does NOT call UiKitTapCapture.stop() before that.
         overlayWindow?.let(SnapbugOwnedWindows::unregister)
         overlayWindow = null
     }
 
     /**
-     * Opens the report programmatically, as if the user tapped the bubble: screenshot → sheet
-     * (SNA-268 — there is no menu any more). Backs shake and the iOS home-screen quick action.
+     * Opens the report programmatically, as if the user tapped the bubble: screenshot → sheet.
+     * Backs shake and the iOS home-screen quick action.
      * No-op while a report or a recording is already under way.
      *
      * Cold start: the app was launched by the quick action, so the overlay window may
@@ -413,8 +414,110 @@ internal class OverlayWindowController(
      */
     fun openMenu() {
         if (overlayWindow == null) show()
-        if (sheetWindow != null || videoFlowWindow != null || isRecording) return
+        if (sheetWindow != null || isRecording) return
         takeScreenshot()
+    }
+
+    /**
+     * Shake: the screenshot first (so the chooser is not in it), then Screenshot / Video / Issues.
+     * The bubble, [openMenu] and the quick action keep going straight to the report sheet.
+     */
+    fun openShakeChooser() {
+        if (overlayWindow == null) show()
+        if (sheetWindow != null || chooserWindow != null || isRecording) return
+        if (captureInFlight) return
+        captureInFlight = true
+        val config = configProvider()
+        val taskId = generateTaskId()
+        platform.darwin.dispatch_async(platform.darwin.dispatch_get_main_queue()) {
+            captureInFlight = false
+            val screenshotPath = ScreenshotCapture.capture(taskId, overlayWindow)
+            if (screenshotPath != null) {
+                showShakeChooser(taskId, screenshotPath, config)
+            } else {
+                applyBubbleVisibility()
+                logWarning("OverlayWindow", "Screenshot capture failed")
+            }
+        }
+    }
+
+    /** A system action sheet in its own window, at the report sheet's level, tinted with its theme. */
+    private fun showShakeChooser(taskId: String, screenshotPath: String, config: DebugFeedbackConfig) {
+        val windowScene = findWindowScene() ?: run {
+            NSFileManager.defaultManager.removeItemAtPath(screenshotPath, null)
+            applyBubbleVisibility()
+            return
+        }
+        val window = UIWindow(windowScene = windowScene)
+        SnapbugOwnedWindows.register(window)
+        val root = UIViewController(nibName = null, bundle = null).apply {
+            view.backgroundColor = UIColor.clearColor
+        }
+        window.apply {
+            setFrame(UIScreen.mainScreen.bounds)
+            windowLevel = UIWindowLevelAlert + 190
+            backgroundColor = UIColor.clearColor
+            rootViewController = root
+        }
+        window.makeKeyAndVisible()
+        chooserWindow = window
+        applyBubbleVisibility()
+
+        var handled = false
+        fun choose(choice: ShakeChoice?) {
+            if (handled) return
+            handled = true
+            if (!keepsShakeScreenshot(choice)) NSFileManager.defaultManager.removeItemAtPath(screenshotPath, null)
+            closeShakeChooserWindow()
+            when (choice) {
+                ShakeChoice.SCREENSHOT -> showReportSheet(taskId, screenshotPath, config)
+                ShakeChoice.VIDEO -> startRecording()
+                ShakeChoice.ISSUES -> showIssues()
+                null -> Unit
+            }
+        }
+
+        cancelShakeChooser = { choose(null) }
+        val chooser = UIAlertController.alertControllerWithTitle(
+            Strings.chooserTitle, message = null, preferredStyle = UIAlertControllerStyleActionSheet,
+        )
+        shakeChoices().forEach { choice ->
+            chooser.addAction(UIAlertAction.actionWithTitle(choice.label(), style = UIAlertActionStyleDefault) { _ -> choose(choice) })
+        }
+        // Cancel also fires for a tap outside the sheet: either way the screenshot is dropped.
+        chooser.addAction(UIAlertAction.actionWithTitle(Strings.cancel, style = UIAlertActionStyleCancel) { _ -> choose(null) })
+        val theme = SnapbugDebugFeedbackIos.resolvedSheetTheme()
+        val dark = when (theme.mode) {
+            ReportSheetMode.DARK -> true
+            ReportSheetMode.LIGHT -> false
+            ReportSheetMode.SYSTEM -> root.traitCollection.userInterfaceStyle == UIUserInterfaceStyle.UIUserInterfaceStyleDark
+        }
+        chooser.overrideUserInterfaceStyle =
+            if (dark) UIUserInterfaceStyle.UIUserInterfaceStyleDark else UIUserInterfaceStyle.UIUserInterfaceStyleLight
+        chooser.view.tintColor = argbToUIColor(theme.colors(dark).accentText.toInt())
+        // iPad shows action sheets as popovers: anchor it at the bottom centre, no arrow.
+        chooser.popoverPresentationController?.apply {
+            sourceView = root.view
+            sourceRect = root.view.bounds.useContents { CGRectMake(origin.x + size.width / 2, origin.y + size.height, 0.0, 0.0) }
+            permittedArrowDirections = 0u
+        }
+        root.presentViewController(chooser, animated = true, completion = null)
+    }
+
+    private fun closeShakeChooserWindow() {
+        cancelShakeChooser = null
+        chooserWindow?.let(SnapbugOwnedWindows::unregister)
+        chooserWindow?.setHidden(true)
+        chooserWindow?.rootViewController = null
+        chooserWindow = null
+        applyBubbleVisibility()
+    }
+
+    /** From outside (overlay hidden): drop the chooser as if cancelled — the screenshot goes too. */
+    private fun dismissShakeChooser() {
+        chooserWindow?.rootViewController?.presentedViewController?.dismissViewControllerAnimated(false, completion = null)
+        cancelShakeChooser?.invoke()
+        if (chooserWindow != null) closeShakeChooserWindow()
     }
 
     // ── Screenshot ──────────────────────────────────────────────────────
@@ -436,14 +539,12 @@ internal class OverlayWindowController(
             if (screenshotPath != null) {
                 showReportSheet(taskId, screenshotPath, config)
             } else {
-                // capture() прячет пузырь на время снимка; без снимка шторки нет — вернуть как был.
+                // capture() hides the bubble during the snapshot; with no snapshot there's no sheet, so restore it as it was.
                 applyBubbleVisibility()
                 logWarning("OverlayWindow", "Screenshot capture failed")
             }
         }
     }
-
-    // ── Report sheet ────────────────────────────────────────────────────
 
     private val sheetLinks = SheetLinkActions(
         onIssues = { showIssues() },
@@ -451,9 +552,9 @@ internal class OverlayWindowController(
         onConnect = { showRoomCodeEntry() },
     )
 
-    /** Шторка отчёта со скриншотом (SNA-268): общая шторка `:annotation` + слоты полного SDK. */
+    /** Report sheet with a screenshot: the shared `:annotation` sheet + full-SDK slots. */
     private fun showReportSheet(taskId: String, screenshotPath: String, config: DebugFeedbackConfig) {
-        // Второй отчёт (публичный triggerScreenshotFlow()) не должен осиротить окно первого.
+        // A second report (public triggerScreenshotFlow()) must not orphan the first one's window.
         dismissSheet()
         val image = UIImage.imageWithContentsOfFile(screenshotPath) ?: run {
             applyBubbleVisibility()
@@ -465,7 +566,7 @@ internal class OverlayWindowController(
             image = image,
             config = config,
             links = sheetLinks,
-            // Ask AI прямо из редактора: (уже размеченный) скриншот — вход для vision, как на Android.
+            // Ask AI right from the editor: the (already marked up) screenshot is the vision input, as on Android.
             onAskAiWithScreenshot = { path -> showAskAi(path) },
             onRecordVideo = { startRecording() },
             onClosed = { closeSheetWindow() },
@@ -475,56 +576,28 @@ internal class OverlayWindowController(
         presentSheet(sheet.controller)
     }
 
-    /** Шторка с первым кадром записанного видео; дальше — экран видео (моменты, черновик, ревью). */
+    /** Sheet with the first frame of the recorded video: description and Send, the video goes whole. */
     private fun showVideoSheet(videoFilePath: String) {
         dismissSheet()
         val sheet = VideoReportSheet(
             videoPath = videoFilePath,
             links = sheetLinks,
-            onOpenPreview = { markers, description ->
-                showVideoFlow(
-                    videoFilePath,
-                    markers = markers,
-                    description = description,
-                    startPreparing = false,
-                    onBack = ::backToVideoSheet,
-                )
-            },
-            // «Отмена» черновика, открытого «Отправить», — тоже назад к шторке, отчёт не бросается.
-            onSend = { markers, description ->
-                showVideoFlow(
-                    videoFilePath,
-                    markers = markers,
-                    description = description,
-                    startPreparing = true,
-                    onBack = ::backToVideoSheet,
-                )
-            },
             onClosed = { closeSheetWindow() },
+            onResult = { message -> showToast(message) },
         )
         videoSheet = sheet
         presentSheet(sheet.controller)
     }
 
     /**
-     * «Отмена» экрана видео, открытого из шторки: назад к ней, моменты и описание — его. Через
-     * поле [videoSheet], а не захват шторки: её контроллер держит колбэки, которые держали бы её.
-     */
-    private fun backToVideoSheet(markers: List<Long>, description: String) {
-        dismissVideoFlow()
-        videoSheet?.setMarkers(markers)
-        videoSheet?.setDescription(description)
-    }
-
-    /**
-     * Шторка — системная page sheet, показанная с прозрачного корня своего окна. Окно ниже
-     * экранов ссылок (Задачи, Спросить AI, Подключить — `+200`): они открываются поверх шторки,
-     * закрыв их, человек видит её с тем же текстом.
+     * The sheet is a system page sheet presented from the transparent root of its own window. The window is below
+     * the link screens (Tasks, Ask AI, Connect: `+200`): they open on top of the sheet,
+     * and after closing them the person sees it with the same text.
      */
     private fun presentSheet(controller: UIViewController) {
         val windowScene = findWindowScene() ?: return
         val window = UIWindow(windowScene = windowScene)
-        // Регистрация до настройки окна — см. комментарий в attach().
+        // Register before configuring the window: see the comment in attach().
         SnapbugOwnedWindows.register(window)
         val root = UIViewController(nibName = null, bundle = null).apply {
             view.backgroundColor = UIColor.clearColor
@@ -541,7 +614,7 @@ internal class OverlayWindowController(
         root.presentViewController(controller, animated = true, completion = null)
     }
 
-    /** Шторка закрылась сама (отправка, ✕, свайп, «Записать видео»): убрать её окно. */
+    /** The sheet closed by itself (send, ✕, swipe, "Record video"): remove its window. */
     private fun closeSheetWindow() {
         screenshotSheet = null
         videoSheet = null
@@ -552,15 +625,13 @@ internal class OverlayWindowController(
         applyBubbleVisibility()
     }
 
-    /** Снаружи (скрытие оверлея, новый отчёт): закрыть шторку без анимации, бросив черновик. */
+    /** From outside (overlay hidden, new report): close the sheet without animation, dropping the draft. */
     private fun dismissSheet() {
         screenshotSheet?.dispose()
         videoSheet?.dispose()
-        // dispose() закрывает окно через onClosed; на случай, если шторка так и не показалась.
+        // dispose() closes the window via onClosed; this is for the case when the sheet never showed.
         if (sheetWindow != null) closeSheetWindow()
     }
-
-    // ── Video Recording ─────────────────────────────────────────────────
 
     private fun startRecording() {
         if (isRecording) return
@@ -585,7 +656,7 @@ internal class OverlayWindowController(
             if (success) {
                 isRecording = true
                 recordingSeconds = 0
-                // Пузырь записи: по умолчанию он появляется только сейчас.
+                // Recording bubble: by default it appears only now.
                 applyBubbleVisibility()
                 updateFabRecordingState(true, 0)
                 startRecordingTimer()
@@ -607,7 +678,7 @@ internal class OverlayWindowController(
             onRecordingStopped()
             logWarning("OverlayWindow", "stopRecording callback success=$success")
             if (success) {
-                // SNA-268: сначала шторка с кадром видео, как на Android.
+                // First the sheet with a video frame, as on Android.
                 showVideoSheet(outputPath)
             } else {
                 logWarning("OverlayWindow", "Recording failed, no video file produced")
@@ -620,7 +691,7 @@ internal class OverlayWindowController(
         recordingSeconds = 0
         screenRecorder = null
         updateFabRecordingState(false, 0)
-        // Запись кончилась: по умолчанию пузырь уходит.
+        // Recording ended: by default the bubble goes away.
         applyBubbleVisibility()
     }
 
@@ -642,77 +713,10 @@ internal class OverlayWindowController(
         fabVC.setRecordingState(recording, seconds)
     }
 
-    // ── Video flow ──────────────────────────────────────────────────────
-
-    private fun showVideoFlow(
-        videoFilePath: String,
-        markers: List<Long> = emptyList(),
-        description: String = "",
-        startPreparing: Boolean = false,
-        onBack: ((markers: List<Long>, description: String) -> Unit)? = null,
-    ) {
-        logWarning("OverlayWindow", "showVideoFlow called with path=$videoFilePath")
-        val windowScene = findWindowScene()
-        if (windowScene == null) {
-            logWarning("OverlayWindow", "showVideoFlow aborted: no windowScene")
-            return
-        }
-        dismissVideoFlow()
-
-        val flowVC = VideoFlowViewController(
-            videoFilePath = videoFilePath,
-            onDismiss = {
-                // Отправлено или брошено — шторка с видео уходит вместе с экраном.
-                dismissVideoFlow()
-                dismissSheet()
-            },
-            onReportResult = { message -> showToast(message) },
-            initialMarkers = markers,
-            initialDescription = description,
-            startPreparing = startPreparing,
-            onBack = onBack,
-        )
-
-        val window = UIWindow(windowScene = windowScene)
-        // Регистрация до настройки окна — см. комментарий в attach().
-        SnapbugOwnedWindows.register(window)
-        window.apply {
-            setFrame(UIScreen.mainScreen.bounds)
-            windowLevel = UIWindowLevelAlert + 200
-            backgroundColor = UIColor.blackColor
-            rootViewController = flowVC
-            setHidden(false)
-        }
-        window.makeKeyAndVisible()
-        videoFlowWindow = window
-        applyBubbleVisibility()
-        logWarning("OverlayWindow", "showVideoFlow presented")
-    }
-
-    private fun dismissVideoFlow() {
-        logWarning("OverlayWindow", "dismissVideoFlow")
-        // Достучаться до контроллера ОБЯЗАТЕЛЬНО — так же, как dismissAskAi/dismissIssues
-        // зовут свой dispose(). У корневого контроллера окна `viewWillDisappear`
-        // никогда не приходит с `isBeingDismissed() == true`, поэтому его собственный
-        // cleanup() не срабатывает никогда, а вместе с ним не закрывается окно
-        // покадровой аннотации (UIWindowLevelAlert + 300). Без этого вызова
-        // stop()/updateConfig(enabled = false) снимали окно видео-флоу, а полноэкранное
-        // окно аннотации кадра оставалось на экране, ключевым и в SnapbugOwnedWindows
-        // до конца процесса — поверх приложения хоста, при выключенном Snapbug.
-        (videoFlowWindow?.rootViewController as? VideoFlowViewController)?.dispose()
-        videoFlowWindow?.let(SnapbugOwnedWindows::unregister)
-        videoFlowWindow?.setHidden(true)
-        videoFlowWindow?.rootViewController = null
-        videoFlowWindow = null
-        restoreBubble()
-    }
-
-    /** Пузырь возвращается, когда экран Snapbug закрыт, — но не поверх открытой шторки. */
+    /** The bubble comes back when the Snapbug screen is closed, but not on top of an open sheet. */
     private fun restoreBubble() {
         applyBubbleVisibility()
     }
-
-    // ── QR Scanner ───────────────────────────────────────────────────────
 
     private fun showQrScanner() {
         val windowScene = findWindowScene() ?: return
@@ -747,7 +751,7 @@ internal class OverlayWindowController(
         )
 
         val window = UIWindow(windowScene = windowScene)
-        // Регистрация до настройки окна — см. комментарий в attach().
+        // Register before configuring the window: see the comment in attach().
         SnapbugOwnedWindows.register(window)
         window.apply {
             setFrame(UIScreen.mainScreen.bounds)
@@ -769,14 +773,10 @@ internal class OverlayWindowController(
         restoreBubble()
     }
 
-    // ── Room code entry ──────────────────────────────────────────────────
-
     /**
      * Manual room-code entry, the iOS counterpart of Android's RoomCodeActivity: same
      * 1-2-3 setup instructions, same six digit cells, the same "scan QR" shortcut and the
-     * same automatic connect once the sixth digit lands. It used to be a bare
-     * UIAlertController with one text field and two Connect buttons, which shared neither
-     * the layout nor the wording with Android.
+     * same automatic connect once the sixth digit lands.
      */
     private fun showRoomCodeEntry() {
         val windowScene = findWindowScene() ?: return
@@ -807,7 +807,7 @@ internal class OverlayWindowController(
             } else null,
         )
         val window = UIWindow(windowScene = windowScene)
-        // Регистрация до настройки окна — см. комментарий в attach().
+        // Register before configuring the window: see the comment in attach().
         SnapbugOwnedWindows.register(window)
         window.apply {
             setFrame(UIScreen.mainScreen.bounds)
@@ -828,8 +828,6 @@ internal class OverlayWindowController(
         applyBubbleVisibility()
     }
 
-    // ── Ask AI ───────────────────────────────────────────────────────────
-
     /**
      * Chat with the inspector's AI about this app, the counterpart of Android's
      * `AskAiActivity`. [screenshotPath], when present, is sent as the vision input —
@@ -844,7 +842,7 @@ internal class OverlayWindowController(
             onBack = { dismissAskAi() },
         )
         val window = UIWindow(windowScene = windowScene)
-        // Регистрация до настройки окна — см. комментарий в attach().
+        // Register before configuring the window: see the comment in attach().
         SnapbugOwnedWindows.register(window)
         window.apply {
             setFrame(UIScreen.mainScreen.bounds)
@@ -866,15 +864,13 @@ internal class OverlayWindowController(
         applyBubbleVisibility()
     }
 
-    // ── Issues ───────────────────────────────────────────────────────────
-
     /** Locally saved reports, the counterpart of Android's `IssuesActivity`. */
     private fun showIssues() {
         val windowScene = findWindowScene() ?: return
         dismissIssues()
         val vc = IssuesViewController(onBack = { dismissIssues() })
         val window = UIWindow(windowScene = windowScene)
-        // Регистрация до настройки окна — см. комментарий в attach().
+        // Register before configuring the window: see the comment in attach().
         SnapbugOwnedWindows.register(window)
         window.apply {
             setFrame(UIScreen.mainScreen.bounds)
@@ -961,16 +957,16 @@ internal class OverlayWindowController(
  */
 internal class FabViewController(
     private val onTap: () -> Unit,
-    /** Перетаскивание ушло за порог — показать крестик-мишень. */
+    /** The drag passed the threshold: show the dismiss target cross. */
     private val onDragStart: () -> Unit = {},
     private val onDrag: (dx: Double, dy: Double) -> Unit = { _, _ -> },
-    /** Перетаскивание закончено; `cancelled` — жест отобран системой. */
+    /** Drag finished; `cancelled` means the system took over the gesture. */
     private val onDragEnded: (cancelled: Boolean) -> Unit = {},
-    /** Удержание пузыря и отпускание до 2 с — снимок экрана, как на Android. */
+    /** Holding the bubble and releasing before 2 s takes a screenshot, as on Android. */
     private val onLongPress: () -> Unit = {},
-    /** Удержание без движения до 2 с — запись экрана, как на Android. */
+    /** Holding without movement for 2 s starts screen recording, as on Android. */
     private val onHoldRecord: () -> Unit = {},
-    /** `false` — удержание остаётся обычным тапом (идёт запись). */
+    /** `false`: a hold stays a regular tap (recording in progress). */
     private val canLongPress: () -> Boolean = { true },
 ) : UIViewController(nibName = null, bundle = null), UIGestureRecognizerDelegateProtocol {
 
@@ -1041,10 +1037,10 @@ internal class FabViewController(
         fabButton.addGestureRecognizer(
             UIPanGestureRecognizer(target = this, action = NSSelectorFromString("handlePan:")),
         )
-        // Тап, перетаскивание и удержание делят одно касание без доп. логики: распознаватели
-        // одного вида взаимоисключающие. Пан стартует после ~10pt — удержание тогда проваливается
-        // (и само не терпит сдвиг больше allowableMovement); удержание сработало — пан уже не
-        // начнётся, а кнопка получает touchesCancelled и тапа не будет.
+        // Tap, drag and hold share one touch without extra logic: recognizers
+        // of one view are mutually exclusive. Pan starts after ~10pt, so the hold fails then
+        // (and itself doesn't tolerate movement beyond allowableMovement); once the hold fires, the pan won't
+        // start, and the button gets touchesCancelled, so there's no tap.
         longPress = UILongPressGestureRecognizer(
             target = this,
             action = NSSelectorFromString("handleLongPress:"),
@@ -1056,7 +1052,7 @@ internal class FabViewController(
     }
 
     private lateinit var longPress: UILongPressGestureRecognizer
-    /** Что делать с удержанием — общее правило с Android ([BubbleHold]); здесь только таймер и события UIKit. */
+    /** What to do with a hold: the rule is shared with Android ([BubbleHold]); here only the timer and UIKit events. */
     private val hold = BubbleHold(DRAG_THRESHOLD_SQ.toFloat())
     private var holdRecordTimer: NSTimer? = null
 
@@ -1065,7 +1061,7 @@ internal class FabViewController(
 
     @ObjCAction
     fun handleLongPress(gesture: UILongPressGestureRecognizer) {
-        // Окно пузыря во время удержания не двигается (пан не начнётся) — координаты в нём сравнимы.
+        // The bubble window doesn't move during a hold (pan won't start), so coordinates in it are comparable.
         val (x, y) = gesture.locationInView(null).useContents { x.toFloat() to y.toFloat() }
         when (gesture.state) {
             UIGestureRecognizerStateBegan -> {
@@ -1240,11 +1236,11 @@ private const val BUBBLE_SIZE = 56.0
 private const val GLYPH_SIZE = 30.0
 private const val DOT_SIZE = 14.0
 private const val DRAG_THRESHOLD_SQ = 625.0 // 25pt, same as Android
-/** [BUBBLE_HOLD_SCREENSHOT_MS] — как на Android и системный дефолт UILongPressGestureRecognizer. */
+/** [BUBBLE_HOLD_SCREENSHOT_MS]: same as Android and the system default of UILongPressGestureRecognizer. */
 private const val LONG_PRESS_SECONDS = BUBBLE_HOLD_SCREENSHOT_MS / 1000.0
 private const val PULSE_KEY = "snapbug-fab-pulse"
 
-/** Constant image — rendering it per recording-stop was pure waste. */
+/** Constant image, rendered once rather than per recording stop. */
 private val BUBBLE_GRADIENT: UIImage? by lazy { makeCtaGradientImage(BUBBLE_SIZE, BUBBLE_SIZE) }
 
 // Kotlin/Native forbids fields in a companion of an ObjC subclass, so these live at file level.
@@ -1272,9 +1268,9 @@ private fun bugGlyphPath(size: Double): CGPathRef? {
 }
 
 /**
- * Крестик-мишень внизу экрана, пока пузырь тащат (SNA-268, вместо пункта меню «Закрыть») —
- * двойник Android `DismissTargetView`: спокойный круг, пока пузырь далеко; красный и крупнее,
- * когда отпускание его скроет. Касаний не принимает (окно `userInteractionEnabled = false`).
+ * Dismiss target cross at the bottom of the screen while the bubble is dragged:
+ * the twin of Android `DismissTargetView`: a calm circle while the bubble is far; red and bigger
+ * when releasing would hide it. Takes no touches (window `userInteractionEnabled = false`).
  */
 private class DismissTargetViewController : UIViewController(nibName = null, bundle = null) {
     private val circle = CAShapeLayer()
@@ -1291,7 +1287,7 @@ private class DismissTargetViewController : UIViewController(nibName = null, bun
     override fun viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         val side = view.bounds.useContents { min(size.width, size.height) }
-        // Запас под увеличение при наведении: окно мишени не растёт вместе с ней.
+        // Headroom for the hover enlargement: the target window doesn't grow with it.
         val r = side / 2 / DISMISS_HIGHLIGHT_SCALE - 1.5
         val c = side / 2
         circle.frame = view.bounds
@@ -1323,7 +1319,7 @@ private class DismissTargetViewController : UIViewController(nibName = null, bun
 private const val DISMISS_HIGHLIGHT_SCALE = 1.2
 
 /**
- * Renders the vertical spring-green CTA gradient (Figma «Send to Inspector» pill:
+ * Renders the vertical spring-green CTA gradient (Figma "Send to Inspector" pill:
  * #6EE7A0 → #22C55E → #16A34A → #006E2F) into a UIImage for a button background.
  * Built via CGGradientCreateWithColorComponents to avoid bridging CGColorRefs
  * into an NSArray (CAGradientLayer.colors) from Kotlin/Native.

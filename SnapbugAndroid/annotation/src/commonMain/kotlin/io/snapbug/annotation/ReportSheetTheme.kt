@@ -6,7 +6,7 @@ import io.snapbug.tokens.SnapbugColors
 import kotlin.math.pow
 
 /**
- * Colors of the report sheet (SNA-272) — the sheet the shake / bubble / notification open, in the
+ * Colors of the report sheet — the sheet the shake / bubble / notification open, in the
  * full SDK and in `snapbug-lite`, on Android and iOS. Every value is ARGB `0xAARRGGBB` as a
  * [Long] (`0xFF8A74EE`), so the same type works from Kotlin, Swift and `<meta-data>`.
  *
@@ -15,7 +15,7 @@ import kotlin.math.pow
  * - [fieldBackground] — the description field; [outline] — borders, the grabber.
  * - [scrim] — the dim layer over the app behind the sheet (Android; iOS dims by itself).
  *
- * Presets: [Dark] (graphite, the default — the look before SNA-272), [Light]; [fromAccent] derives
+ * Presets: [Dark] (graphite, the default), [Light]; [fromAccent] derives
  * a palette from one brand color. Pick which palette is shown with [ReportSheetTheme].
  */
 data class ReportSheetColors(
@@ -51,10 +51,10 @@ data class ReportSheetColors(
     }
 
     companion object {
-        /** Graphite PurpleFlow — the sheet as it shipped before SNA-272 (design-tokens theme `dark`). */
+        /** Graphite, the default (design-tokens theme `dark`). */
         val Dark: ReportSheetColors = ReportSheetColors(
             accent = SnapbugColors.accent.argb(),
-            // White on the brand violet, as before (3.6:1 — the brand look; [fromAccent] is strict).
+            // White on the brand violet is only 3.6:1 — kept for the brand look; [fromAccent] is strict.
             onAccent = SnapbugColors.onAccent.argb(),
             surface = SnapbugColors.surfaceContainer.argb(),
             onSurface = SnapbugColors.onSurface.argb(),
@@ -89,7 +89,7 @@ data class ReportSheetColors(
 enum class ReportSheetMode { DARK, LIGHT, SYSTEM }
 
 /**
- * The report sheet's color scheme, set by the host app (SNA-272):
+ * The report sheet's color scheme, set by the host app:
  *
  * ```kotlin
  * Snapbug.start(this) { debugFeedback { sheetTheme = ReportSheetTheme.System } }

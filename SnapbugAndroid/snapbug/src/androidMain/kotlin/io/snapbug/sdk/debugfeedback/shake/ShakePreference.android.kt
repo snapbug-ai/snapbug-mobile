@@ -6,23 +6,21 @@ import io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk
 internal actual fun createShakePreference(): ShakePreference = AndroidShakePreference()
 
 /**
- * Контекст спрашивается НА КАЖДЫЙ вызов, а не захватывается в конструкторе.
- * Причина: `ShakeController` рождается инициализатором свойства Kotlin-`object`-а
- * `SnapbugDebugFeedbackSdk`, то есть РАНЬШЕ тела `init()`, которое ставит
- * `applicationContext`. Захват в конструкторе означает `currentAppContext() == null`
- * всегда, навсегда: тоггл уезжает в in-memory и не переживает смерть процесса.
- * Тот же приём уже применён рядом: `sensorManager` в `ShakeMonitor.android.kt` —
- * пересчитываемое свойство, а не поле.
+ * The context is queried ON EVERY call, not captured in the constructor.
+ * Reason: `ShakeController` is created by a property initializer of the Kotlin `object`
+ * `SnapbugDebugFeedbackSdk`, i.e. BEFORE the body of `init()` that sets
+ * `applicationContext`. Capturing in the constructor means `currentAppContext() == null`
+ * always, forever: the toggle falls back to in-memory and doesn't survive process death.
  *
- * [contextProvider] — шов для теста: только через него можно проверить, что провайдер
- * опрашивается на каждом вызове, без Robolectric и настоящего Context.
+ * [contextProvider] is a test seam: only through it can we check that the provider
+ * is queried on every call, without Robolectric or a real Context.
  */
 internal class AndroidShakePreference(
     private val contextProvider: () -> Context? = { SnapbugDebugFeedbackSdk.currentAppContext() },
 ) : ShakePreference {
 
-    // Один держатель на инстанс, а не новый на вызов: пока контекста нет, значение
-    // обязано оставаться связным в пределах процесса.
+    // One holder per instance, not a new one per call: while there is no context, the value
+    // must stay consistent within the process.
     private val fallback = InMemoryShakePreference()
 
     private fun prefs() = contextProvider()

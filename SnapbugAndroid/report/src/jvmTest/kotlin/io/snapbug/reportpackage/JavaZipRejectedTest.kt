@@ -9,7 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/** Обычный zip, собранный стандартной библиотекой, пакетом не является: у него сжатие и флаги. */
+/** A regular zip built by the standard library is not a valid package: it uses compression and flags. */
 class JavaZipRejectedTest {
 
     private val dir = newTempDir()

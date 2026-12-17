@@ -64,8 +64,8 @@ internal class SnapbugLogsPluginIosImpl(
 /**
  * Captures the process's stdout/stderr (Swift `print`, `NSLog`) by swapping the
  * descriptors for a pipe, tees every byte back to the original console so Xcode
- * output stays intact, and streams complete lines to the Snapbug Desktop /
- * Chrome Extension. `os_log`/`Logger` output bypasses stdio and is not captured.
+ * output stays intact, and streams complete lines to the Snapbug inspector.
+ * `os_log`/`Logger` output bypasses stdio and is not captured.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class ConsoleLogCollector(

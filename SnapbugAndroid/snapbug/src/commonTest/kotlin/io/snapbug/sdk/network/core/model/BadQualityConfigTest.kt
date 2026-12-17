@@ -36,8 +36,6 @@ class BadQualityConfigTest {
         errors = errors,
     )
 
-    // --- shouldFail boundaries -------------------------------------------
-
     @Test
     fun shouldFailIsFalseWhenProbabilityZero() {
         assertFalse(config(0.0, listOf(bodyError(1f))).shouldFail())
@@ -54,8 +52,6 @@ class BadQualityConfigTest {
         // Random.nextDouble() in [0,1) is always < 1.0
         repeat(50) { assertTrue(cfg.shouldFail()) }
     }
-
-    // --- selectRandomError -----------------------------------------------
 
     @Test
     fun selectRandomErrorReturnsNullWhenNoErrors() {
@@ -79,8 +75,6 @@ class BadQualityConfigTest {
             assertTrue(picked === a || picked === b)
         }
     }
-
-    // --- latency boundaries ----------------------------------------------
 
     @Test
     fun shouldSimulateLatencyIsFalseAtZeroProbability() {

@@ -6,7 +6,7 @@ sealed interface AuthState {
     data class SignedIn(val label: String) : AuthState
 }
 
-/** Абстракция над Supabase-сессией: логика AuthManager не зависит от supabase-kt. */
+/** Abstraction over the Supabase session, so AuthManager logic doesn't depend on supabase-kt. */
 sealed interface GoogleSessionStatus {
     data object Loading : GoogleSessionStatus
     data object SignedOut : GoogleSessionStatus

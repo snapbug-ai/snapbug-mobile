@@ -14,14 +14,14 @@ import platform.UIKit.UILabel
 import platform.UIKit.UIView
 
 /**
- * Живая волна идущей записи голоса — как плашка записи на лендинге (`HeroCapture.tsx`): строка
- * «● Запись ······ 0:07» (точка пульсирует, таймер моноширинный справа), под ней 26 тонких (3 pt)
- * скруглённых столбиков цвета акцента высотой 4…28 pt. В отличие от лендинга высота — от реальной
- * громкости микрофона: хозяин раз в ~60 мс зовёт [push] с уровнем 0…1, новый столбик въезжает
- * справа, старые уезжают влево. [reset] — в покой: столбики минимальные, таймер 0:00.
+ * Live waveform of a running voice recording: a "● Recording ······ 0:07" line (the dot pulses,
+ * a monospaced timer on the right) above 26 thin (3 pt) rounded accent-colored bars, 4…28 pt
+ * tall. Bar height follows the real microphone level: the host calls [push] with a 0…1 level
+ * every ~60 ms, a new bar slides in from the right and older ones move left. [reset] returns
+ * to idle: minimal bars, timer 0:00.
  *
- * Общий для редактора разметки (голос по меткам) и шторки отчёта (голосовая заметка), поэтому
- * живёт в `:annotation` iosMain. Высота содержимого — [VOICE_METER_HEIGHT].
+ * Shared by the markup editor (per-mark voice) and the report sheet (voice note), hence it lives
+ * in `:annotation` iosMain. Content height is [VOICE_METER_HEIGHT].
  */
 class VoiceMeterView(
     title: String,
@@ -54,16 +54,16 @@ class VoiceMeterView(
     }
     private val levels = ArrayDeque<Float>()
 
-    /** «Запись» — подпись рядом с точкой. */
+    /** "Recording": the label next to the dot. */
     var title: String
         get() = titleLabel.text.orEmpty()
         set(value) { titleLabel.text = value }
 
-    /** Запись идёт: точка пульсирует ([start] … [reset]). */
+    /** Recording is running: the dot pulses ([start] … [reset]). */
     var isRunning: Boolean = false
         private set
 
-    /** Цвет столбиков (акцент темы/хоста). */
+    /** Bar color (theme/host accent). */
     var accent: UIColor = accent
         set(value) {
             field = value
@@ -79,7 +79,7 @@ class VoiceMeterView(
         bars.forEach(::addSubview)
     }
 
-    /** Новый уровень громкости 0…1 — столбик справа; [elapsed] — «0:07». */
+    /** New volume level 0…1 as a bar on the right; [elapsed] is e.g. "0:07". */
     fun push(level: Float, elapsed: String) {
         levels.addLast(level.coerceIn(0f, 1f))
         while (levels.size > BAR_COUNT) levels.removeFirst()
@@ -87,7 +87,7 @@ class VoiceMeterView(
         layoutBars()
     }
 
-    /** Запись началась: точка пульсирует, волна с нуля. */
+    /** Recording started: the dot pulses, the waveform starts from zero. */
     fun start() {
         reset()
         isRunning = true
@@ -101,7 +101,7 @@ class VoiceMeterView(
         dot.layer.addAnimation(pulse, forKey = "rec-pulse")
     }
 
-    /** Запись остановлена: таймер и волна сбрасываются, точка не мигает. */
+    /** Recording stopped: timer and waveform reset, the dot stops blinking. */
     fun reset() {
         isRunning = false
         dot.layer.removeAllAnimations()
@@ -119,7 +119,7 @@ class VoiceMeterView(
         layoutBars()
     }
 
-    /** 26 столбиков по ширине (justify-between), по центру полосы высотой [BAR_MAX]. */
+    /** 26 bars across the width (justify-between), centered in a band [BAR_MAX] tall. */
     private fun layoutBars() {
         val w = bounds.useContents { size.width }
         if (w <= 0.0) return
@@ -133,7 +133,7 @@ class VoiceMeterView(
     }
 }
 
-/** Высота [VoiceMeterView]: строка «● Запись 0:07» + отступ + полоса столбиков. */
+/** Height of [VoiceMeterView]: the "● Recording 0:07" line + spacing + the bar band. */
 const val VOICE_METER_HEIGHT: Double = 18.0 + 10.0 + 28.0
 
 private const val ROW = 18.0

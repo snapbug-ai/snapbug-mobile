@@ -227,7 +227,7 @@ private class UrlRecordingWebSocketClient : io.snapbug.sdk.websocket.SnapbugWebS
         onMessageReceived: (String) -> Unit,
         onClosed: () -> Unit,
     ) {
-        // The installation the SDK names to the relay (SNA-197) is covered by RelayUrlTest.
+        // The installation the SDK names to the relay is covered by RelayUrlTest.
         connectUrls += url.replace(Regex("&(device|app|name)=[^&]*"), "")
     }
 

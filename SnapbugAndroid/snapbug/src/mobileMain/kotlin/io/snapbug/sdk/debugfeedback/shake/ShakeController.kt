@@ -5,20 +5,19 @@ import io.snapbug.reportcore.deviceShakeThresholdScale
 import io.snapbug.sdk.debugfeedback.DebugFeedbackConfig
 
 /**
- * Решает, когда детектор встряхивания должен работать, и держит его состояние.
+ * Decides when the shake detector should run and holds its state.
  *
- * Монитор поднимается, только когда выполнены ВСЕ условия:
- * - SDK включён (`DebugFeedbackConfig.enabled`);
- * - хост разрешил шейк (`DebugFeedbackConfig.shakeToOpen`) — это потолок возможностей;
- * - пользователь не выключил тоггл ([ShakePreference]);
- * - хост на переднем плане — в фоне акселерометр не слушаем, это только батарея.
+ * The monitor runs only when ALL of these hold:
+ * - the SDK is enabled (`DebugFeedbackConfig.enabled`);
+ * - the host allows shake (`DebugFeedbackConfig.shakeToOpen`) — the ceiling;
+ * - the user hasn't turned off the toggle ([ShakePreference]);
+ * - the host is in the foreground — listening in the background only drains the battery.
  *
- * Живёт на процессном уровне SDK, а НЕ внутри оверлея: оверлей при «Close»
- * уничтожается вместе со своим сервисом (Android) или окном (iOS), и слушать
- * оттуда было бы нечему.
+ * Lives at SDK process level, NOT inside the overlay: on "Close" the overlay is destroyed together
+ * with its service (Android) or window (iOS), and there'd be nothing left to listen from.
  *
- * Класс не потокобезопасен и рассчитан на вызовы с main-потока: его дёргают
- * lifecycle-колбэки Activity (Android) и наблюдатели NSNotificationCenter (iOS).
+ * Not thread-safe; meant for main-thread calls from Activity lifecycle callbacks (Android) and
+ * NSNotificationCenter observers (iOS).
  */
 internal class ShakeController(
     private val preference: ShakePreference = createShakePreference(),
@@ -31,21 +30,18 @@ internal class ShakeController(
     private var hostForeground = false
 
     /**
-     * Задаёт конфиг и действие. Вызывается из `init`/`start` SDK и повторно из
-     * `updateConfig`.
+     * Sets the config and action. Called from SDK `init`/`start` and again from `updateConfig`.
      *
-     * Монитор пересоздаётся, только когда поменялось что-то, от чего зависит сам
-     * детектор: чувствительность задаётся конструктором [ShakeAlgorithm], и менять
-     * её на живом инстансе мы не даём — иначе накопленный буфер пиков окажется
-     * посчитан по двум разным порогам.
+     * The monitor is recreated only when something the detector depends on changes: sensitivity is
+     * a [ShakeAlgorithm] constructor argument and can't change on a live instance, otherwise the
+     * accumulated peak buffer would be computed against two thresholds.
      *
-     * Повтор с теми же параметрами тряски монитор НЕ трогает. Android-хост зовёт
-     * `Snapbug.start()` из `onCreate`, а поворот экрана пересоздаёт Activity — то
-     * есть `init()` приходит посреди самой тряски, которая этот поворот и вызвала.
-     * Пересоздание монитора здесь выбрасывало бы уже набранные пики, и шейк в
-     * приложении с автоповоротом почти никогда не набирал бы нужного числа.
-     * Действие при этом обновляется всегда: монитор зовёт его через [onShake]
-     * контроллера, а не держит свою копию.
+     * A repeat with the same shake parameters does NOT touch the monitor. An Android host calls
+     * `Snapbug.start()` from `onCreate`, and rotation recreates the Activity, so `init()` arrives in
+     * the middle of the very shake that caused the rotation. Recreating the monitor would throw away
+     * the collected peaks, and in apps with auto-rotate a shake would almost never register. The
+     * action is always updated: the monitor calls it through the controller's [onShake] rather than
+     * keeping its own copy.
      */
     fun configure(config: DebugFeedbackConfig, onShake: () -> Unit) {
         val previous = this.config
@@ -65,30 +61,28 @@ internal class ShakeController(
         sync()
     }
 
-    /** Показывать ли пользователю тоггл вообще. */
+    /** Whether to offer the toggle to the user at all. */
     fun isAvailable(): Boolean {
         val current = config ?: return false
         if (!current.enabled || !current.shakeToOpen) return false
-        // Устройство без акселерометра: тоггл был бы кнопкой в никуда.
+        // A device without an accelerometer: the toggle would be a button to nowhere.
         return ensureMonitor()?.isSupported() ?: false
     }
 
     /**
-     * Слушает ли монитор акселерометр прямо сейчас — то есть сработает ли тряска
-     * в этот самый момент. В отличие от [isAvailable] (можно ли вообще предложить
-     * тоггл: конфиг хоста + наличие сенсора) учитывает ЖИВОЕ состояние — тоггл
-     * пользователя и foreground хоста, — те же условия, что [shouldRun] использует
-     * для реального старта/остановки монитора.
+     * Whether the monitor is listening right now, i.e. whether a shake would fire at this moment.
+     * Unlike [isAvailable] (host config + sensor present), it accounts for LIVE state — the user
+     * toggle and host foreground — the same conditions [shouldRun] uses to start/stop the monitor.
      */
     fun isArmed(): Boolean = shouldRun() && (ensureMonitor()?.isSupported() ?: false)
 
     fun isToggleEnabled(): Boolean = preference.isEnabled()
 
     /**
-     * Вернёт ли шейк спрятанный пузырь: хост разрешил шейк, сенсор есть, пользователь
-     * не выключил тоггл. Пока это так, автостарт не показывает пузырь — его поднимает
-     * тряска. Foreground не учитывается (в отличие от [isArmed]): вопрос «сможет ли»,
-     * а не «слушает ли сейчас», и задают его из `onCreate`, когда хост ещё не резюмнут.
+     * Whether a shake can bring back the hidden bubble: the host allows shake, the sensor exists and
+     * the user hasn't turned the toggle off. While true, auto-start doesn't show the bubble — a shake
+     * raises it. Foreground isn't considered (unlike [isArmed]): the question is "could it", not "is
+     * it listening now", and it's asked from `onCreate` before the host has resumed.
      */
     fun canRaiseOverlay(): Boolean = isAvailable() && preference.isEnabled()
 
@@ -119,9 +113,8 @@ internal class ShakeController(
         monitor?.let { return it }
         val current = config ?: return null
         if (onShake == null) return null
-        // Через контроллер, а не захваченной лямбдой: `configure` с тем же конфигом
-        // оставляет монитор жить, но действие обязано быть свежим (оно держит
-        // текущую Activity хоста).
+        // Through the controller, not a captured lambda: `configure` with the same config keeps the
+        // monitor alive, but the action must be fresh (it holds the host's current Activity).
         val sensitivity = current.shakeSensitivity
         val created = monitorFactory(
             ShakeAlgorithm(sensitivity.thresholdG, sensitivity.requiredPeaks, deviceShakeThresholdScale()),
@@ -131,10 +124,9 @@ internal class ShakeController(
     }
 
     /**
-     * Совпадает ли всё, от чего зависит работающий монитор. Сравнивать конфиги
-     * целиком нельзя: в [DebugFeedbackConfig] лежат лямбды (`screenNameProvider`),
-     * а хост создаёт их заново в каждом `onCreate` — такие конфиги не равны друг
-     * другу никогда, и монитор пересоздавался бы на каждом повороте.
+     * Whether everything the running monitor depends on is the same. Configs can't be compared whole:
+     * [DebugFeedbackConfig] holds lambdas (`screenNameProvider`) the host recreates in every
+     * `onCreate`, so such configs are never equal and the monitor would be recreated on every rotation.
      */
     private fun DebugFeedbackConfig.sameShakeSetup(other: DebugFeedbackConfig): Boolean =
         enabled == other.enabled &&

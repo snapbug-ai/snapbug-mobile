@@ -31,6 +31,13 @@ internal fun DesktopConnectionState.keepingRoomNotFound(roomNotFound: Boolean): 
         this
     }
 
+/**
+ * Before the user entered any code the SDK retries a default endpoint and reports transport
+ * errors nobody asked about; those read as a neutral "not connected", never as a failure.
+ */
+internal fun DesktopConnectionState.hidingUnattemptedError(attempted: Boolean): DesktopConnectionState =
+    if (!attempted && this is DesktopConnectionState.Error) DesktopConnectionState.Disconnected else this
+
 internal fun SnapbugConnectionState.toDesktopConnectionState(): DesktopConnectionState = when (this) {
     is SnapbugConnectionState.Connected -> DesktopConnectionState.Connected(
         desktopIp = when {

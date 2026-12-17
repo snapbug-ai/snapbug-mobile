@@ -7,19 +7,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * [LiteController] touches a lot of Android framework surface (Activity lifecycle, sensors,
- * PixelCopy, Compose) that cannot run in this host-test source set (no Robolectric — see
- * `build.gradle.kts`'s `withHostTest { isReturnDefaultValues = true }`). This covers only its
- * pure parts, as the task brief scopes it: the shake debounce, and the "no ingest key → do
- * nothing" decision that gates [LiteController.start]. [ForegroundTracker] — the pure counter
- * behind the foreground/background connectivity signal — is covered alongside it.
- */
+/** Host tests have no Robolectric, so only [LiteController]'s pure parts are covered here. */
 class LiteControllerTest {
 
-    /** [LiteController.configureForTest] resets the debounce window, so leftover state from one
-     *  test (or from a real [LiteController.onShake] call, if any ever ran in this process)
-     *  cannot leak into the next. */
     @AfterTest
     fun resetDebounceState() {
         LiteController.configureForTest(clock = { 0L }, reportAction = {})
@@ -72,8 +62,6 @@ class LiteControllerTest {
 
     @Test
     fun `a secret (non-public) key is also treated as missing`() {
-        // LiteConfig.fromMap already refuses a non-"sb_pub_" key (see LiteConfigTest) — confirm
-        // that LiteController.shouldStart follows that decision rather than re-deciding on its own.
         val config = LiteConfig.fromMap { key -> if (key == "ai.snapbug.KEY") "sb_sec_abc123" else null }
         assertFalse(LiteController.shouldStart(config))
     }
@@ -87,9 +75,9 @@ class LiteControllerTest {
     @Test
     fun `tracker stays foreground across an activity handoff (B starts before A stops)`() {
         val tracker = ForegroundTracker()
-        assertTrue(tracker.started()) // A starts
-        assertTrue(tracker.started()) // B starts, A not stopped yet (e.g. navigation, rotation)
-        assertTrue(tracker.stopped()) // A stops — B is still up, stays foreground
+        assertTrue(tracker.started())
+        assertTrue(tracker.started())
+        assertTrue(tracker.stopped())
     }
 
     @Test
@@ -106,17 +94,10 @@ class LiteControllerTest {
 
     @Test
     fun `seeding the tracker once for an already-resumed activity, then its one real stop, returns to background`() {
-        // This is the exact balance LiteController.startInternal's seeding relies on: ONE
-        // started() call when start() finds hasWindowFocus() already true (the activity was
-        // already resumed before the Application-wide callback got a chance to see its real
-        // onActivityStarted), matched by exactly ONE real onActivityStopped for that same
-        // activity later. If seeding ever fired twice per activity, this would stay foreground.
         val tracker = ForegroundTracker()
-        assertTrue(tracker.started()) // the synthetic seed
-        assertFalse(tracker.stopped()) // the one real stop that will eventually arrive
+        assertTrue(tracker.started())
+        assertFalse(tracker.stopped())
     }
-
-    // --- shouldRegisterScreenCapturePrompt (API 34+ screenshot prompt gate) ------------------
 
     @Test
     fun `screenshot prompt is not registered when the feature is off`() {
@@ -138,12 +119,9 @@ class LiteControllerTest {
         assertTrue(LiteController.shouldRegisterScreenCapturePrompt(screenshotPromptEnabled = true, sdkInt = 34, hasDetectScreenCapturePermission = true))
     }
 
-    // --- isEffectivelyResumed (seeding gate) -------------------------------------------------
-
     @Test
     fun `a LifecycleOwner already RESUMED is effectively resumed, even without window focus`() {
-        // The dialog-open case this fix exists for: another window has focus, but the
-        // activity's own lifecycle state is the ground truth.
+        // A dialog holds window focus, but the lifecycle state is the ground truth.
         assertTrue(LiteController.isEffectivelyResumed(Lifecycle.State.RESUMED, hasWindowFocus = false))
     }
 

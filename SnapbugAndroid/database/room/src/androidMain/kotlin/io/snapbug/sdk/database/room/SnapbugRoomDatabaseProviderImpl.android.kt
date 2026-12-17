@@ -26,7 +26,6 @@ internal actual class SnapbugRoomDatabaseProviderImpl actual constructor(
             ?: return emptyList()
 
         val foundDatabases = mutableListOf<SnapbugDatabaseModel>()
-        // Start the recursive search from the base databases directory
         scanDirectoryForDatabases(
             directory = databasesDir,
             depth = 0,
@@ -46,22 +45,20 @@ internal actual class SnapbugRoomDatabaseProviderImpl actual constructor(
         }
         directory.listFiles()?.forEach { file ->
             if (file.isDirectory) {
-                // If it's a directory, recursively call this function
                 scanDirectoryForDatabases(
                     directory = file,
                     depth = depth + 1,
                     foundDatabases = foundDatabases,
                 )
             } else {
-                // If it's a file, check if it's a database file
                 if (file.isFile &&
-                    !file.name.endsWith("-wal") && // Write-Ahead Log
-                    !file.name.endsWith("-shm") && // Shared-Memory
-                    !file.name.endsWith("-journal") // Older journaling mode
+                    !file.name.endsWith("-wal") && // SQLite sidecar files, not databases
+                    !file.name.endsWith("-shm") &&
+                    !file.name.endsWith("-journal")
                 ) {
                     foundDatabases.add(
                         SnapbugFileDatabaseModel(
-                            id = file.absolutePath, // Use absolute path for unique ID
+                            id = file.absolutePath,
                             displayName = file.name,
                             absolutePath = file.absolutePath
                         )

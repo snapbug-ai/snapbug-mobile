@@ -1,17 +1,17 @@
 package io.snapbug.sdk.debugfeedback.overlay
 
 /**
- * Виден ли плавающий пузырь прямо сейчас (SNA-271). Общее правило Android и iOS.
+ * Whether the floating bubble is visible right now. Shared rule for Android and iOS.
  *
- * По умолчанию пузыря на экране нет: шейк, действие уведомления и ярлык на иконке сразу
- * открывают шторку отчёта. Пузырь появляется только на время записи экрана — красный, с
- * таймером, тап — стоп — и уходит, когда запись кончилась. [alwaysShowBubble] (опция хоста
- * `alwaysShowBubble`) держит его на экране всегда, как до SNA-271.
+ * By default there's no bubble: shake, the notification action and the app icon shortcut open the
+ * report sheet directly. The bubble appears only during screen recording — red, with a timer, tap
+ * to stop — and goes away when recording ends. [alwaysShowBubble] (host option) keeps it on
+ * screen at all times.
  *
- * В обоих режимах пузырь прячется, пока спереди свой экран Snapbug ([snapbugScreenInFront]:
- * шторка, редактор, «Задачи», «Спросить AI»…) — системный оверлей иначе перекрывает их
- * кнопки (на Galaxy S10 пузырь лёг на ✕ шторки), — и на время снимка ([capturing]), чтобы не
- * попасть в кадр.
+ * In both modes the bubble hides while a Snapbug screen is in front ([snapbugScreenInFront]:
+ * sheet, editor, Issues, Ask AI…), since the system overlay would otherwise cover their buttons
+ * (on a Galaxy S10 the bubble landed on the sheet's ✕), and while capturing ([capturing]) so it
+ * doesn't end up in the shot.
  */
 internal fun bubbleVisible(
     alwaysShowBubble: Boolean,
@@ -21,42 +21,42 @@ internal fun bubbleVisible(
 ): Boolean = (alwaysShowBubble || isRecording) && !snapbugScreenInFront && !capturing
 
 /**
- * Взводить ли удержания пузыря (0,5 с — снимок, 2 с — запись). Только у пузыря в покое: во время
- * записи касание — это тап (стоп) или перетаскивание, ни снимок, ни вторая запись посреди неё не
- * нужны. В режиме по умолчанию пузырь виден только во время записи, так что удержания живут лишь
- * в режиме «пузырь всегда на экране».
+ * Whether to arm bubble holds (0.5 s screenshot, 2 s recording). Only for an idle bubble: during
+ * recording a touch is a tap (stop) or a drag; neither a screenshot nor a second recording makes
+ * sense mid-recording. By default the bubble is visible only while recording, so holds only exist
+ * in the "always show bubble" mode.
  */
 internal fun bubbleHoldGesturesEnabled(isRecording: Boolean): Boolean = !isRecording
 
 /**
- * Показан ли пузырь в покое (без записи) — «режим всегда на экране» в [bubbleVisible].
+ * Whether the bubble is shown when idle (not recording) — the "always on screen" mode of [bubbleVisible].
  *
- * Хост просит [alwaysShowBubble] — или шейк не может открыть отчёт ([shakeCanOpenReport] = `false`:
- * хост выключил `shakeToOpen`, человек выключил тоггл шейка в шторке, нет акселерометра). Без
- * шейка у многих хостов входа в Snapbug не остаётся вовсе: на iOS у RN/Flutter нет quick action,
- * на Android ярлык можно выключить (`registerHomeScreenShortcut = false`), а уведомления без
- * `POST_NOTIFICATIONS` не видно. Тогда пузырь — единственный вход, и он на экране, как до SNA-271.
- * Тоггл шейка меняется на ходу — правило читается при каждом решении о видимости.
+ * The host asks for [alwaysShowBubble], or shake can't open the report ([shakeCanOpenReport] = `false`:
+ * the host disabled `shakeToOpen`, the user turned off the shake toggle in the sheet, or there's no
+ * accelerometer). Without shake many hosts have no way into Snapbug at all: RN/Flutter on iOS have
+ * no quick action, the Android shortcut can be disabled (`registerHomeScreenShortcut = false`), and
+ * the notification is invisible without `POST_NOTIFICATIONS`. Then the bubble is the only entry
+ * point and stays on screen. The shake toggle changes at runtime, so this is read on every decision.
  */
 internal fun bubbleShownWhenIdle(alwaysShowBubble: Boolean, shakeCanOpenReport: Boolean): Boolean =
     alwaysShowBubble || !shakeCanOpenReport
 
 /**
- * Нужно ли разрешение «поверх других окон» уже при старте оверлея (Android `SYSTEM_ALERT_WINDOW`).
- * Только когда пузырь показан и в покое ([bubbleShownWhenIdle]); иначе его рисовать нечего до
- * первой записи, а шейк, уведомление и ярлык открывают шторку без него. Сервис оверлея
- * стартует в любом случае — без разрешения просто не рисуется пузырь.
+ * Whether the "display over other apps" permission (Android `SYSTEM_ALERT_WINDOW`) is needed already
+ * at overlay start. Only when the bubble is shown when idle ([bubbleShownWhenIdle]); otherwise
+ * there's nothing to draw until the first recording, and shake, notification and shortcut open the
+ * sheet without it. The overlay service starts either way; without permission it just doesn't draw.
  */
 internal fun overlayPermissionNeededAtStart(alwaysShowBubble: Boolean, shakeCanOpenReport: Boolean): Boolean =
     bubbleShownWhenIdle(alwaysShowBubble, shakeCanOpenReport)
 
 /**
- * Свежа ли отложенная точка входа (ярлык, кнопка уведомления): действие ждёт резюма хоста, но
- * если тот так и не резюмнулся вовремя (запуск хоста не удался, человек ушёл), оно не должно
- * сработать через минуты при случайном возврате в приложение.
+ * Whether a deferred entry point (shortcut, notification button) is still fresh: the action waits
+ * for the host to resume, but if it never resumed in time (host launch failed, the user left), it
+ * must not fire minutes later on an accidental return to the app.
  */
 internal fun pendingEntryFresh(createdAtMs: Long, nowMs: Long, ttlMs: Long = PENDING_ENTRY_TTL_MS): Boolean =
     nowMs >= createdAtMs && nowMs - createdAtMs <= ttlMs
 
-/** Сколько отложенная точка входа ждёт резюма хоста: холодный старт приложения укладывается. */
+/** How long a deferred entry point waits for the host to resume; covers an app cold start. */
 internal const val PENDING_ENTRY_TTL_MS = 8_000L

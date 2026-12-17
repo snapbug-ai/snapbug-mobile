@@ -7,9 +7,9 @@ import android.view.MotionEvent
 import android.view.Window
 
 /**
- * Android-специфичные источники событий таймлайна: тапы через обёртку
- * [Window.Callback] и жизненный цикл Activity. Буфер, поллер навигации и
- * снапшот живут в [TimelineStore] — общем для Android и iOS.
+ * Android-specific timeline event sources: taps via a [Window.Callback]
+ * wrapper and the Activity lifecycle. The buffer, the navigation poller and the
+ * snapshot live in [TimelineStore], shared by Android and iOS.
  */
 internal class TimelineRecorder {
 
@@ -23,7 +23,6 @@ internal class TimelineRecorder {
 
         attachedActivity = activity
 
-        // Tap interception via Window.Callback wrapper
         val window = activity.window
         val original = window.callback ?: return
         originalCallback = original
@@ -46,7 +45,6 @@ internal class TimelineRecorder {
             },
         )
 
-        // Lifecycle
         val app = activity.application
         val callbacks = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(a: Activity, s: Bundle?) = record(a, "onCreate")

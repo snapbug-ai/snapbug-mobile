@@ -1,3 +1,38 @@
+## 1.0.17
+
+- No plugin changes: version follows the shared Snapbug 1.0.17 (SDK: hold the bubble to record the
+  screen, one video path through the report sheet, report type Bug / Idea, project picked on the phone).
+
+## 1.0.16
+
+- No plugin changes: version follows the shared Snapbug 1.0.16 (desktop and CLI release; the SDK
+  itself is unchanged).
+
+## 1.0.15
+
+- No plugin changes: version follows the shared Snapbug 1.0.15 (SDK: secrets in network capture
+  are masked on the device, including requests logged by the Dio interceptor).
+
+## 1.0.14
+
+- No plugin changes: version follows the shared Snapbug 1.0.14 (iOS SDK: the keyboard no longer
+  covers the connect-code dialog, the Ask AI input or the video report description).
+
+## 1.0.13
+
+- No plugin changes: version follows the shared Snapbug 1.0.13 (SDK: start or dismiss a fix
+  run from the phone, answer options stacked vertically with wrapping text, a hint when a run
+  stops on a broken project command).
+
+## 1.0.12
+
+- No plugin changes: version follows the shared Snapbug 1.0.12 (Android SDK fix: a failed
+  WebRTC send no longer crashes the host app).
+
+## 1.0.11
+
+- No plugin changes: version follows the shared Snapbug 1.0.11 (desktop release).
+
 ## 1.0.10
 
 - No plugin changes: version follows the shared Snapbug 1.0.10 (Android SDK fixes: screen

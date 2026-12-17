@@ -76,7 +76,7 @@ class BubbleMenuView @JvmOverloads constructor(
         row.label.text = label
     }
 
-    /** Красный счётчик в конце строки [key] (как в мессенджерах); 0 — скрыт. */
+    /** Messenger-style red counter at the end of row [key]; 0 means hidden. */
     fun setItemBadge(key: String, count: Int) {
         rowsByKey[key]?.badge?.count = count
     }
@@ -142,7 +142,7 @@ class BubbleMenuView @JvmOverloads constructor(
         private const val ICON_LABEL_GAP_DP = 12
 
         // Dark graphite menu surface at ~90% alpha (0xE6), so the item icons/text/dividers
-        // read. Flow lekala: `surfaceContainer` (the popover role).
+        // read. Matches the `surfaceContainer` (popover) role.
         private val COLOR_MENU_BG =
             (0xE6000000.toInt()) or (SnapbugColors.surfaceContainer.toArgb() and 0x00FFFFFF)
         private val COLOR_ICON_TINT = SnapbugColors.textSecondary.toArgb()

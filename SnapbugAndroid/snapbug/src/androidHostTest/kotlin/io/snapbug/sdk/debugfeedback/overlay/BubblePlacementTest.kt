@@ -4,8 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Кнопка после смены размера экрана обязана остаться на экране и у своего края. Числа — с
- * живого Samsung SM-G973F: 1080×2280, кнопка 147 px, отступ 11 px.
+ * After a screen size change the button must stay on screen and at its edge. Numbers are from
+ * a real Samsung SM-G973F: 1080×2280, button 147 px, margin 11 px.
  */
 class BubblePlacementTest {
 
@@ -21,7 +21,7 @@ class BubblePlacementTest {
 
     @Test
     fun `right edge bubble from landscape comes back on screen in portrait`() {
-        // Замер с устройства: окно стояло на x=1986 при ширине портрета 1080.
+        // Measured on the device: the window sat at x=1986 with a portrait width of 1080.
         assertEquals(BubblePosition(922, 423), place(x = 1986, y = 423, oldWidth = 2280, newWidth = 1080, newHeight = 2280))
     }
 

@@ -82,7 +82,7 @@ class ReportPackageReaderTest {
     fun `a flipped byte in the video is caught by crc`() {
         val written = writeSamplePackage(dir)
         val bytes = written.path.readBytes()
-        val videoStart = bytes.size - 200_000 // внутри данных video.mp4
+        val videoStart = bytes.size - 200_000 // inside the video.mp4 data
         bytes[videoStart] = (bytes[videoStart] + 1).toByte()
         written.path.writeBytes(bytes)
         val e = assertFailsWith<InvalidPackageException> { reader.verify(written.path) }
@@ -153,8 +153,8 @@ class ReportPackageReaderTest {
 
     @Test
     fun `a manifest with an unsupported formatVersion is rejected by readManifest and by verify`() {
-        // Патчим уже закодированный манифест напрямую: formatVersion смотрят раньше схемы,
-        // и это единственное отличие "1" -> "2" (та же длина, значит и тот же размер записи).
+        // Patch the encoded manifest directly: formatVersion is checked before the schema, and
+        // "1" -> "2" is the only change (same length, so the same entry size).
         val patched = ManifestJson.encode(sampleManifest()).decodeToString()
             .replace("\"formatVersion\":1", "\"formatVersion\":2")
             .encodeToByteArray()

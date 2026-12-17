@@ -3,7 +3,7 @@ import { SnapbugNetwork } from './SnapbugNetwork';
 
 /**
  * Patches the global `fetch` to automatically log all HTTP requests
- * and responses to the Snapbug Desktop.
+ * and responses to the Snapbug inspector.
  *
  * Usage:
  * ```typescript
@@ -17,7 +17,7 @@ import { SnapbugNetwork } from './SnapbugNetwork';
 let originalFetch: typeof globalThis.fetch | null = null;
 
 export function patchFetch(): void {
-  if (originalFetch) return; // Already patched
+  if (originalFetch) return;
   originalFetch = globalThis.fetch;
 
   globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -31,7 +31,6 @@ export function patchFetch(): void {
     const method = init?.method ?? 'GET';
     const startTime = Date.now();
 
-    // Extract headers
     const headers: Record<string, string> = {};
     if (init?.headers) {
       if (init.headers instanceof Headers) {
@@ -47,7 +46,6 @@ export function patchFetch(): void {
       }
     }
 
-    // Log request
     const bodyStr = typeof init?.body === 'string' ? init.body : undefined;
     plugin.logRequest({
       callId,
@@ -71,7 +69,6 @@ export function patchFetch(): void {
         // Body might not be readable
       }
 
-      // Extract response headers
       const responseHeaders: Record<string, string> = {};
       // Annotated explicitly: React Native declares its own global Headers, whose
       // forEach callback is untyped, so inference would land on implicit any.

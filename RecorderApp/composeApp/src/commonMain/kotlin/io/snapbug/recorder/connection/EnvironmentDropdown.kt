@@ -16,7 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import io.snapbug.recorder.designsystem.RecorderRadii
 import org.jetbrains.compose.resources.stringResource
 import recorderapp.composeapp.generated.resources.Res
 import recorderapp.composeapp.generated.resources.room_code_environment
@@ -44,7 +44,7 @@ internal fun EnvironmentDropdown(
             label = { Text(stringResource(Res.string.room_code_environment)) },
             supportingText = { Text(selected.relayHost) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(RecorderRadii.md),
             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(

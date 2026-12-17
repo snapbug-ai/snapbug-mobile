@@ -17,10 +17,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Drives [LiteReportWriter] against the real [ReportPackageReader] — the same contract the
- * desktop/License-Server inbox applies to any `.snapbug` package, lite's own or not.
- */
+/** Drives [LiteReportWriter] against the real [ReportPackageReader] the receiving side uses. */
 class LiteReportWriterTest {
 
     private val dir = newTempDir()
@@ -69,11 +66,8 @@ class LiteReportWriterTest {
         assertEquals("1.2.3", manifest.app?.versionName)
         assertEquals("42", manifest.app?.versionCode)
         assertEquals("Checkout", manifest.screen)
-        // Matches the other SDKs' convention (SnapbugReports.kt): a screenshot is always
-        // attached, so consentCategories must declare SCREENSHOT, never be left empty.
         assertEquals(listOf("SCREENSHOT"), manifest.consentCategories)
 
-        // verify() runs the full structural + checksum pass a transport/inbox would run.
         reader.verify(written.path)
     }
 
@@ -141,9 +135,6 @@ class LiteReportWriterTest {
 
     @Test
     fun `device context escapes quotes and backslashes so the JSON round-trips`() {
-        // A manufacturer/model string containing both a JSON-significant quote and a
-        // backslash — the two characters the hand-rolled escaper in LiteReportWriter exists
-        // for (see its kdoc: no kotlinx.serialization.json on this module's classpath).
         val manufacturer = "Weird\"Brand\\Inc"
         val model = "Pixel\\\"9 Pro"
         val written = writer.write(
@@ -169,14 +160,10 @@ class LiteReportWriterTest {
                 }
             }
             val deviceJson = readBytes(Path(extractDir, "device.json")).decodeToString()
-            // A real (if minimal) JSON string decode, not a substring check — proves the
-            // escaping is not just "looks right" but actually parses back to the original.
             assertEquals(manufacturer, jsonStringValue(deviceJson, "manufacturer"))
             assertEquals(model, jsonStringValue(deviceJson, "model"))
             assertEquals("release", jsonStringValue(deviceJson, "channel"))
 
-            // The rest of the package (manifest, checksums) must still be entirely valid —
-            // escaping device.json's content must not disturb anything else about the package.
             ReportPackageReader().verify(written.path)
         } finally {
             deleteRecursively(extractDir)
@@ -208,19 +195,11 @@ class LiteReportWriterTest {
             meta = meta(),
         )
 
-        // verify() re-parses manifest.json from the written bytes and checks every checksum —
-        // this is not just "what we passed in", it is what actually made it onto disk.
         val manifest = ReportPackageReader().verify(written.path)
         assertEquals(annotations, manifest.annotations)
     }
 
-    /**
-     * Minimal JSON string-value extractor for `context/device.json`'s content: a flat object
-     * of only string and integer fields, no nesting, no arrays — just enough to decode the
-     * escape sequences [LiteReportWriter] can produce (`\"`, `\\`, `\n`, `\r`, `\t`, `\u00XX`)
-     * and prove they round-trip, without pulling in a JSON library this module doesn't
-     * otherwise depend on (see [LiteReportWriter]'s kdoc on why).
-     */
+    /** Minimal string-value extractor for the flat `device.json`; this module has no JSON library. */
     private fun jsonStringValue(json: String, key: String): String {
         val token = "\"$key\":\""
         val start = json.indexOf(token)

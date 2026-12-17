@@ -3,47 +3,33 @@ package io.snapbug.sdk.debugfeedback.recorder
 import platform.UIKit.UIWindow
 
 /**
- * Окна, которые создаёт сам Snapbug для собственного UI: пузырь-оверлей,
- * меню, экран аннотации (`OverlayWindow`), видео-флоу (в т.ч. аннотация
- * кадра в `VideoFlowViewController`), QR-сканер, ввод кода комнаты, Ask AI,
- * Issues. Каждое место создания окна регистрирует его здесь сразу после
- * создания и снимает регистрацию при закрытии — [UiKitTapCapture] использует
- * снимок набора через [shouldCaptureWindow], чтобы никогда не перехватывать
- * тапы на своём же UI и никогда не отвязываться от окна хоста, когда одно из
- * этих окон становится ключевым.
+ * Windows Snapbug creates for its own UI (bubble, menu, annotation, video flow, QR scanner, room
+ * code, Ask AI, Issues). Each is registered right after creation and unregistered on close, so
+ * [UiKitTapCapture] (via [shouldCaptureWindow]) never captures taps on our own UI and never detaches
+ * from the host window when one of these becomes key.
  *
- * Идентичность — по ссылке (обычный `MutableSet`, без переопределённого
- * `equals`/`hashCode` у `UIWindow`, то есть сравнение как у `===`).
+ * Identity is by reference: `UIWindow` doesn't override `equals`/`hashCode`.
  *
- * **Только главный поток.** Ни [register], ни [unregister], ни [snapshot] не
- * берут лок — это допустимо, только пока все вызовы приходят с main queue:
- * все места создания/закрытия окон в `OverlayWindow`/`VideoFlowViewController`
- * и весь `UiKitTapCapture` (наблюдатель уведомлений на `NSOperationQueue.mainQueue`,
- * сам жест) уже там живут. [snapshot] специально копирует набор перед тем, как
- * вызывающая сторона начнёт его читать (`in`/фильтрация), а не отдаёт живую
- * ссылку — так конкурентная мутация с другого потока не могла бы исказить уже
- * взятый снимок, но сама по себе мутация `owned` из другого потока всё равно
- * была бы гонкой по данным. Не добавлять лок здесь без явной причины — см.
- * `TimelineStore`, где лок есть именно потому, что там доступ идёт НЕ только
- * с главного потока.
+ * **Main thread only.** No lock: every caller (window create/close sites and `UiKitTapCapture`,
+ * whose observer runs on `NSOperationQueue.mainQueue`) is already on the main queue. [snapshot]
+ * copies the set so the caller never reads a live reference, but mutating `owned` off the main
+ * thread would still be a data race. Don't add a lock without a reason — `TimelineStore` has one
+ * because it IS accessed off the main thread.
  */
 internal object SnapbugOwnedWindows {
 
     private val owned = mutableSetOf<UIWindow>()
 
-    /** Вызывать только с главного потока — см. class doc. */
+    /** Call only from the main thread — see class doc. */
     fun register(window: UIWindow) {
         owned += window
     }
 
-    /** Вызывать только с главного потока — см. class doc. */
+    /** Call only from the main thread — see class doc. */
     fun unregister(window: UIWindow) {
         owned -= window
     }
 
-    /**
-     * Снимок на момент вызова — вызывающая сторона не должна видеть
-     * последующие мутации. Вызывать только с главного потока — см. class doc.
-     */
+    /** A copy at call time, so the caller never sees later mutations. Main thread only. */
     fun snapshot(): Set<UIWindow> = owned.toSet()
 }

@@ -5,8 +5,8 @@ import kotlinx.io.files.Path
 import java.io.File
 
 /**
- * Старый путь: `BaseBubbleService` и RecorderApp складывали отчёты в `filesDir/snapbug_issues`.
- * Имя принадлежит Snapbug, поэтому каталог удаляется целиком.
+ * The old path: `BaseBubbleService` and RecorderApp stored reports in `filesDir/snapbug_issues`.
+ * The name belongs to Snapbug, so the directory is deleted entirely.
  */
 internal actual fun legacyReportsLocation(): LegacyReportsLocation? =
     appContextOrNull()?.let {
@@ -14,9 +14,9 @@ internal actual fun legacyReportsLocation(): LegacyReportsLocation? =
     }
 
 /**
- * `java.nio.file.Files.isSymbolicLink` есть только с API 26, а minSdk модуля 23. Поэтому
- * классическая проверка через канонический путь: родитель приводится к каноническому виду,
- * и если канонический путь самой записи отличается от абсолютного, запись — ссылка.
+ * `java.nio.file.Files.isSymbolicLink` exists only since API 26, and the module's minSdk is 23. Hence
+ * the classic canonical-path check: the parent is canonicalized,
+ * and if the entry's own canonical path differs from its absolute path, the entry is a link.
  */
 internal actual fun isSymlink(path: Path): Boolean {
     val file = File(path.toString())

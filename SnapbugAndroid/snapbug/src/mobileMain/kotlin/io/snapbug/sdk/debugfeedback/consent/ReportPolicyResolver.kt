@@ -8,7 +8,7 @@ import kotlinx.serialization.json.Json
 internal object ReportPolicyResolver {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    /** Приоритет: локальный override пользователя → центральная policy → хардкод-дефолты. */
+    /** Priority: the user's local override → central policy → hardcoded defaults. */
     fun resolveSeed(store: ConsentStore): ReportDataPolicy =
         parse(store.loadOverrideJson())
             ?: parse(store.loadCentralPolicyJson())
@@ -18,14 +18,13 @@ internal object ReportPolicyResolver {
         store.saveOverrideJson(json.encodeToString(ReportDataPolicy.serializer(), policy))
 
     /**
-     * Записывает выбор пользователя, ТОЛЬКО если он отличается от показанного ему seed'а.
+     * Writes the user's choice ONLY if it differs from the seed they were shown.
      *
-     * Override перебивает центральную policy, поэтому запись на каждой отправке замораживала
-     * набор категорий на первом же репорте: организация, ужесточившая policy позже, уже не
-     * могла повлиять ни на одно устройство, которое хоть раз что-то отправило. Пользователь
-     * при этом ничего не переключал — согласие «сохранялось» само.
+     * The override beats the central policy, so writing it on every send would freeze the category
+     * set at the first report: an organization tightening its policy later could no longer affect
+     * any device that had sent something, even though the user never toggled anything.
      *
-     * Возвращает `true`, если override был записан.
+     * Returns `true` if the override was written.
      */
     fun saveOverrideIfChanged(
         store: ConsentStore,

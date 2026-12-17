@@ -42,9 +42,9 @@ class ReportPolicyResolverTest {
 
     /**
      * Sending without touching a single toggle is not a choice, and it must not be recorded as
-     * one. Because the override outranks the central policy, writing it unconditionally froze
-     * the category set on the very first report: an organisation tightening its policy later
-     * could no longer reach any device that had ever sent something.
+     * one. Because the override outranks the central policy, writing it unconditionally would
+     * freeze the category set on the very first report: an organisation tightening its policy
+     * later could no longer reach any device that had ever sent something.
      */
     @Test
     fun anUntouchedDialogDoesNotWriteAnOverride() {

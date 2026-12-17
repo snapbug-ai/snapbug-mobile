@@ -5,7 +5,7 @@ import kotlinx.io.files.FileSystem
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 
-/** Что положить в пакет. `path` — путь внутри пакета из [PackagePaths]. */
+/** An entry to put in the package. `path` is a package path from [PackagePaths]. */
 sealed interface PackageEntry {
     val path: String
 
@@ -16,21 +16,19 @@ sealed interface PackageEntry {
 data class WrittenPackage(val path: Path, val digest: PackageDigest, val manifest: ReportManifest)
 
 /**
- * Собирает пакет один раз и целиком. Файлы читаются дважды: первый проход меряет размер,
- * CRC и sha256 (они нужны в манифесте, а манифест идёт первым), второй копирует. Пишется
- * во временный файл рядом с [target] и переименовывается — недописанного пакета под
- * настоящим именем не бывает.
+ * Builds a package in one go. Files are read twice: the first pass measures size, CRC and
+ * sha256 (the manifest needs them and comes first), the second copies. Writes to a temporary
+ * file next to [target] and renames it, so a partial package never exists under the real name.
  *
- * [limits] — те же пределы, что проверяет [ReportPackageReader]: писатель не должен
- * выпускать пакет, который затем отверг бы читатель.
+ * [limits] are the same limits [ReportPackageReader] enforces: the writer must not produce a
+ * package the reader would reject.
  */
 class ReportPackageWriter(private val fs: FileSystem = SystemFileSystem, private val limits: PackageLimits = PackageLimits()) {
 
     private class Measured(val entry: PackageEntry, val size: Long, val crc: Long, val sha256: String)
 
-    /** Существующий [target] будет заменён (`atomicMove` его перезапишет); отказ от
-     *  перезаписи и любая другая политика по уже собранным пакетам — дело вызывающего
-     *  хранилища, не этого метода. */
+    /** An existing [target] is replaced (`atomicMove` overwrites it); any policy about existing
+     *  packages is up to the calling store. */
     fun write(manifest: ReportManifest, entries: List<PackageEntry>, target: Path): WrittenPackage {
         require(manifest.formatVersion == ReportManifest.FORMAT_VERSION) { "formatVersion ${manifest.formatVersion}" }
         require(PackagePaths.isValidReportId(manifest.reportId)) { "unsafe reportId ${manifest.reportId}" }
@@ -50,7 +48,6 @@ class ReportPackageWriter(private val fs: FileSystem = SystemFileSystem, private
             }
         }
         val full = manifest.copy(files = measured.map { ManifestFile(it.entry.path, it.size, it.sha256) })
-        // Писатель не должен выпускать то, что отверг бы читатель.
         val manifestBytes = ManifestJson.encode(full).also { ManifestJson.decode(it) }
         if (manifestBytes.size > limits.maxManifestBytes) {
             invalid(InvalidPackageReason.TOO_LARGE, "manifest ${manifestBytes.size} bytes exceeds limits.maxManifestBytes ${limits.maxManifestBytes}")
@@ -76,17 +73,15 @@ class ReportPackageWriter(private val fs: FileSystem = SystemFileSystem, private
             fs.atomicMove(temp, target)
             return WrittenPackage(target, digest, full)
         } catch (e: Throwable) {
-            // Удаление временного файла — уборка, а не причина отказа: если она сама
-            // упадёт (диск отвалился и т.п.), наверх должна уйти исходная ошибка.
+            // Deleting the temp file is cleanup: if it fails too, the original error must propagate.
             runCatching { fs.delete(temp, mustExist = false) }
             throw e
         }
     }
 
     /**
-     * Размер готового zip без записи на диск: сумма локальных записей (манифест + [measured]),
-     * центрального каталога и конца архива. Формула обязана совпадать с тем, что реально
-     * пишет [StoreZipWriter] — граничный тест в ReportPackageWriterTest проверяет это по факту.
+     * Size of the finished zip without writing it: local entries (manifest + [measured]), the
+     * central directory and the end record. Must match exactly what [StoreZipWriter] writes.
      */
     private fun projectedSize(manifestSize: Long, measured: List<Measured>): Long {
         val manifestName = PackagePaths.MANIFEST.encodeToByteArray().size.toLong()

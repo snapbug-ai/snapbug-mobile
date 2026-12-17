@@ -65,11 +65,9 @@ internal class WebRtcSignaling(
     val messages: Flow<SignalingMsg> = _messages.asSharedFlow()
 
     /**
-     * Сообщения плагинов, пришедшие по relay WebSocket, а не по DataChannel. Десктоп, у
-     * которого с этим устройством нет своего DataChannel, отвечает через relay (например,
-     * `packageAck`); раньше такой текст здесь отбрасывался, и ответ терялся в режиме WebRTC.
-     * Сюда уходит любой JSON-объект, кроме сигнальных (`_webrtc_signaling`) и управляющих
-     * сообщений relay (`_relay`).
+     * Plugin messages that arrived over the relay WebSocket rather than the DataChannel. A desktop
+     * without its own DataChannel to this device replies via relay (e.g. `packageAck`). Any JSON
+     * object except signaling (`_webrtc_signaling`) and relay control (`_relay`) messages goes here.
      */
     private val _relayMessages = MutableSharedFlow<String>(extraBufferCapacity = 64)
     val relayMessages: SharedFlow<String> = _relayMessages.asSharedFlow()
@@ -81,8 +79,8 @@ internal class WebRtcSignaling(
      * Every `peerConnected` / `peerDisconnected` frame, as an event — unlike [peerConnected],
      * which also drops to false when only OUR signaling socket ends. An established DataChannel
      * belongs to one desktop session: once the relay says that session left, or that a new one
-     * joined (a restarted daemon replacing a ghost slot sends only the join), the channel is
-     * stale and has to be negotiated again (SNA-79).
+     * joined (a restarted desktop replacing a stale slot sends only the join), the channel is
+     * stale and has to be negotiated again.
      */
     private val _peerEvents = MutableSharedFlow<PeerEvent>(extraBufferCapacity = 16)
     val peerEvents: SharedFlow<PeerEvent> = _peerEvents.asSharedFlow()
@@ -90,8 +88,7 @@ internal class WebRtcSignaling(
     /**
      * Whether the connected peer's room supports WebRTC, as advertised by the relay
      * in the `peerConnected` control message. `null` until a peer connects.
-     * Defaults to `true` when the relay omits the flag (legacy relay) to preserve the
-     * previous always-try-WebRTC behaviour.
+     * Defaults to `true` when the relay omits the flag (older relays), so WebRTC is still tried.
      */
     private val _peerWebrtcCapable = MutableStateFlow<Boolean?>(null)
     val peerWebrtcCapable: StateFlow<Boolean?> = _peerWebrtcCapable.asStateFlow()
@@ -112,9 +109,8 @@ internal class WebRtcSignaling(
      * Connect to the signaling relay in [scope].
      * The WebSocket session runs as a child coroutine of the provided scope.
      *
-     * [token] is optional and forward-compat only: the relay's mobile-join does
-     * not require it today, so a null/blank token produces the same URL as
-     * every previously published SDK version.
+     * [token] is optional: the relay's mobile-join doesn't require it, and a null/blank token
+     * produces the token-free URL.
      */
     fun connect(relayHost: String, roomCode: String, scope: CoroutineScope, token: String? = null, identity: String = "") {
         if (session != null) return
@@ -284,7 +280,7 @@ internal class WebRtcSignaling(
             return
         }
         if (!text.contains("\"_webrtc_signaling\"")) {
-            // Прочие управляющие сообщения relay (`_relay`) по-прежнему игнорируются.
+            // Other relay control messages (`_relay`) are ignored.
             if (text.trimStart().startsWith("{") && !text.contains("\"_relay\"")) {
                 if (!_relayMessages.tryEmit(text)) {
                     WebRtcLog.w(TAG, "relayMessages buffer full, dropping relay message")
@@ -300,8 +296,8 @@ internal class WebRtcSignaling(
 
     /**
      * Reads the optional `webrtc` boolean from a `peerConnected` control message.
-     * Returns `true` when the flag is absent or unparseable, preserving the legacy
-     * always-try-WebRTC behaviour against older relays.
+     * Returns `true` when the flag is absent or unparseable, so WebRTC is still tried
+     * against older relays.
      */
     private fun parsePeerWebrtcCapable(text: String): Boolean = try {
         json.parseToJsonElement(text).jsonObject["webrtc"]?.jsonPrimitive?.booleanOrNull ?: true
@@ -325,13 +321,12 @@ internal interface WebRtcSignalingSession {
 /**
  * Builds the relay signaling URL for a mobile-role connection.
  *
- * Mirrors `io.snapbug.sdk.client.buildRelayWsUrl` in the `snapbug` module
- * (duplicated rather than shared across the module boundary): a null/blank
- * [token] produces the same token-free URL as every previously published
- * SDK version — the relay's mobile-join does not require it today.
+ * Mirrors `io.snapbug.sdk.client.buildRelayWsUrl` in the `snapbug` module (duplicated rather
+ * than shared across the module boundary): a null/blank [token] produces a token-free URL,
+ * since the relay's mobile-join doesn't require it.
  */
 internal fun buildRelaySignalingUrl(scheme: String, relayHost: String, roomCode: String, token: String?, identity: String = ""): String {
-    // identity — `&device=…&app=…&name=…` from the SDK core, already URL-encoded (SNA-197).
+    // identity — `&device=…&app=…&name=…` from the SDK core, already URL-encoded.
     val base = "$scheme://$relayHost/relay/$roomCode?role=mobile$identity"
     val t = token?.trim()?.takeIf { it.isNotEmpty() } ?: return base
     return "$base&token=$t"

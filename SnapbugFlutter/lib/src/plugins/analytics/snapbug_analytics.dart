@@ -36,9 +36,8 @@ class AnalyticsEvent {
 
 int _analyticsCounter = 0;
 
-/// Mirrors [SnapbugNetwork.generateCallId]'s shape, and the native SDK's use of a
-/// per-item id: the Desktop stores analytics keyed by this id with REPLACE-on-conflict,
-/// so items that share an id overwrite each other instead of accumulating.
+/// The desktop stores analytics keyed by this id with replace-on-conflict, so every
+/// item needs a unique one or items overwrite each other.
 String _newAnalyticsId() {
   _analyticsCounter++;
   return 'flutter_${DateTime.now().millisecondsSinceEpoch}_$_analyticsCounter';
@@ -52,10 +51,9 @@ class AnalyticsBuilder {
 
   /// Logs analytics events to the Snapbug Desktop.
   void logEvents(List<AnalyticsEvent> events) {
-    // `id` and `createdAt` are stamped here, not in [AnalyticsEvent.toJson], because
-    // they belong to the send — the same event object logged twice is two items.
-    // Omitting them used to let the Desktop's defaults ("" / 0) apply, which collapsed
-    // every event a Flutter app ever sent into a single row dated 1970.
+    // `id` and `createdAt` belong to the send, not the event: the same event object
+    // logged twice is two items. Without them the desktop's defaults ("" / 0) would
+    // collapse every event into one row dated 1970.
     final items = events
         .map((e) => {
               'id': _newAnalyticsId(),

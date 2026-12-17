@@ -1,6 +1,6 @@
 package io.snapbug.reportpackage
 
-/** CRC-32 (IEEE 802.3), как требует zip. В commonMain нет `java.util.zip.CRC32`. */
+/** CRC-32 (IEEE 802.3), as zip requires. commonMain has no `java.util.zip.CRC32`. */
 internal class Crc32 {
     private var crc = -1
 

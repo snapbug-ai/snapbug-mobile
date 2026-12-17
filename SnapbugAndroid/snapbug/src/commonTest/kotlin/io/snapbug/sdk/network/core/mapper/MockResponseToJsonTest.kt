@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 /**
  * Characterization tests for parsing/writing mock network responses (protocol with
- * SnapbugDesktop). Covers Body + ErrorThrow variants, default coalescing and the
+ * the inspector). Covers Body + ErrorThrow variants, default coalescing and the
  * error-tolerant parse contract.
  */
 class MockResponseToJsonTest {

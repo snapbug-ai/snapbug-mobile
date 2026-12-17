@@ -36,12 +36,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-// ── Public API ──────────────────────────────────────────────────────────────
-
 /**
- * Ответ или событие чата/прогонов Flow от демона — как пришло (`method` из
- * `Protocol.ToDevice.DebugFeedback`, `body` — JSON); разбирает его debug-feedback (`mobileMain`).
- * [CONNECTED] — синтетическое: SDK (пере)подключился к демону, состояние стоит запросить заново.
+ * A chat/run response or event from the desktop, as received (`method` from
+ * `Protocol.ToDevice.DebugFeedback`, `body` is JSON); debug-feedback (`mobileMain`) parses it.
+ * [CONNECTED] is synthetic: the SDK (re)connected, so the state should be requested again.
  */
 data class FlowEvent(
     val method: String,
@@ -53,7 +51,7 @@ data class FlowEvent(
 }
 
 /**
- * Result of transcribing a voice note on the inspector (Whisper on the daemon).
+ * Result of transcribing a voice note on the inspector.
  * Recognition never runs on-device — the SDK only records + uploads + waits.
  */
 data class VoiceTranscript(
@@ -65,9 +63,9 @@ data class VoiceTranscript(
 interface SnapbugDebugFeedbackPlugin : SnapbugPlugin {
     fun sendFile(localFilePath: String, remotePath: String, taskId: String)
     suspend fun sendFileAwait(localFilePath: String, remotePath: String, taskId: String)
-    /** Чат и прогоны Flow: запрос к демону (методы чата, прогонов и менеджера из `Protocol.FromDevice.DebugFeedback`). */
+    /** Chat and runs: a request to the desktop (methods from `Protocol.FromDevice.DebugFeedback`). */
     fun sendFlow(method: String, bodyJson: String)
-    /** Ответы и события Flow от демона; после каждого подключения — [FlowEvent.CONNECTED]. */
+    /** Responses and events from the desktop; [FlowEvent.CONNECTED] after every connection. */
     val flowEvents: Flow<FlowEvent>
 
     /** Raw transcription results as they arrive from the inspector, keyed by requestId. */
@@ -75,7 +73,7 @@ interface SnapbugDebugFeedbackPlugin : SnapbugPlugin {
 
     /**
      * Uploads a recorded voice note to the inspector and suspends until it comes back
-     * transcribed (Whisper on the daemon). Returns the recognized text, or throws on
+     * transcribed. Returns the recognized text, or throws on
      * error/timeout. [requestId] must be unique per call and is used to correlate the
      * upload with its result. All recognition happens on the inspector — never on-device.
      */
@@ -92,7 +90,6 @@ interface SnapbugDebugFeedbackPlugin : SnapbugPlugin {
      */
     val policyUpdates: Flow<String>
 
-    // Builds
     val builds: StateFlow<List<BuildData>?>
     val selectedBuild: StateFlow<BuildDetailData?>
     fun requestBuilds()
@@ -100,7 +97,6 @@ interface SnapbugDebugFeedbackPlugin : SnapbugPlugin {
     fun requestBuildApk(id: String)
     fun clearSelectedBuild()
 
-    // Tasks
     val tasks: StateFlow<List<TaskSummary>?>
     fun requestTasks()
     val taskDetail: StateFlow<TaskDetail?>
@@ -109,65 +105,63 @@ interface SnapbugDebugFeedbackPlugin : SnapbugPlugin {
     fun requestTaskImage(taskId: String, kind: String)
     fun clearTaskDetail()
     val installRun: StateFlow<InstallRun?>
-    /** Просит демон собрать и поставить фикс [taskId]; к запросу прикладывается описание телефона. */
+    /** Asks the desktop to build and install the fix for [taskId]; the phone description is attached to the request. */
     fun installTask(taskId: String)
     fun clearInstallRun()
 
     /**
-     * Куски APK фикса (`fixApkData`) — ответы на [requestFixApkChunk]; данные уже раскодированы.
-     * Внутренний API установки без adb: [SnapbugMarker] скрывает его только от Kotlin.
+     * Chunks of the fix APK (`fixApkData`), responses to [requestFixApkChunk]; the data is already decoded.
+     * Internal API for installing without adb: [SnapbugMarker] hides it only from Kotlin.
      */
     @SnapbugMarker
     val fixApkChunks: SharedFlow<FixApkChunk>
 
-    /** `fixApkRead`: кусок APK прогона [runId]. Мимо офлайн-очереди — бросает без транспорта. */
+    /** `fixApkRead`: a chunk of the APK of run [runId]. Bypasses the offline queue; throws without a transport. */
     @SnapbugMarker
     suspend fun requestFixApkChunk(runId: String, offset: Long, length: Int)
 
-    // Пакет `.snapbug` одним файлом.
-    //
-    // Протокол передачи пакета — внутреннее дело SDK: им пользуется только очередь отчётов
-    // модуля debug-feedback (`ProtocolPackageTransport`). Приложение отправляет отчёт через
-    // `SnapbugReports.submit`, поэтому члены ниже закрыты [SnapbugMarker] и требуют opt-in.
-    // Закрыты они только для Kotlin: opt-in проверяет компилятор Kotlin, а в заголовке
-    // фреймворка для Swift/ObjC эти члены видны и вызываются без всякого opt-in.
+    // The package transfer protocol is an SDK internal: only the report queue of the
+    // debug-feedback module uses it (`ProtocolPackageTransport`). The app sends a report via
+    // `SnapbugReports.submit`, so the members below are gated by [SnapbugMarker] and require opt-in.
+    // They are gated only for Kotlin: opt-in is checked by the Kotlin compiler, while in the
+    // framework header for Swift/ObjC these members are visible and callable without any opt-in.
 
     /**
-     * Ответы десктопа на передачу пакета: `packageAccept` / `packageAck` / `packageReject`.
-     * Каждый несёт `reportId` и `transferId` попытки, к которой относится.
-     * Внутренний API: [SnapbugMarker] скрывает его только от Kotlin, из Swift/ObjC он виден.
+     * Desktop responses to a package transfer: `packageAccept` / `packageAck` / `packageReject`.
+     * Each carries the `reportId` and the `transferId` of the attempt it belongs to.
+     * Internal API: [SnapbugMarker] hides it only from Kotlin; it is visible from Swift/ObjC.
      */
     @SnapbugMarker
     val packageResponses: SharedFlow<PackageResponse>
 
     /**
-     * Предлагает десктопу пакет. [transferId] — идентификатор этой попытки передачи
-     * (`[A-Za-z0-9_-]{8,64}`), новый на каждую попытку; десктоп повторяет его во всех ответах.
-     * Уходит мимо офлайн-очереди: оффер, доставленный после переподключения, начал бы
-     * передачу, которую уже никто не ждёт. Бросает, если транспорт сейчас недоступен.
-     * Внутренний API: [SnapbugMarker] скрывает его только от Kotlin, из Swift/ObjC он виден.
+     * Offers a package to the desktop. [transferId] identifies this transfer attempt
+     * (`[A-Za-z0-9_-]{8,64}`), new for every attempt; the desktop echoes it in all responses.
+     * Bypasses the offline queue: an offer delivered after a reconnect would start
+     * a transfer nobody is waiting for anymore. Throws if the transport is unavailable right now.
+     * Internal API: [SnapbugMarker] hides it only from Kotlin; it is visible from Swift/ObjC.
      */
     @SnapbugMarker
     suspend fun sendPackageOffer(reportId: String, transferId: String, size: Long, sha256: String)
 
     /**
-     * Сообщает, что все чанки попытки [transferId] отправлены. Мимо офлайн-очереди, как и оффер.
-     * Внутренний API: [SnapbugMarker] скрывает его только от Kotlin, из Swift/ObjC он виден.
+     * Reports that all chunks of attempt [transferId] have been sent. Bypasses the offline queue, like the offer.
+     * Internal API: [SnapbugMarker] hides it only from Kotlin; it is visible from Swift/ObjC.
      */
     @SnapbugMarker
     suspend fun sendPackageEnd(reportId: String, transferId: String)
 
     /**
-     * [frame] уже с меткой SBP1. false — канал не принял кадр (нет соединения/переполнен).
-     * Внутренний API: [SnapbugMarker] скрывает его только от Kotlin, из Swift/ObjC он виден.
+     * [frame] already carries the SBP1 tag. false means the channel did not accept the frame (no connection/full).
+     * Internal API: [SnapbugMarker] hides it only from Kotlin; it is visible from Swift/ObjC.
      */
     @SnapbugMarker
     suspend fun sendPackageFrame(frame: ByteArray): Boolean
 
     /**
-     * Поколение активного транспорта: меняется при каждой смене канала (DataChannel ↔ WebSocket,
-     * переподключение). Передача, заставшая смену, прерывается и продолжается следующей попыткой.
-     * Внутренний API: [SnapbugMarker] скрывает его только от Kotlin, из Swift/ObjC он виден.
+     * Generation of the active transport: changes on every channel switch (DataChannel ↔ WebSocket,
+     * reconnect). A transfer caught by a switch is aborted and continues with the next attempt.
+     * Internal API: [SnapbugMarker] hides it only from Kotlin; it is visible from Swift/ObjC.
      */
     @SnapbugMarker
     fun packageTransportEpoch(): Long
@@ -192,8 +186,6 @@ object DebugFeedbackFiles {
 
 class SnapbugDebugFeedbackConfig : SnapbugPluginConfig
 
-// ── Factory ─────────────────────────────────────────────────────────────────
-
 object SnapbugDebugFeedback :
     SnapbugPluginFactory<SnapbugDebugFeedbackConfig, SnapbugDebugFeedbackPlugin> {
     override val name: String = "DebugFeedback"
@@ -207,7 +199,7 @@ object SnapbugDebugFeedback :
     ): SnapbugDebugFeedbackPlugin {
         // A debug-feedback SDK must NEVER crash the host app. The handler is the
         // last-resort net for any fire-and-forget launch on this scope (e.g. a
-        // network send throwing when the daemon is unreachable).
+        // network send throwing when the desktop is unreachable).
         val crashSafeHandler = CoroutineExceptionHandler { _, t ->
             SnapbugLogger.logError("DebugFeedback: uncaught coroutine error", t)
         }
@@ -220,14 +212,10 @@ object SnapbugDebugFeedback :
     }
 }
 
-// ── Expect/actual for file handling ─────────────────────────────────────────
-
 internal expect fun buildDebugFeedbackFileFromPath(path: String): SnapbugFile?
 
-/** Описание телефона для `installTask`; null — платформа не ставит фиксы (iOS, веб). */
+/** Phone description for `installTask`; null means the platform does not install fixes (iOS, web). */
 internal expect fun installDeviceInfo(): InstallDevice?
-
-// ── Implementation ──────────────────────────────────────────────────────────
 
 @Serializable
 private data class TranscribeResultBody(
@@ -295,9 +283,9 @@ internal class SnapbugDebugFeedbackPluginImpl(
     private val _taskImages = MutableStateFlow<Map<String, ByteArray>>(emptyMap())
     private val _installRun = MutableStateFlow<InstallRun?>(null)
     private val _packageResponses = MutableSharedFlow<PackageResponse>(extraBufferCapacity = 16)
-    // В полёте до 4 кусков; запас — на повторы, ответы которых пришли с опозданием.
+    // Up to 4 chunks in flight; the headroom is for retries whose responses arrived late.
     private val _fixApkChunks = MutableSharedFlow<FixApkChunk>(extraBufferCapacity = 16)
-    // Стриминг ответа агента — частые дельты; экран может на миг не успевать.
+    // Agent response streaming means frequent deltas; the screen may briefly fall behind.
     private val _flowEvents = MutableSharedFlow<FlowEvent>(extraBufferCapacity = 256)
 
     override val transcriptResults: Flow<VoiceTranscript> = _transcriptResults.asSharedFlow()
@@ -426,8 +414,8 @@ internal class SnapbugDebugFeedbackPluginImpl(
     }
 
     override suspend fun sendPackageOffer(reportId: String, transferId: String, size: Long, sha256: String) {
-        // sendImmediate, а не send: оффер из офлайн-очереди, приехавший после
-        // переподключения, начал бы передачу без отправителя, который ждёт ответа.
+        // sendImmediate, not send: an offer from the offline queue arriving after a
+        // reconnect would start a transfer with no sender waiting for the response.
         sender.sendImmediate(
             plugin = Protocol.FromDevice.DebugFeedback.Plugin,
             method = Protocol.FromDevice.DebugFeedback.Method.PackageOffer,
@@ -520,7 +508,7 @@ internal class SnapbugDebugFeedbackPluginImpl(
     override fun clearInstallRun() { _installRun.value = null }
 
     override suspend fun requestFixApkChunk(runId: String, offset: Long, length: Int) {
-        // sendImmediate: запрос куска из офлайн-очереди после переподключения никто бы уже не ждал.
+        // sendImmediate: nobody would be waiting for a chunk request replayed from the offline queue after a reconnect.
         sender.sendImmediate(
             plugin = Protocol.FromDevice.DebugFeedback.Plugin,
             method = Protocol.FromDevice.DebugFeedback.Method.FixApkRead,
@@ -529,11 +517,9 @@ internal class SnapbugDebugFeedbackPluginImpl(
     }
 
     override fun requestPolicy() {
-        // Fire-and-forget, queued like requestBuilds: idempotent
-        // and stateless, so a late/queued replay is fine (unlike package offers,
-        // which require sendImmediate — see sendPackageOffer). Failures are
-        // logged via safeSendAwait and never propagate to onConnectedToServer's
-        // caller.
+        // Fire-and-forget, queued like requestBuilds: idempotent and stateless, so a late replay
+        // is fine (unlike package offers, see sendPackageOffer). Failures are logged and never
+        // propagate to the caller.
         safeSend(
             Protocol.FromDevice.DebugFeedback.Plugin,
             Protocol.FromDevice.DebugFeedback.Method.RequestPolicy,
@@ -565,7 +551,7 @@ internal class SnapbugDebugFeedbackPluginImpl(
         coroutineScope {
             // Subscribe BEFORE uploading so we never miss the result. The upload itself is the
             // trigger on the inspector — it recognises `voice-<requestId>.m4a` and replies with
-            // a transcribeResult carrying the same requestId. Recognition runs on the daemon only.
+            // a transcribeResult carrying the same requestId. Recognition never runs on-device.
             val awaiting = async {
                 withTimeoutOrNull(VOICE_TRANSCRIBE_TIMEOUT_MS) {
                     _transcriptResults.first { it.requestId == requestId }
@@ -594,5 +580,5 @@ internal class SnapbugDebugFeedbackPluginImpl(
 }
 
 private val FLOW_TO_DEVICE_METHODS: Set<String> = with(Protocol.ToDevice.DebugFeedback.Method) {
-    setOf(FlowResult, ChatListResponse, ChatSnapshot, ChatMessage, RunSnapshot, RunUpdate, ManagerUpdate)
+    setOf(FlowResult, ChatListResponse, ChatSnapshot, ChatMessage, RunSnapshot, RunUpdate, ManagerUpdate, ProjectListResponse)
 }

@@ -3,9 +3,7 @@ package io.snapbug.annotation
 /**
  * How an annotation presents itself in a list: glyph, type name and its own comment.
  *
- * Shared because both the Compose list and the iOS UIKit chip strip describe the same
- * annotations, and the two had already drifted — iOS showed bare glyphs where Compose showed
- * localized type names, and used a different colour fallback.
+ * Shared so the Compose list and the iOS UIKit chip strip describe annotations the same way.
  */
 data class AnnotationDisplay(
     val typeIcon: String,

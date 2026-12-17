@@ -10,9 +10,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * The overlay is created while [io.snapbug.sdk.Snapbug] is still starting up, and reading
- * the instance once left the bubble blind for the rest of its life: a stale status dot and
- * no room-not-found warning, because the state flow was never collected at all.
+ * The overlay is created while [io.snapbug.sdk.Snapbug] is still starting up. Reading the
+ * instance only once would leave the bubble blind for good: a stale status dot and no
+ * room-not-found warning, because the state flow would never be collected.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AwaitValueTest {

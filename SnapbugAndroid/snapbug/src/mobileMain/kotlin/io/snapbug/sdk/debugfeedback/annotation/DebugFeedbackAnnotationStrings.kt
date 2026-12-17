@@ -15,9 +15,7 @@ internal val DebugFeedbackAnnotationStrings
         hintTitle = Strings.hintTitle,
         hintSubtitle = Strings.hintSubtitle,
         hintDismiss = Strings.hintDismiss,
-        // Everything below used to keep the EN defaults, so a Russian app showed an English
-        // "Don't ask again" checkbox, an "Annotations (N)" header mid-dialog and an
-        // annotation list reading "#1 Arrow" / "Add label".
+        // Every field must be set: any left out keeps its English default mid-dialog.
         dontAskAgain = Strings.dontAskAgain,
         annotationListTitle = { Strings.annotationsTitle(it) },
         editCommentTitle = Strings.editCommentTitle,

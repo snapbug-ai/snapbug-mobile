@@ -10,6 +10,7 @@ import io.snapbug.sdk.core.SnapbugMessageSender
 import io.snapbug.sdk.dsl.SnapbugMarker
 import io.snapbug.sdk.lifecycle.observeAppLifecycle
 import io.snapbug.sdk.model.snapbugMessageFromServerFromJson
+import io.snapbug.sdk.network.core.plugin.SnapbugNetworkPluginImpl
 import io.snapbug.sdk.pairing.LobbyConnector
 import io.snapbug.sdk.pairing.LobbyPairingSync
 import io.snapbug.sdk.pairing.LobbyPresence
@@ -118,7 +119,7 @@ class Snapbug internal constructor(
     /** Guards against overlapping connect/retry loops. */
     private var connectionJob: Job? = null
 
-    /** Следит за присутствием десктопа в relay-комнате текущего соединения (см. [start]). */
+    /** Watches for the desktop's presence in the current connection's relay room (see [start]). */
     private var desktopPresenceJob: Job? = null
 
     /** Keeps the phone in its project's lobby (see [startLobby]); started at most once. */
@@ -128,6 +129,10 @@ class Snapbug internal constructor(
 
     /** The project-key lobby as the UI shows it; null — the app has no project key (no lobby). */
     internal val lobbyPresence: StateFlow<LobbyPresence?> = _lobbyPresence.asStateFlow()
+
+    /** The desktop this SDK is paired with now: its room code, else the direct server host. */
+    internal val pairingRoom: String?
+        get() = (client as? SnapbugClient)?.let { it.roomCode ?: it.address }
 
     /** A QR/typed-code pairing is in force — it outranks the lobby until `updateRelay(null, null)`. */
     internal val hasManualPairing: Boolean
@@ -178,7 +183,11 @@ class Snapbug internal constructor(
             (client as? SnapbugMessageSender)?.send(
                 plugin = plugin,
                 method = method,
-                body = body,
+                body = if (plugin == Protocol.FromDevice.Network.Plugin) {
+                    SnapbugNetworkPluginImpl.redactBridgeMessage(body)
+                } else {
+                    body
+                },
             )
         }
     }
@@ -531,9 +540,10 @@ class Snapbug internal constructor(
                 markConnected(client)
                 return
             }
-            // Relay-WS открыт, но это ещё не десктоп: relay пускает mobile и в комнату-сироту,
-            // оставшуюся после рестарта демона. «Подключено» — только пока relay подтверждает
-            // пира; ушёл и вернулся (рестарт демона в ту же комнату) — заново bonjour и очередь.
+            // The relay WS is open, but that is not the desktop yet: the relay admits mobile even
+            // into an orphaned room left after a daemon restart. "Connected" holds only while the
+            // relay confirms the peer; if it left and came back (daemon restart into the same
+            // room), bonjour and the queue start over.
             SnapbugLogger.log("start() relay socket open, waiting for the desktop to join the room")
             val presenceJob = scope.launch {
                 desktopPresent.collect { present ->

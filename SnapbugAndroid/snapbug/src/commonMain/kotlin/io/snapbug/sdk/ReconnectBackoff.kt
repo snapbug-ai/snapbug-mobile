@@ -3,7 +3,7 @@ package io.snapbug.sdk
 /**
  * Exponential backoff for connection retries: each failed attempt doubles the
  * delay up to [maxDelayMs]; a successful connection resets it to [initialDelayMs].
- * Keeps a device that cannot reach its peer (dead room code, offline daemon)
+ * Keeps a device that cannot reach its peer (dead room code, inspector offline)
  * from hammering the relay with a fixed-cadence retry loop forever.
  */
 internal class ReconnectBackoff(

@@ -20,8 +20,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Протокол передачи пакета `.snapbug` на стороне плагина: ответы десктопа
- * разбираются в [PackageResponse], оффер и конец уходят мимо офлайн-очереди.
+ * Plugin side of the `.snapbug` package transfer protocol: desktop replies are parsed into
+ * [PackageResponse], and offer and end bypass the offline queue.
  */
 class PackageResponseDecodingTest {
 
@@ -57,7 +57,7 @@ class PackageResponseDecodingTest {
         coroutineScope = this,
     )
 
-    /** Прогоняет одно входящее сообщение и возвращает всё, что плагин выпустил в packageResponses. */
+    /** Feeds one incoming message and returns everything the plugin emitted to packageResponses. */
     private suspend fun CoroutineScope.receive(method: String, body: String): List<PackageResponse> {
         val plugin = newPlugin()
         val received = mutableListOf<PackageResponse>()

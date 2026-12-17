@@ -23,9 +23,9 @@ internal object ScreenshotCapture {
      * Captures the key window contents as a JPEG file.
      * Returns the file path or null if capture failed.
      *
-     * [overlayWindow] is temporarily hidden during capture to avoid
-     * including the FAB in the screenshot, then put back as it was — since SNA-271 the bubble is
-     * usually hidden already (no bubble by default), and capture must not reveal it.
+     * [overlayWindow] is temporarily hidden during capture to keep the bubble out of the
+     * screenshot, then restored to its previous visibility — it is often hidden already, and
+     * capture must not reveal it.
      */
     fun capture(taskId: String, overlayWindow: UIWindow?): String? {
         val wasHidden = overlayWindow?.hidden ?: true
@@ -51,10 +51,8 @@ internal object ScreenshotCapture {
                 window.drawViewHierarchyInRect(bounds, afterScreenUpdates = true)
             }
 
-            // Restore overlay window
             overlayWindow?.setHidden(wasHidden)
 
-            // Save to temp directory
             val dir = NSTemporaryDirectory() + "snapbug-debug-feedback/"
             NSFileManager.defaultManager.createDirectoryAtPath(
                 dir, withIntermediateDirectories = true, attributes = null, error = null

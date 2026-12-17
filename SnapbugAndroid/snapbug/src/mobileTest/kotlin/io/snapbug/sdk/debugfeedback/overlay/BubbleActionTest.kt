@@ -5,26 +5,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** SNA-268: меню пузыря нет — итог касания сразу превращается в действие. */
+/** No bubble menu: a touch result maps straight to an action. */
 class BubbleActionTest {
 
     private val gesture = BubbleGesture(dragThresholdSq = 25f * 25f)
 
     @Test
-    fun `тап — снимок и шторка отчёта`() {
+    fun `tap — screenshot and report sheet`() {
         gesture.onDown(100f, 100f, longPressEnabled = true)
         assertEquals(BubbleAction.OPEN_REPORT, bubbleActionFor(gesture.onUp(), isRecording = false, overDismissTarget = false))
     }
 
     @Test
-    fun `удержание пол-секунды — тоже шторка`() {
+    fun `half-second hold — also the sheet`() {
         gesture.onDown(100f, 100f, longPressEnabled = true)
         assertTrue(gesture.onLongPressTimeout())
         assertEquals(BubbleAction.OPEN_REPORT, bubbleActionFor(gesture.onUp(), isRecording = false, overDismissTarget = false))
     }
 
     @Test
-    fun `удержание до записи — отпускание ничего не делает`() {
+    fun `hold until recording — release does nothing`() {
         gesture.onDown(100f, 100f, longPressEnabled = true)
         assertTrue(gesture.onLongPressTimeout())
         assertTrue(gesture.onRecordTimeout())
@@ -32,14 +32,14 @@ class BubbleActionTest {
     }
 
     @Test
-    fun `тап во время записи — стоп`() {
-        // Во время записи удержание не взводится: касание всегда тап.
+    fun `tap while recording — stop`() {
+        // Holds aren't armed during recording: a touch is always a tap.
         assertFalse(gesture.onDown(100f, 100f, longPressEnabled = false))
         assertEquals(BubbleAction.STOP_RECORDING, bubbleActionFor(gesture.onUp(), isRecording = true, overDismissTarget = false))
     }
 
     @Test
-    fun `перетаскивание мимо крестика — к краю и на крестик — скрыть`() {
+    fun `drag past the close target snaps to the edge and onto it hides`() {
         gesture.onDown(100f, 100f, longPressEnabled = true)
         gesture.onMove(300f, 900f)
         val up = gesture.onUp()
@@ -48,7 +48,7 @@ class BubbleActionTest {
     }
 
     @Test
-    fun `во время записи крестика нет и брошенный на его место пузырь едет к краю`() {
+    fun `while recording there is no close target and a bubble dropped there snaps to the edge`() {
         assertFalse(showsDismissTarget(isRecording = true))
         assertTrue(showsDismissTarget(isRecording = false))
         assertFalse(gesture.onDown(100f, 100f, longPressEnabled = false))
@@ -57,7 +57,7 @@ class BubbleActionTest {
     }
 
     @Test
-    fun `крестик ловит центр пузыря в радиусе захвата`() {
+    fun `close target catches the bubble center within the capture radius`() {
         assertTrue(isOverDismissTarget(540f, 2000f, targetCenterX = 540f, targetCenterY = 2000f, captureRadius = 150f))
         assertTrue(isOverDismissTarget(540f + 90f, 2000f - 120f, targetCenterX = 540f, targetCenterY = 2000f, captureRadius = 150f))
         assertFalse(isOverDismissTarget(540f + 110f, 2000f - 120f, targetCenterX = 540f, targetCenterY = 2000f, captureRadius = 150f))
@@ -65,7 +65,7 @@ class BubbleActionTest {
     }
 
     @Test
-    fun `режим меню — тап открывает меню и удержание по-прежнему снимок`() {
+    fun `menu mode — tap opens the menu and hold is still a screenshot`() {
         gesture.onDown(100f, 100f, longPressEnabled = true)
         assertEquals(
             BubbleAction.TOGGLE_MENU,
@@ -80,7 +80,7 @@ class BubbleActionTest {
     }
 
     @Test
-    fun `режим меню — тап во время записи всё равно стоп`() {
+    fun `menu mode — tap while recording still stops`() {
         assertFalse(gesture.onDown(100f, 100f, longPressEnabled = false))
         assertEquals(
             BubbleAction.STOP_RECORDING,

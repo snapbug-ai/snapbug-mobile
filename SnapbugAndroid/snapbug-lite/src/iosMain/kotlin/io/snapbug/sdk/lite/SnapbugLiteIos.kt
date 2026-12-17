@@ -57,11 +57,9 @@ import kotlinx.cinterop.ptr
 class SnapbugLiteArrow(val fromX: Double, val fromY: Double, val toX: Double, val toY: Double)
 
 /**
- * Delivery for iOS `snapbug-lite`; what is on screen (shake, screenshot, the report sheet and
- * the arrow editor) is [LiteIosReporter], started by `SnapbugDebugFeedbackIos.start`. This
- * owns delivery — the same [ReportStore] / [ReportQueue] /
- * [LiteRuntime] pipeline and `.snapbug` package as Android, uploaded to the License Server
- * inbox by [UrlSessionPackageTransport].
+ * Delivery for iOS `snapbug-lite` (the on-screen part is [LiteIosReporter]): the same
+ * [ReportStore] / [ReportQueue] / [LiteRuntime] pipeline and `.snapbug` package as Android,
+ * uploaded by [UrlSessionPackageTransport].
  *
  * Connectivity is the app being active, like Android's foreground signal: the queue flushes on
  * every activation and right after a new report; a failed upload waits for the next one.

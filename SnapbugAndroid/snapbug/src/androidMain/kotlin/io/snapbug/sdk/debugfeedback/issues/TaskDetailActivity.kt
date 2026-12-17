@@ -30,12 +30,12 @@ class TaskDetailActivity : ComponentActivity(), SnapbugOwnUi {
         private const val EXTRA_TASK_ID = "taskId"
         private const val EXTRA_FOCUS_RUN = "focusRun"
         fun launch(context: Context, taskId: String) {
-            // Из «Задач» — поверх них (и шторки под ними); NEW_TASK — только без Activity.
-            // startSdkScreen вернёт NEW_TASK сам, если Activity под контекстом нет.
+            // From "Tasks": on top of them (and the sheet below them); NEW_TASK only without an Activity.
+            // startSdkScreen adds NEW_TASK itself if there is no Activity under the context.
             context.startSdkScreen(intent(context, taskId).apply { removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
         }
 
-        /** [focusRun] — из уведомления о решении: экран сразу прокручивается к вопросам/плану/чату прогона. */
+        /** [focusRun] comes from the decision notification: the screen scrolls straight to the run's questions/plan/chat. */
         internal fun intent(context: Context, taskId: String, focusRun: Boolean = false): Intent =
             Intent(context, TaskDetailActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

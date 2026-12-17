@@ -46,18 +46,15 @@ if [ ! -d "$XCF_SRC" ]; then
     exit 1
 fi
 
-# Copy to SPM package
 echo "Copying to SPM package..."
 rm -rf "$SPM_DIR/SnapbugSDK.xcframework"
 cp -R "$XCF_SRC" "$SPM_DIR/SnapbugSDK.xcframework"
 
-# Copy to Flutter
 echo "Copying to Flutter..."
 mkdir -p "$FLUTTER_DIR"
 rm -rf "$FLUTTER_DIR/SnapbugSDK.xcframework"
 cp -R "$XCF_SRC" "$FLUTTER_DIR/"
 
-# Copy to React Native
 echo "Copying to React Native..."
 mkdir -p "$RN_DIR"
 rm -rf "$RN_DIR/SnapbugSDK.xcframework"

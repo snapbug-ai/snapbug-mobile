@@ -8,17 +8,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Необязательный вход через Google (GoogleAuthBridge) -> StateFlow<AuthState>. Приложение
- * полностью работает без входа: relay пускает `role=mobile` по room-коду без токена, а
- * Google-токен, если он есть, лишь передаётся как relayToken (идентичность для контактов).
+ * Optional Google sign-in (GoogleAuthBridge) -> StateFlow<AuthState>. The app works fully without
+ * signing in: relay admits `role=mobile` by room code without a token, and a Google token, if
+ * present, is only passed along as relayToken (identity for contacts).
  */
 class AuthManager(
     private val prefs: AuthPrefs,
     private val googleBridge: GoogleAuthBridge?,
     scope: CoroutineScope? = null,
 ) {
-    // lazy: конструирование не должно трогать Dispatchers.Main, если googleBridge == null
-    // (в host-unit-тестах без бриджа/signOut Main-диспетчер недоступен и никогда не нужен).
+    // lazy: construction must not touch Dispatchers.Main when googleBridge == null
+    // (host unit tests without a bridge/signOut have no Main dispatcher and never need one).
     private val managerScope: CoroutineScope by lazy { scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main) }
 
     private val _state = MutableStateFlow<AuthState>(AuthState.Initializing)
@@ -31,21 +31,21 @@ class AuthManager(
     }
 
     fun start() {
-        // Старые версии хранили сессию входа по лицензионному ключу — такого входа больше нет,
-        // сохранённые данные просто вычищаем (не парсим и не используем).
+        // Older versions stored a license-key sign-in session; that sign-in is gone, so just wipe
+        // the saved data (never parse or use it).
         runCatching { prefs.clearLegacySession() }
 
         if (googleBridge == null) {
             recompute()
             return
         }
-        // Не решаем синхронно в SignedOut: бридж мог ещё не выдать первый (терминальный) статус,
-        // и мы бы на мгновение мигнули SignedOut при холодном старте. Остаёмся Initializing,
-        // коллектор разрулит первый терминальный статус.
+        // Don't resolve to SignedOut synchronously: the bridge may not have emitted its first terminal
+        // status yet, and we would briefly flash SignedOut on cold start. Stay Initializing and let the
+        // collector handle the first terminal status.
         managerScope.launch {
             googleBridge.statusFlow.collect { status ->
-                // Loading (инициализация или рефреш токена) не меняет известное состояние:
-                // проверяем ДО мутации googleSession, чтобы не затереть last-known-good сессию.
+                // Loading (initialization or token refresh) doesn't change the known state: check BEFORE
+                // mutating googleSession so the last-known-good session isn't overwritten.
                 if (status is GoogleSessionStatus.Loading) return@collect
                 googleSession = status as? GoogleSessionStatus.SignedIn
                 recompute()
@@ -59,7 +59,7 @@ class AuthManager(
         recompute()
     }
 
-    /** Bearer для relay/TURN: токен живой Google-сессии или null (relay пускает mobile без него). */
+    /** Bearer for relay/TURN: the live Google session token, or null (relay admits mobile without it). */
     fun currentAccessToken(): String? = googleSession?.accessToken
 
     private fun recompute() {
@@ -72,7 +72,7 @@ class AuthManager(
     }
 
     companion object {
-        /** Глобальная точка доступа для проброса текущего access-токена в SDK. */
+        /** Global access point for passing the current access token to the SDK. */
         var current: AuthManager? = null
             private set
     }

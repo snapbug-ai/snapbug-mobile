@@ -8,11 +8,10 @@ import kotlinx.coroutines.SupervisorJob
 /*
  * Deliberately the same file name as the live module's SnapbugConfiguration.kt.
  *
- * Kotlin/Native names the ObjC facade for top-level functions after the file, so `startSnapbug`
- * living in SnapbugNoOpCore.kt was exported as `SnapbugNoOpCoreKt.startSnapbug` while the live
- * framework exports `SnapbugConfigurationKt.startSnapbug`. Same Kotlin API, different Objective-C
- * symbol — Swift and Objective-C callers compiled against the live framework failed to compile
- * against the no-op one, which defeats the point of a no-op.
+ * Kotlin/Native names the ObjC facade for top-level functions after the file, so the live
+ * framework exports `SnapbugConfigurationKt.startSnapbug`. Under any other file name the no-op
+ * would export a different Objective-C symbol, and Swift / Objective-C callers compiled against
+ * the live framework would fail to compile against the no-op one.
  */
 
 class SnapbugConfiguration internal constructor(

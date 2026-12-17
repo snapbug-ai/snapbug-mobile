@@ -5,10 +5,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Контракт хранилища тоггла. Реальные SharedPreferences / NSUserDefaults здесь
- * не поднимаются — проверяется in-memory реализация, которая в Task 4 служит
- * тест-швом для контроллера. Смысл теста: дефолт «включено» и то, что
- * выключение действительно запоминается.
+ * Contract of the toggle store. Real SharedPreferences / NSUserDefaults aren't used; this checks
+ * the in-memory implementation that serves as the controller's test seam: the default is "on",
+ * and turning it off is actually remembered.
  */
 class ShakePreferenceContractTest {
 

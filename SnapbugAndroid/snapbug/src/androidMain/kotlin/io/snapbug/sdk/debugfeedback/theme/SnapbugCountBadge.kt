@@ -18,9 +18,9 @@ import androidx.compose.ui.unit.sp
 import io.snapbug.sdk.debugfeedback.overlay.CountBadge
 
 /**
- * Красный счётчик «ждёт решения» как в мессенджерах — Compose-двойник [CountBadge] оверлея
- * (тот же цвет и «9+»). Исключение из правила «статус — нейтральная пилюля»: это не статус, а
- * зов к действию, его должно быть видно с первого взгляда. 0 — ничего не рисует.
+ * A red "awaiting decision" counter, like in messengers — the Compose twin of the overlay's [CountBadge]
+ * (same color and "9+"). An exception to the "status is a neutral pill" rule: this is not a status but
+ * a call to action, it must be visible at a glance. 0 — draws nothing.
  */
 @Composable
 internal fun SnapbugCountBadge(count: Int, modifier: Modifier = Modifier) {

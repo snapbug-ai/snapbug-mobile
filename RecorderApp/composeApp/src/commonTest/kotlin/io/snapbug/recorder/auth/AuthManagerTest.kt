@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
-/** Имитирует хранилище, в котором от старой версии осталась сессия входа по ключу. */
+/** Fakes a store where an older version left a key-based sign-in session behind. */
 private class FakeAuthPrefs(var legacySession: String? = null) : AuthPrefs {
     var clearCalls = 0
     override fun clearLegacySession() {

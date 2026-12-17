@@ -23,10 +23,8 @@ private val HorizontalPillPadding = 11.dp
 private val PillContentGap = 7.dp
 
 /**
- * Flow status pill (`.pill`): height 26dp, pill shape, `surfaceContainerHigh`
- * background, `textSecondary` label, optional 6dp colored status dot (`.pill-dot`).
- * Graphite principle: one accent per screen — status is a small signal (dot + text),
- * never a solid colored fill.
+ * Status pill: `surfaceContainerHigh` background, `textSecondary` label and an optional
+ * colored status dot. Status is a small signal (dot + text), never a solid colored fill.
  */
 @Composable
 fun SnapbugSdkStatusPill(

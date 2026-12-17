@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-/** One `key`/`value` pair from a SharedPreferences (Android) / UserDefaults (iOS, Plan 4) file. */
+/** One `key`/`value` pair from a SharedPreferences (Android) / UserDefaults (iOS) file. */
 @Serializable
 data class PrefEntry(val key: String, val value: String)
 
@@ -19,7 +19,7 @@ private val json = Json { encodeDefaults = true; explicitNulls = false }
  * format: `[{"file":..., "entries":[{"key":...,"value":...}]}]`.
  *
  * Pure — no platform I/O — so it's the unit-testable seam. Platform code
- * (Android: shared_prefs XML-file enumeration; iOS: UserDefaults, Plan 4) only
+ * (Android: shared_prefs XML-file enumeration; iOS: UserDefaults) only
  * builds the [PrefsFile] list and hands it here.
  */
 internal fun prefsToJson(files: List<PrefsFile>): String =

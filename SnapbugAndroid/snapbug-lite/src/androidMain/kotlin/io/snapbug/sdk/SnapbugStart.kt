@@ -6,14 +6,9 @@ import io.snapbug.sdk.debugfeedback.shake.ShakeSensitivity
 import io.snapbug.sdk.lite.LiteController
 
 /**
- * `snapbug-lite` public API surface. It must stay in lock-step with the real
- * (`snapbug-all`) and no-op (`snapbug-all-no-op`) `SnapbugStart.kt` twins — a consumer
- * only ever has ONE of the three on the classpath at a time
- * (`debugImplementation(snapbug)` / `releaseImplementation(snapbug-lite)`), so a missing
- * declaration here is a compile error in release builds only.
- *
- * Real implementation lives in [LiteController] (`Task 7`): shake/`report()` → screenshot →
- * shared annotation editor → HTTPS upload, via a durable on-device queue.
+ * `snapbug-lite` public API. Must stay in lock-step with the full and no-op `SnapbugStart.kt`
+ * twins: a consumer has only one of them on the classpath per build type, so a missing
+ * declaration here breaks release builds only.
  */
 enum class OverlayMode { BUBBLE, FAB, NONE }
 
@@ -33,11 +28,7 @@ class SnapbugStartConfig internal constructor() {
     var dashboard: Boolean = true
     var performance: Boolean = true
 
-    /**
-     * API parity only — `snapbug-lite` ignores this. Lite reads its own ingest key from
-     * `<meta-data android:name="ai.snapbug.KEY">` via [io.snapbug.sdk.lite.LiteConfig]; there
-     * is no lobby/inspector in a lite release build to join a project with.
-     */
+    /** API parity only, ignored: lite reads its ingest key from `<meta-data ai.snapbug.KEY>`. */
     var projectKey: String? = null
 
     /** API parity only — `snapbug-lite` ignores this: a lite build has no relay pairing. */
@@ -49,9 +40,10 @@ class SnapbugStartConfig internal constructor() {
         debugFeedbackConfig.apply(configure)
     }
 
-    /** Lite honours only `sheetTheme` of it (SNA-272); the rest is API parity. */
+    /** Lite honours only `sheetTheme` of it; the rest is API parity. */
     internal val debugFeedbackConfig = DebugFeedbackNoOpConfig()
     fun deeplinks(configure: DeeplinksNoOpConfig.() -> Unit) {}
+    fun network(configure: NetworkNoOpConfig.() -> Unit) {}
 }
 
 /** No-op stub matching [SnapbugDeeplinksConfig] API surface. */
@@ -69,6 +61,16 @@ class DeeplinkNoOpBuilder {
     var label: String? = null
     var description: String? = null
     fun param(name: String, autoComplete: List<String> = emptyList()) = Unit
+}
+
+/** No-op stub matching [SnapbugNetworkConfig] API surface. */
+class NetworkNoOpConfig {
+    var badQualityConfig: io.snapbug.sdk.network.core.model.BadQualityConfig? = null
+    val mocks = mutableListOf<io.snapbug.sdk.network.core.model.MockNetworkResponse>()
+    var captureImageBytes: Boolean = true
+    var maxImageBytesSize: Long = 512_000L
+    val redactHeaders: MutableSet<String> = mutableSetOf()
+    val redactFields: MutableSet<String> = mutableSetOf()
 }
 
 /** No-op stub matching [SnapbugCrashReporterConfig] API surface. */
@@ -102,7 +104,7 @@ class DebugFeedbackNoOpConfig {
     var showBubbleOnStart: Boolean by this::alwaysShowBubble
 
     /**
-     * Colors of the report sheet (SNA-272): `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
+     * Colors of the report sheet: `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
      * (follows the device's dark mode) or `ReportSheetTheme.fromAccent(0xFF0A84FF)` — a palette
      * around your brand color, its text kept ≥ 4.5:1. The accent also tints the annotation editor.
      * `null` (default) — `<meta-data>` `ai.snapbug.SHEET_THEME` / `ai.snapbug.ACCENT`, else graphite.
@@ -111,11 +113,8 @@ class DebugFeedbackNoOpConfig {
 }
 
 /**
- * Lite: screenshot + annotation + text → HTTPS upload. `configure` is accepted for API parity
- * with the real/no-op `SnapbugStart.kt` twins but ignored — every lite plugin is already a
- * no-op (see this module's `commonMain` dependencies), so there is nothing left to configure
- * beyond [LiteConfig]'s own `<meta-data>`-driven ingest key/server/shake/screenshot-prompt —
- * except `debugFeedback { sheetTheme = … }`, the report sheet's colors (SNA-272).
+ * Lite: screenshot + annotation + text → HTTPS upload, configured via `<meta-data>`.
+ * [configure] is accepted for API parity; only `debugFeedback { sheetTheme = … }` is honoured.
  */
 fun Snapbug.Companion.start(
     activity: Activity,

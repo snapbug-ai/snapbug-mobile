@@ -1,19 +1,19 @@
 package io.snapbug.sdk.debugfeedback.internal
 
-/** Удержание пузыря дольше этого — снимок при отпускании (Android и системный дефолт iOS). */
+/** A bubble hold longer than this takes a screenshot on release (Android, and the iOS system default). */
 internal const val BUBBLE_HOLD_SCREENSHOT_MS = 500L
 
-/** Удержание без движения до этого момента от касания — запись экрана, снимка не будет. */
+/** A still hold up to this point from touch-down starts screen recording instead of a screenshot. */
 internal const val BUBBLE_HOLD_RECORD_MS = 2_000L
 
 /**
- * Фаза удержания пузыря — общая для Android и iOS: что было до [BUBBLE_HOLD_SCREENSHOT_MS] (тап,
- * перетаскивание), решает платформа, а с момента [begin] — этот класс.
+ * Bubble hold phase, shared by Android and iOS. What happens before [BUBBLE_HOLD_SCREENSHOT_MS]
+ * (tap, drag) is up to the platform; from [begin] on, this class decides.
  *
- * Отпустил до [BUBBLE_HOLD_RECORD_MS] — снимок. Додержал до него, не сдвинув палец дальше
- * [dragThresholdSq] от точки касания, — запись (таймер ведёт вызывающий и зовёт [recordTimeout]),
- * отпускание после этого ничего не делает. Сдвинул палец после [begin] — передумал: ни снимка, ни
- * записи.
+ * Released before [BUBBLE_HOLD_RECORD_MS]: screenshot. Held until then without moving the finger
+ * further than [dragThresholdSq] from the touch point: recording (the caller runs the timer and
+ * calls [recordTimeout]); releasing after that does nothing. Moved the finger after [begin]: changed
+ * their mind, neither screenshot nor recording.
  */
 internal class BubbleHold(private val dragThresholdSq: Float) {
 
@@ -25,7 +25,7 @@ internal class BubbleHold(private val dragThresholdSq: Float) {
     private var moved = false
     private var recorded = false
 
-    /** Удержание засчитано; [x], [y] — точка исходного касания. */
+    /** The hold counts; [x], [y] is the original touch point. */
     fun begin(x: Float, y: Float) {
         downX = x
         downY = y
@@ -41,7 +41,7 @@ internal class BubbleHold(private val dragThresholdSq: Float) {
         if (dx * dx + dy * dy > dragThresholdSq) moved = true
     }
 
-    /** @return `true`, если пора включать запись: палец всё ещё на месте. */
+    /** @return `true` if it's time to start recording: the finger hasn't moved. */
     fun recordTimeout(): Boolean {
         if (!active || moved || recorded) return false
         recorded = true
@@ -54,7 +54,7 @@ internal class BubbleHold(private val dragThresholdSq: Float) {
         return if (moved || recorded) Release.NOTHING else Release.SCREENSHOT
     }
 
-    /** Жест отобран системой — ничего не делаем. */
+    /** The system took the gesture away: do nothing. */
     fun cancel() {
         active = false
     }

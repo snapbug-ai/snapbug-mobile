@@ -26,7 +26,7 @@ flutter pub add snapbug_flutter
 
 ```yaml
 dependencies:
-  snapbug_flutter: ^1.0.4
+  snapbug_flutter: ^1.0.11
 ```
 
 Нативный SDK подтягивается сам: Android — `ai.snapbug:snapbug` с Maven Central,
@@ -98,8 +98,8 @@ Info.plist `SnapbugSheetTheme` / `SnapbugAccent`. Обёртка пока соб
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.10")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.10")
+    debugImplementation("ai.snapbug:snapbug:1.0.17")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.17")
 }
 ```
 

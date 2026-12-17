@@ -6,7 +6,7 @@ import io.snapbug.annotation.markNumberAt
 /**
  * Comments typed into the mark cards, one line per mark, for the report description:
  * `#N: comment`, where N is the number drawn in the mark's badge on the screenshot
- * ([markNumberAt]). Every mark is the same red now, so a color no longer tells them apart.
+ * ([markNumberAt]). Marks share one color, so only the number tells them apart.
  *
  * Only numbered marks (arrows and rects) carry a comment field; marks with a blank or
  * missing comment are skipped. Empty string when there is nothing to list.

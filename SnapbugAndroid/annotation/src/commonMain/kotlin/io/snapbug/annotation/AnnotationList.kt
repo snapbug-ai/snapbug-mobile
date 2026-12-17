@@ -112,7 +112,6 @@ internal fun AnnotationListItem(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Color dot
             Box(
                 modifier = Modifier
                     .size(10.dp)
@@ -121,7 +120,6 @@ internal fun AnnotationListItem(
             )
             Spacer(Modifier.width(10.dp))
 
-            // Type icon
             Text(
                 text = typeIcon,
                 color = colors.onSurfaceVariant,
@@ -129,7 +127,6 @@ internal fun AnnotationListItem(
             )
             Spacer(Modifier.width(8.dp))
 
-            // Name + subtitle
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "#${index + 1} $typeName",
@@ -144,14 +141,13 @@ internal fun AnnotationListItem(
                         color = if (isSelected) colors.accent else colors.onSurfaceVariant,
                         fontSize = 12.sp,
                         maxLines = 1,
-                        // Default overflow is Clip: a long label just stopped mid-word with no
-                        // sign anything was missing.
+                        // Default overflow is Clip, which cuts a long label mid-word with no
+                        // sign anything is missing.
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            // Delete button
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))

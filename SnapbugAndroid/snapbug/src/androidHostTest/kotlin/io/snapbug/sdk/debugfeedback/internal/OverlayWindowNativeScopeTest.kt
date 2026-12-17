@@ -8,9 +8,8 @@ import kotlin.test.fail
 /**
  * `CValue.useContents { … }` places the struct into a `memScoped` arena that is freed the
  * moment the block returns, so letting the receiver escape (`useContents { this }`) leaves a
- * dangling pointer: every field read afterwards is undefined. That is how the iOS bubble lost
- * its frame on drag release — `snapBubbleToEdge` read width/height/origin off freed memory,
- * collapsed the overlay window to 0×0 and parked it in the top-left corner.
+ * dangling pointer: every field read afterwards is undefined (e.g. `snapBubbleToEdge` reading
+ * the frame off freed memory collapses the overlay window to 0×0).
  *
  * Kotlin/Native has no diagnostic for the escape, so this guards the source instead: read every
  * field inside the block, never hand the receiver out of it.

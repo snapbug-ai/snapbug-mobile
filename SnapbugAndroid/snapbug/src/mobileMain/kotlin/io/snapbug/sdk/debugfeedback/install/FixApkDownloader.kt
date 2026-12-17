@@ -1,4 +1,4 @@
-// Методы загрузки APK у плагина закрыты `SnapbugMarker`: это внутренний протокол SDK.
+// The plugin's APK download methods are gated by `SnapbugMarker`: it's an internal SDK protocol.
 @file:OptIn(SnapbugMarker::class)
 
 package io.snapbug.sdk.debugfeedback.install
@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Канал к демону для загрузки APK фикса: запрос куска и поток ответов. */
+/** Channel for downloading the fix APK: chunk requests and the response stream. */
 internal interface FixApkChannel {
     val chunks: Flow<FixApkChunk>
     suspend fun request(runId: String, offset: Long, length: Int)
@@ -29,20 +29,20 @@ internal fun SnapbugDebugFeedbackPlugin.asFixApkChannel(): FixApkChannel = objec
     override suspend fun request(runId: String, offset: Long, length: Int) = requestFixApkChunk(runId, offset, length)
 }
 
-/** Загрузка не удалась: [message] — причина для карточки фикса. */
+/** Download failed: [message] is the reason shown on the fix card. */
 internal class FixApkDownloadException(message: String) : Exception(message)
 
 /**
- * Pull-загрузка APK фикса: `fixApkRead {runId, offset, length}` → `fixApkData {runId, offset, data}`.
- * Демон ничего не шлёт сам — телефон держит в полёте до [maxInFlight] запросов, поэтому поток
- * сам себя ограничивает и одинаково работает по DataChannel и через relay.
+ * Pull download of the fix APK: `fixApkRead {runId, offset, length}` → `fixApkData {runId, offset, data}`.
+ * The desktop never sends on its own; the phone keeps up to [maxInFlight] requests in flight, so the
+ * stream throttles itself and works the same over a DataChannel and via relay.
  *
- * Ответы сопоставляются по (`runId`, `offset`); кусок без ответа [chunkTimeoutMs] (или запрос,
- * который не ушёл — нет транспорта) запрашивается заново, всего [retries] повторов. `error` от
- * демона и кусок не той длины — окончательная неудача: повтор вернул бы то же самое.
+ * Responses are matched by (`runId`, `offset`); a chunk with no response within [chunkTimeoutMs]
+ * (or a request that couldn't be sent — no transport) is re-requested, up to [retries] times. An
+ * `error` response or a chunk of the wrong length is a final failure: a retry would return the same.
  *
- * В [sink] куски уходят строго по порядку: вне очереди пришедшие ждут в памяти, не больше
- * [maxInFlight] × [chunkSize] байт.
+ * Chunks go to [sink] strictly in order: out-of-order ones wait in memory, at most
+ * [maxInFlight] × [chunkSize] bytes.
  */
 internal class FixApkDownloader(
     private val channel: FixApkChannel,
@@ -56,7 +56,7 @@ internal class FixApkDownloader(
         require(maxInFlight > 0) { "maxInFlight must be positive" }
     }
 
-    /** Качает [size] байт прогона [runId]; [onProgress] — сколько байт уже отдано в [sink]. */
+    /** Downloads [size] bytes of run [runId]; [onProgress] gets the bytes already written to [sink]. */
     suspend fun download(
         runId: String,
         size: Long,
@@ -65,7 +65,7 @@ internal class FixApkDownloader(
     ) = coroutineScope {
         val lock = Mutex()
         val waiters = HashMap<Long, CompletableDeferred<FixApkChunk>>()
-        // Подписка до первого запроса: ответ не должен проскочить мимо.
+        // Subscribe before the first request so no response slips by.
         val router = launch(start = CoroutineStart.UNDISPATCHED) {
             channel.chunks.collect { c ->
                 if (c.runId == runId) lock.withLock { waiters[c.offset] }?.complete(c)

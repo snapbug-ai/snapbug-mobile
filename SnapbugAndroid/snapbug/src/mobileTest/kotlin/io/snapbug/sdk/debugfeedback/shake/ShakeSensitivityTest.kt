@@ -5,11 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Пороги калибровки уровней чувствительности. Раньше жил внутри
- * `ShakeAlgorithmTest`, но этот тест проверяет только сам enum
- * [ShakeSensitivity], а не поведение детектора — перенесён сюда, когда
- * `ShakeAlgorithm` уехал в `report` (`mobileMain`) и его конструктор перестал знать
- * про [ShakeSensitivity] (см. report/.../ShakeAlgorithm.kt).
+ * Calibration thresholds of the sensitivity levels. Tests only the [ShakeSensitivity] enum, not
+ * detector behavior; `ShakeAlgorithm`'s constructor doesn't know about [ShakeSensitivity].
  */
 class ShakeSensitivityTest {
 

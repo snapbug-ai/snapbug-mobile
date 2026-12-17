@@ -12,7 +12,7 @@ class BubbleHoldTest {
     @Test
     fun releaseBeforeTwoSecondsTakesScreenshot() {
         hold.begin(100f, 100f)
-        hold.move(104f, 103f) // дрожание пальца
+        hold.move(104f, 103f) // finger jitter
         assertEquals(BubbleHold.Release.SCREENSHOT, hold.release())
         assertFalse(hold.recordTimeout(), "запоздавший таймер после отпускания запись не включает")
     }

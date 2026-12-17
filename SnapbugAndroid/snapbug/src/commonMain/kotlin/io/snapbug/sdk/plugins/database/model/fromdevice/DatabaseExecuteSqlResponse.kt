@@ -10,33 +10,29 @@ import kotlinx.serialization.json.put
 internal sealed interface DatabaseExecuteSqlResponse {
 
     @Serializable
-    // Case for successful SELECT queries
     class Select(
         val columns: List<String>,
         val values: List<List<String?>>
     ) : DatabaseExecuteSqlResponse
 
-    // Case for successful INSERT queries
     @Serializable
     class Insert(
         val insertedId: Long
     ) : DatabaseExecuteSqlResponse
 
-    // Case for successful UPDATE or DELETE queries
     @Serializable
     class UpdateDelete(
         val affectedCount: Int
     ) : DatabaseExecuteSqlResponse
 
-    // Case for successful "raw" queries (CREATE TABLE, DROP TABLE, etc.)
+    // Statements without a result set (CREATE TABLE, DROP TABLE, etc.)
     @Serializable
     object RawSuccess : DatabaseExecuteSqlResponse
 
-    // Case for an SQL execution error
     @Serializable
     class Error(
-        val message: String,       // Detailed error message
-        val originalSql: String,   // SQL query that caused the error (optional)
+        val message: String,
+        val originalSql: String,
     ) : DatabaseExecuteSqlResponse
 }
 
@@ -54,7 +50,7 @@ internal fun DatabaseExecuteSqlResponse.toJson(): String {
 
     return buildJsonObject {
         put("type", type)
-        put("body", thisAsJson.toString()) // warning : the desktop is waiting for a string representation of the json here
+        put("body", thisAsJson.toString()) // The inspector expects the body as a JSON string, not an object
     }.toString()
 }
 

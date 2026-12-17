@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 class ScreenshotSettleRetryTest {
 
     @Test
-    fun `успешный первый захват не ждёт и не повторяется`() = runTest {
+    fun `a successful first capture does not wait or retry`() = runTest {
         var captures = 0
         var settled = false
 
@@ -30,7 +30,7 @@ class ScreenshotSettleRetryTest {
     }
 
     @Test
-    fun `неудачный захват повторяется один раз после settle`() = runTest {
+    fun `a failed capture is retried once after settle`() = runTest {
         val order = mutableListOf<String>()
         var attempt = 0
 
@@ -45,12 +45,12 @@ class ScreenshotSettleRetryTest {
         )
 
         assertEquals("file", result)
-        // Порядок важен: повтор без ожидания попадёт в то же самое неотрисованное окно.
+        // Order matters: a retry without waiting would hit the same not-yet-drawn window.
         assertEquals(listOf("capture", "settle", "capture"), order)
     }
 
     @Test
-    fun `после settle цель перечитывается, а не берётся старая`() = runTest {
+    fun `after settle the target is re-read instead of reusing the old one`() = runTest {
         val targets = mutableListOf("stale", "fresh")
         var index = 0
         val captured = mutableListOf<String>()
@@ -69,7 +69,7 @@ class ScreenshotSettleRetryTest {
     }
 
     @Test
-    fun `две неудачи подряд дают null, третьей попытки нет`() = runTest {
+    fun `two failures in a row return null with no third attempt`() = runTest {
         var captures = 0
 
         val result = captureWithSettleRetry<String, String>(
@@ -83,7 +83,7 @@ class ScreenshotSettleRetryTest {
     }
 
     @Test
-    fun `отсутствие цели сразу даёт null без захвата`() = runTest {
+    fun `missing target returns null right away without capture`() = runTest {
         var captures = 0
 
         val result = captureWithSettleRetry<String, String>(
@@ -97,7 +97,7 @@ class ScreenshotSettleRetryTest {
     }
 
     @Test
-    fun `цель, исчезнувшая во время settle, даёт null без второго захвата`() = runTest {
+    fun `target gone during settle returns null without a second capture`() = runTest {
         val targets = mutableListOf<String?>("stale", null)
         var index = 0
         var captures = 0

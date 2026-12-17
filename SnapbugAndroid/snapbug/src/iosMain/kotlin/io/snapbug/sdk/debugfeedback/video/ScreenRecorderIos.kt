@@ -75,7 +75,6 @@ internal class ScreenRecorderIos(
             return
         }
 
-        // Prepare AVAssetWriter
         val url = NSURL.fileURLWithPath(outputPath)
         NSFileManager.defaultManager.removeItemAtURL(url, error = null)
 
@@ -107,10 +106,8 @@ internal class ScreenRecorderIos(
         vInput.expectsMediaDataInRealTime = true
         writer.addInput(vInput)
 
-        // Narration is the point of recording a bug: the reporter talks through what is wrong
-        // while it happens, and the inspector transcribes that track. ReplayKit hands mic
-        // buffers over only when the mic is enabled *before* capture starts, and they need
-        // their own AAC input on the writer.
+        // Mic narration: ReplayKit hands over mic buffers only when the mic is enabled before
+        // capture starts, and they need their own AAC input on the writer.
         val aInput = AVAssetWriterInput(
             mediaType = AVMediaTypeAudio,
             outputSettings = mapOf<Any?, Any?>(

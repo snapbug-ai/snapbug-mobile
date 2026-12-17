@@ -42,7 +42,9 @@ class ReportBuilderTest {
         temporary: List<Path> = emptyList(),
         thumbnail: ByteArray? = byteArrayOf(1),
         description: String = "описание",
+        projectId: String? = null,
     ) = ReportDraft(
+        projectId = projectId,
         reportId = "r1",
         createdAtMs = 5,
         source = ReportSource.ANDROID_SDK,
@@ -57,6 +59,25 @@ class ReportBuilderTest {
         thumbnail = thumbnail,
         temporaryFiles = temporary,
     )
+
+    @Test
+    fun `project id from the draft lands in the manifest and is absent otherwise`() = runTest {
+        store.open()
+        assertIs<BuildResult.Built>(builder.build(draft(projectId = "p1")))
+        assertEquals("p1", store.list().reports.single().manifest!!.projectId)
+    }
+
+    @Test
+    fun `a package naming a project records the desktop it was picked for and others record none`() = runTest {
+        val paired = ReportBuilder(store, pairingRoom = { "111111" })
+        store.open()
+        assertIs<BuildResult.Built>(paired.build(draft(projectId = "p1")))
+        assertEquals("111111", store.state("r1")!!.projectRoom)
+
+        val other = ReportStore(Path(dir, "reports2")).also { it.open() }
+        assertIs<BuildResult.Built>(ReportBuilder(other, pairingRoom = { "111111" }).build(draft()))
+        assertNull(other.state("r1")!!.projectRoom)
+    }
 
     @Test
     fun `built package is stored as pending and holds the draft`() = runTest {

@@ -1,5 +1,6 @@
 package io.snapbug.recorder.connection
 
+import io.snapbug.recorder.designsystem.StatusTone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -57,5 +58,14 @@ class ConnectionIndicatorTest {
             ConnectionIndicator.ERROR,
             DesktopConnectionState.Error("boom").toConnectionIndicator(),
         )
+    }
+
+    @Test
+    fun toneMapsEveryIndicator() {
+        assertEquals(StatusTone.Ok, ConnectionIndicator.CONNECTED_P2P.tone())
+        assertEquals(StatusTone.Ok, ConnectionIndicator.CONNECTED_RELAY.tone())
+        assertEquals(StatusTone.Wait, ConnectionIndicator.CONNECTING.tone())
+        assertEquals(StatusTone.Neutral, ConnectionIndicator.OFFLINE.tone())
+        assertEquals(StatusTone.Error, ConnectionIndicator.ERROR.tone())
     }
 }

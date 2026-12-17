@@ -6,9 +6,8 @@ import io.snapbug.sdk.plugins.debugfeedback.SnapbugDebugFeedbackPlugin
 /**
  * Uploads a recorded voice note to the inspector and returns the transcribed text.
  *
- * All speech recognition runs on the inspector (Whisper on the local daemon) — the SDK
- * only records the audio, ships it, and waits. This keeps recognition off the device and
- * out of Snapbug's servers (the daemon calls the provider itself).
+ * All speech recognition runs on the inspector — the SDK only records the audio, ships
+ * it, and waits. This keeps recognition off the device and out of Snapbug's servers.
  */
 internal object VoiceTranscriber {
 

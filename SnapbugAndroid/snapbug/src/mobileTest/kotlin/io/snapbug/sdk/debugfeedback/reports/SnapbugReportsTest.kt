@@ -34,13 +34,13 @@ class SnapbugReportsTest {
         dir.deleteRecursively()
     }
 
-    /** Файл вызывающего (видео или звук), которым по контракту фасада распоряжается SDK. */
+    /** A caller file (video or audio) that the SDK owns by the facade's contract. */
     private fun callerFile(name: String, bytes: ByteArray): Path =
         Path(dir, name).apply { writeBytes(bytes) }
 
     /**
-     * Движок на планировщике теста (как в `ReportsRuntimeTest`), без подключения: очередь
-     * ничего не отправляет, пакет остаётся в хранилище. Свой scope гасится в конце.
+     * Engine on the test scheduler, with no connection: the queue sends nothing, so the package stays
+     * in the store. Its scope is cancelled at the end.
      */
     private fun runtimeTest(
         storeDir: Path = Path(dir, "reports"),
@@ -62,7 +62,7 @@ class SnapbugReportsTest {
     }
 
     @Test
-    fun `без запущенного SDK отчёт не сохраняется и файлы вызывающего удаляются`() = runTest {
+    fun `without a started SDK the report is not saved and caller files are deleted`() = runTest {
         ReportsRuntime.installForTest(null)
         val video = callerFile("video.mp4", byteArrayOf(1, 2, 3))
 
@@ -73,7 +73,7 @@ class SnapbugReportsTest {
     }
 
     @Test
-    fun `отчёт ложится в хранилище пакетом приложения-обёртки со скриншотом и видео`() = runtimeTest { store ->
+    fun `report is stored as a wrapper-app package with screenshot and video`() = runtimeTest { store ->
         val shot = byteArrayOf(9, 8, 7, 6)
         val videoBytes = byteArrayOf(5, 5, 5)
         val video = callerFile("video.mp4", videoBytes)
@@ -97,12 +97,12 @@ class SnapbugReportsTest {
         assertEquals("тут", manifest.annotations.single().label)
         assertContentEquals(shot, ReportsRuntime.engine.readEntry(saved.reportId, PackagePaths.screenshot(0)))
         assertContentEquals(videoBytes, ReportsRuntime.engine.readEntry(saved.reportId, PackagePaths.VIDEO))
-        // Видео вызывающего удалено после сборки: в пакете своя копия.
+        // The caller's video is deleted after the build: the package has its own copy.
         assertFalse(SystemFileSystem.exists(video))
     }
 
     @Test
-    fun `разметка без размера картинки отбрасывается а отчёт сохраняется`() = runtimeTest { store ->
+    fun `markup without image size is dropped and the report is still saved`() = runtimeTest { store ->
         val result = SnapbugReports.submit(
             description = "без размера",
             screenshots = listOf(byteArrayOf(1)),
@@ -115,8 +115,8 @@ class SnapbugReportsTest {
     }
 
     @Test
-    fun `неудачная сборка возвращает Failed и удаляет файлы вызывающего`() =
-        // Хранилище не открывается: на месте его каталога лежит обычный файл.
+    fun `failed assembly returns Failed and deletes the caller files`() =
+        // The store can't open: a regular file sits where its directory should be.
         runtimeTest(storeDir = callerFile("not-a-dir", byteArrayOf(0))) {
             val audio = callerFile("audio.m4a", byteArrayOf(4, 4))
 
@@ -125,4 +125,17 @@ class SnapbugReportsTest {
             assertIs<SnapbugReports.Result.Failed>(result)
             assertFalse(SystemFileSystem.exists(audio))
         }
+
+    @Test
+    fun `the captured app replaces the calling app in the manifest`() = runtimeTest { store ->
+        val result = SnapbugReports.submit(
+            description = "чужое приложение",
+            app = io.snapbug.reportpackage.AppInfo(packageName = "com.acme.wallet", versionName = "2.1"),
+        )
+
+        val saved = assertIs<SnapbugReports.Result.Saved>(result)
+        val manifest = assertNotNull(store.list().reports.single { it.reportId == saved.reportId }.manifest)
+        assertEquals("com.acme.wallet", manifest.app?.packageName)
+        assertEquals("2.1", manifest.app?.versionName)
+    }
 }

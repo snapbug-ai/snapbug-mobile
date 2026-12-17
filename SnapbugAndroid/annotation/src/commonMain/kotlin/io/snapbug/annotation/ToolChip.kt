@@ -48,7 +48,7 @@ fun ToolChip(
 }
 
 /**
- * Ask AI ghost pill (Flow `.btn-ghost`): neutral `surfaceContainerHighest` fill,
+ * Ask AI ghost pill: neutral `surfaceContainerHighest` fill,
  * label/icon tinted `primaryContainer`. One accent per screen — Send (accent) stays the
  * single primary CTA, so Ask AI is intentionally not a second colored accent.
  */
@@ -79,8 +79,7 @@ fun AiPillButton(
 }
 
 /**
- * Send CTA pill (Flow `.btn-primary`): flat accent fill, `onAccent` label.
- * The single accent on the annotation screen — radius 999 (pill).
+ * Send CTA pill: flat accent fill, `onAccent` label. The single accent on the annotation screen.
  */
 @Composable
 fun GradientPillButton(

@@ -2,13 +2,8 @@
 # Builds SnapbugSDK.xcframework from the working tree and drops it next to Package.swift,
 # which is where the default (SNAPBUG_SDK_SOURCE unset / "local") binary target looks.
 #
-# Package.swift has always pointed at this script, but it did not exist — and the command
-# the repo documented (`:snapbug:assembleXCFramework`) is not a real task: `:snapbug`
-# declares plain iosArm64/iosSimulatorArm64 targets and no XCFramework at all. The single
-# umbrella framework is assembled by `:snapbug`, the same task publish_ios.yml runs.
-#
 #   ./scripts/build-xcframework.sh          # debug (default) — fast, use while developing
-#   ./scripts/build-xcframework.sh release   # what publish_ios.yml ships
+#   ./scripts/build-xcframework.sh release   # what a release ships
 set -euo pipefail
 
 CONFIG="${1:-debug}"

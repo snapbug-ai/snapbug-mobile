@@ -208,8 +208,8 @@ class WebRtcSignalingTest {
     }
 
     /**
-     * Десктоп без своего DataChannel отвечает по relay WS. Такой ответ плагина обязан дойти до
-     * транспорта; сигнальные и управляющие сообщения relay — нет.
+     * A desktop without its own DataChannel replies over relay WS. Such a plugin reply must reach
+     * the transport; signaling and relay control messages must not.
      */
     @Test
     fun `plugin messages over relay go to relayMessages and control messages do not`() = runTest {
@@ -225,7 +225,7 @@ class WebRtcSignalingTest {
         signaling.onRawTextForTest("""{"_webrtc_signaling":true,"type":"answer","sdp":"x"}""")
         signaling.onRawTextForTest("not json")
         signaling.onRawTextForTest(ack)
-        // Коллектор на тестовом диспетчере: отдаём ему ход, он выбирает весь буфер.
+        // The collector runs on the test dispatcher: yield so it drains the whole buffer.
         yield()
 
         assertEquals(listOf(ack), received)
@@ -234,8 +234,8 @@ class WebRtcSignalingTest {
     }
 
     /**
-     * SNA-79: the relay's join/leave frames for the desktop reach the transport as events, and
-     * the end of OUR signaling socket does not pose as the desktop leaving.
+     * The relay's join/leave frames for the desktop reach the transport as events, and the end
+     * of OUR signaling socket does not pose as the desktop leaving.
      */
     @Test
     fun `desktop joining and leaving are reported as peer events`() = runTest {
@@ -258,8 +258,8 @@ class WebRtcSignalingTest {
     }
 
     /**
-     * SNA-79: after a daemon restart the open channel points at a dead answerer. Any change of
-     * the desktop session drops it so the SDK reconnects and offers to the new answerer.
+     * After a desktop restart the open channel points at a dead answerer. Any change of the
+     * desktop session drops it so the SDK reconnects and offers to the new answerer.
      */
     @Test
     fun `an open channel is dropped when its desktop leaves or is replaced`() {

@@ -26,19 +26,19 @@ class AndroidReportSubmissionTest {
     }
 
     @Test
-    fun `taskId источника остаётся идентификатором отчёта`() {
+    fun `source taskId stays the report id`() {
         assertEquals("fb-1727430000000-a1b2c3", AndroidReportSubmission.reportIdFor("fb-1727430000000-a1b2c3"))
     }
 
     @Test
-    fun `негодный для имени пакета taskId заменяется новым идентификатором`() {
+    fun `a taskId unfit for a package name is replaced with a new id`() {
         val id = AndroidReportSubmission.reportIdFor("../escape")
         assertNotEquals("../escape", id)
         assertTrue(PackagePaths.isValidReportId(id), "новый id не годится в имя пакета: $id")
     }
 
     @Test
-    fun `при выключенном SDK отчёт не собирается и временные файлы удаляются`() = runTest {
+    fun `with the SDK disabled no report is built and temp files are deleted`() = runTest {
         ReportsRuntime.installForTest(null)
         val video = File.createTempFile("snapbug-test-video", ".mp4").apply { writeText("video") }
         val draft = ReportDraft(
@@ -56,7 +56,7 @@ class AndroidReportSubmissionTest {
     }
 
     @Test
-    fun `исключение при подготовке черновика не вылетает и накопленные файлы удаляются`() = runTest {
+    fun `an exception while preparing the draft does not escape and collected files are deleted`() = runTest {
         val audio = File.createTempFile("snapbug-test-audio", ".m4a").apply { writeText("audio") }
 
         val result = AndroidReportSubmission.buildAndSubmit { temporary ->
@@ -69,7 +69,7 @@ class AndroidReportSubmissionTest {
     }
 
     @Test
-    fun `отмена во время подготовки пробрасывается и накопленные файлы удаляются`() = runTest {
+    fun `cancellation during preparation is rethrown and collected files are deleted`() = runTest {
         val frame = File.createTempFile("snapbug-test-frame", ".jpg").apply { writeText("frame") }
 
         assertFailsWith<CancellationException> {
@@ -82,7 +82,7 @@ class AndroidReportSubmissionTest {
     }
 
     @Test
-    fun `голосовая заметка без снимка уходит одним звуком, а звук становится временным файлом`() = runTest {
+    fun `voice note without a screenshot is sent as audio only and the audio becomes a temp file`() = runTest {
         val audio = File.createTempFile("snapbug-test-voice", ".m4a").apply { writeText("voice") }
         val temporary = TemporaryFiles()
 

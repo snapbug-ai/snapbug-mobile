@@ -46,7 +46,6 @@ internal class SnapbugWebSocketClientImpl : SnapbugWebSocketClient {
         onMessageReceived: (String) -> Unit,
         onClosed: () -> Unit,
     ) {
-        // if already connected, do nothing
         if (webSocket != null) return
 
         return suspendCancellableCoroutine { continuation ->
@@ -81,7 +80,6 @@ internal class SnapbugWebSocketClientImpl : SnapbugWebSocketClient {
                     SnapbugLogger.logError("❌ WebSocket Connection Failed: ${t.message}", t)
                     this@SnapbugWebSocketClientImpl.webSocket = null
                     onClosed()
-                    // Connection failed, resume the coroutine with an exception
                     if (continuation.isActive) {
                         continuation.resumeWithException(t)
                     }
@@ -95,8 +93,6 @@ internal class SnapbugWebSocketClientImpl : SnapbugWebSocketClient {
 
             val newWebSocket = client.newWebSocket(request, connectionListener)
 
-            // if the coroutine is canceled
-            // ensure we close the websocket.
             continuation.invokeOnCancellation {
                 SnapbugLogger.log("Coroutine cancelled. Closing WebSocket.")
                 newWebSocket.cancel()
@@ -122,11 +118,11 @@ internal class SnapbugWebSocketClientImpl : SnapbugWebSocketClient {
         return ws.send(okio.ByteString.of(*data))
     }
 
-    // Очередь OkHttp: байты, принятые send(), но ещё не записанные в сеть.
+    // OkHttp queue: bytes accepted by send() but not yet written to the network.
     override fun queuedBytes(): Long = webSocket?.queueSize() ?: 0L
 
     override suspend fun sendBinaryFrame(bytes: ByteArray): Boolean {
-        // false и при переполнении: OkHttp отказывает, когда очередь превысила бы 16 МиБ.
+        // Also false on overflow: OkHttp refuses when the queue would exceed 16 MiB.
         return webSocket?.send(bytes.toByteString()) ?: false
     }
 

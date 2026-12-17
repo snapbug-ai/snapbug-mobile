@@ -67,15 +67,15 @@ import java.io.File
 private const val TAG = "ReportMedia"
 private val TILE = 88.dp
 
-/** Материал отчёта на экране задачи: миниатюра в ленте, по нажатию — во весь экран или проигрывание. */
+/** Report media on the task screen: a thumbnail in the strip; tapping opens it full screen or plays it. */
 internal sealed interface ReportMedia {
     data class Screenshot(val index: Int) : ReportMedia
     data object Video : ReportMedia
-    /** Голосовая заметка ([mark] = null) или голос отметки аннотации. */
+    /** A voice note ([mark] = null) or the voice of an annotation mark. */
     data class Voice(val path: String, val mark: Int?) : ReportMedia
 }
 
-/** Что лежит в пакете отчёта — по списку файлов манифеста, в порядке «скриншоты, видео, голос». */
+/** What the report package contains, from the manifest file list, ordered "screenshots, video, voice". */
 internal fun reportMediaOf(report: StoredReport): List<ReportMedia> {
     val paths = report.manifest?.files.orEmpty().map { it.path }
     val shots = paths.mapNotNull { PackagePaths.screenshotIndex(it) }.distinct().sorted().map { ReportMedia.Screenshot(it) }
@@ -85,7 +85,7 @@ internal fun reportMediaOf(report: StoredReport): List<ReportMedia> {
     return shots + video + voice
 }
 
-/** Чтение материалов из пакета: картинки нужного размера и файлы для плеера (в кэше приложения). */
+/** Reads media from the package: images of the needed size and files for the player (in the app cache). */
 internal class ReportMediaSource(private val engine: ReportsEngine, private val report: StoredReport, private val cacheDir: File) {
 
     suspend fun image(index: Int, maxWidthPx: Int): ImageBitmap? =
@@ -96,7 +96,7 @@ internal class ReportMediaSource(private val engine: ReportsEngine, private val 
         return withContext(Dispatchers.Default) { decodeSampledBitmap(bytes, maxWidthPx)?.asImageBitmap() }
     }
 
-    /** Плееры Android читают файл, а не байты: запись пакета копируется в кэш один раз на отчёт. */
+    /** Android players read a file, not bytes: the package entry is copied to the cache once per report. */
     suspend fun file(path: String): File? = withContext(Dispatchers.IO) {
         val out = File(cacheDir, "snapbug-media/${report.reportId}/$path")
         if (out.isFile && out.length() > 0) return@withContext out
@@ -107,8 +107,8 @@ internal class ReportMediaSource(private val engine: ReportsEngine, private val 
 }
 
 /**
- * Лента миниатюр, как во «Входящих» десктопа: скриншот открывается во весь экран, видео — в плеере,
- * голос проигрывается прямо с плитки. [first] — уже загруженная первая картинка (экран грузит её сам).
+ * A thumbnail strip: a screenshot opens full screen, a video in the player,
+ * voice plays right from the tile. [first] is the already loaded first image (the screen loads it itself).
  */
 @Composable
 internal fun ReportMediaStrip(media: List<ReportMedia>, source: ReportMediaSource?, first: ImageBitmap?) {
@@ -163,8 +163,8 @@ internal fun ReportMediaStrip(media: List<ReportMedia>, source: ReportMediaSourc
 }
 
 /**
- * Стадии на устройстве из прогона Flow: баг до исправления и тот же экран со сборкой фикса — миниатюрами,
- * как материалы отчёта. Картинки демон отдаёт по запросу ([onRequestShot]) в [images] под `taskId:ref`.
+ * On-device stages of a fix run: the bug before the fix and the same screen with the fix build, as
+ * thumbnails. Images are requested on demand ([onRequestShot]) and arrive in [images] under `taskId:ref`.
  */
 @Composable
 internal fun DeviceEvidenceSection(
@@ -279,7 +279,7 @@ private fun FullscreenVideo(source: ReportMediaSource?, onClose: () -> Unit) {
     }
 }
 
-/** Один голос за раз: новая плитка останавливает прошлую, уход с экрана — всё. */
+/** One voice at a time: a new tile stops the previous one, leaving the screen stops all. */
 private class VoicePlayer {
     var playing by mutableStateOf<String?>(null)
         private set

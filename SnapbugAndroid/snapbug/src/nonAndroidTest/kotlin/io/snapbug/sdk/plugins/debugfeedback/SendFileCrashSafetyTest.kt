@@ -10,15 +10,11 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /**
- * SDK отладки никогда не должен ронять приложение-хост. Fire-and-forget
- * [SnapbugDebugFeedbackPlugin.sendFile] запускается в скоупе плагина; если отправка под ним
- * бросает (канал WebRTC оборвался посреди передачи, файла нет, SDK не спарен через relay —
- * `SnapbugClient.send(file)` тогда сразу отказывает), исключение должно гаситься здесь,
- * а не уходить в обработчик необработанных исключений хоста.
- *
- * Исходный случай: неспаренный SDK падал на мёртвый HTTP-фолбэк (`localhost`, порт 9024,
- * недостижим с устройства) → ConnectException → FATAL и зацикленный сервис пузыря. Фолбэка
- * больше нет, но `sendFile` остаётся для голосовых заметок, и гарантия нужна та же.
+ * The debug SDK must never crash the host app. Fire-and-forget [SnapbugDebugFeedbackPlugin.sendFile]
+ * runs in the plugin's scope; if the send underneath throws (the WebRTC channel dropped mid-transfer,
+ * the file is missing, the SDK isn't paired via relay — `SnapbugClient.send(file)` then refuses at
+ * once), the exception must be swallowed here, not reach the host's uncaught exception handler.
+ * `sendFile` is used for voice notes.
  */
 class SendFileCrashSafetyTest {
 
@@ -44,7 +40,6 @@ class SendFileCrashSafetyTest {
 
         // A non-existent path makes buildDebugFeedbackFileFromPath() return null,
         // so sendFileAwait throws synchronously inside the launched coroutine.
-        // Before the fix this escapes the launch and fails runTest.
         plugin.sendFile(
             localFilePath = "/snapbug-test/does-not-exist.jpg",
             remotePath = "screenshot.jpg",

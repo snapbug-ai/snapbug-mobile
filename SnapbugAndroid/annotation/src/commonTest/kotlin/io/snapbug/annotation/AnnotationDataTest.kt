@@ -11,8 +11,6 @@ import kotlin.test.assertTrue
  */
 class AnnotationDataTest {
 
-    // --- Arrow: normalization + hex color round-trip ----------------------
-
     @Test
     fun arrowToAnnotationDataNormalizesPixelCoordinates() {
         val arrow = Annotation.Arrow(
@@ -64,8 +62,6 @@ class AnnotationDataTest {
         assertEquals(0xFF2196F3.toInt(), restored.colorArgb)
     }
 
-    // --- Rect -------------------------------------------------------------
-
     @Test
     fun rectToAnnotationDataStoresCornersNormalized() {
         val rect = Annotation.Rect(x = 20f, y = 40f, width = 60f, height = 80f, label = "box")
@@ -95,8 +91,6 @@ class AnnotationDataTest {
         assertEquals("b", restored.label)
     }
 
-    // --- Blur -------------------------------------------------------------
-
     @Test
     fun blurToAnnotationDataHasNoColorOrLabel() {
         val blur = Annotation.Blur(x = 0f, y = 0f, width = 50f, height = 50f)
@@ -108,8 +102,6 @@ class AnnotationDataTest {
         assertEquals(0.5f, data.geometry.toX)
         assertEquals(0.5f, data.geometry.toY)
     }
-
-    // --- TextLabel --------------------------------------------------------
 
     @Test
     fun textLabelToAnnotationDataCollapsesGeometryToPoint() {
@@ -140,12 +132,10 @@ class AnnotationDataTest {
         assertEquals(30f, restored.y, 0.01f)
     }
 
-    // --- Degenerate image size (must never emit non-finite floats) -------
-
     @Test
     fun toAnnotationDataNeverEmitsNonFiniteWhenImageSizeIsZero() {
-        // A zero-sized canvas/image used to produce Infinity/NaN via division
-        // by zero, which crashed kotlinx.serialization (JSON forbids non-finite).
+        // Division by a zero size would yield Infinity/NaN, which kotlinx.serialization
+        // rejects (JSON forbids non-finite).
         val arrow = Annotation.Arrow(fromX = 50f, fromY = 100f, toX = 150f, toY = 200f)
         val data = arrow.toAnnotationData(imageWidth = 0f, imageHeight = 0f, id = "z")
 
@@ -170,10 +160,8 @@ class AnnotationDataTest {
 
     @Test
     fun toAnnotationDataNeverEmitsNonFiniteWhenCoordinateIsInfinite() {
-        // Real crash repro: the image size is valid, but the annotation coordinate
-        // itself is already Infinity (a degenerate canvas→image mapping produced it
-        // upstream). Dividing Infinity by a finite dimension stays Infinity, which
-        // strict JSON rejects → FATAL during report send. The numerator must be
+        // The image size is valid, but the coordinate itself is already non-finite
+        // (a degenerate canvas→image mapping upstream). The numerator must be
         // guarded too, not only the divisor.
         val arrow = Annotation.Arrow(
             fromX = Float.POSITIVE_INFINITY, fromY = Float.NEGATIVE_INFINITY,
@@ -191,8 +179,6 @@ class AnnotationDataTest {
         val encoded = Json.encodeToString(AnnotationData.serializer(), data)
         assertTrue(encoded.contains("\"geometry\""), encoded)
     }
-
-    // --- Color parsing edge cases ----------------------------------------
 
     @Test
     fun colorHexUsesUppercaseAndZeroPadsLowComponents() {
@@ -214,8 +200,6 @@ class AnnotationDataTest {
         val restored = data.toAnnotation(10f, 10f) as Annotation.Arrow
         assertEquals((0xFF shl 24) or (0x0A shl 16) or (0x14 shl 8) or 0x1E, restored.colorArgb)
     }
-
-    // --- Serialization (uses the generated @Serializable + SerialName) ----
 
     @Test
     fun annotationDataSerializesTypeUsingSerialName() {

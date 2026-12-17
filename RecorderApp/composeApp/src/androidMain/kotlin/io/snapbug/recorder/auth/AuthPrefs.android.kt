@@ -7,7 +7,7 @@ import android.content.SharedPreferences
 @SuppressLint("StaticFieldLeak")
 private var appContext: Context? = null
 
-/** Вызвать один раз из RecorderApplication.onCreate(). */
+/** Call once from RecorderApplication.onCreate(). */
 fun initAuthPrefs(context: Context) {
     appContext = context.applicationContext
 }

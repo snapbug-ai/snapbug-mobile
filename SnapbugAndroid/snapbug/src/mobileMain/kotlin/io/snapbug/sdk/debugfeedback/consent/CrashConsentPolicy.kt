@@ -3,15 +3,14 @@ package io.snapbug.sdk.debugfeedback.consent
 import io.snapbug.annotation.report.ReportDataCategory
 
 /**
- * Чистая (без UI, тестируемая) проверка: можно ли снять живой дамп потоков и положить его
- * в пакет отчёта записью `stacktrace` (см. `ReportDraftFactory`), при согласиях, которые
- * вернул [ConsentSelectionMapper.fromChecks].
+ * Pure (UI-free, testable) check: may a live thread dump be taken and put into the report package
+ * as a `stacktrace` entry (see `ReportDraftFactory`), given the consents returned by
+ * [ConsentSelectionMapper.fromChecks].
  *
- * Пара к [ScreenshotRetentionPolicy]: одна проверка в момент сборки, чтобы отклонённая
- * категория CRASH не вернула дамп потоков в отчёт.
+ * Counterpart of [ScreenshotRetentionPolicy]: a single check at build time, so a declined CRASH
+ * category can't bring the thread dump back into the report.
  *
- * Гейтится только живой дамп. Хранение записи о падении (`last_crash.json`) сюда не входит —
- * см. бриф задачи 8 плана 3.
+ * Only the live dump is gated; storing the crash record (`last_crash.json`) is out of scope here.
  */
 internal object CrashConsentPolicy {
     fun isCrashConsented(consentCategories: List<String>): Boolean =

@@ -9,6 +9,7 @@ import io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk
 import io.snapbug.sdk.debugfeedback.overlay.SnapbugOwnUi
 import io.snapbug.sdk.debugfeedback.shake.ShakeSensitivity
 import io.snapbug.sdk.network.core.SnapbugNetwork
+import io.snapbug.sdk.network.core.SnapbugNetworkConfig
 import io.snapbug.sdk.plugins.analytics.SnapbugAnalytics
 import io.snapbug.sdk.plugins.crashreporter.SnapbugCrashReporter
 import io.snapbug.sdk.plugins.crashreporter.SnapbugCrashReporterConfig
@@ -83,7 +84,6 @@ class SnapbugStartConfig internal constructor() {
      */
     var ownRelayHost: String? = null
 
-    // Plugin toggles (all on by default)
     var analytics: Boolean = true
     var crashReporter: Boolean = true
     var device: Boolean = true
@@ -97,15 +97,30 @@ class SnapbugStartConfig internal constructor() {
     var dashboard: Boolean = true
     var performance: Boolean = true
 
-    // Plugin configurators
     internal var crashReporterConfigure: (SnapbugCrashReporterConfig.() -> Unit)? = null
     internal var databaseConfigure: (SnapbugDatabaseConfig.() -> Unit)? = null
     internal var deeplinksConfigure: (SnapbugDeeplinksConfig.() -> Unit)? = null
+    internal var networkConfigure: (SnapbugNetworkConfig.() -> Unit)? = null
     internal var debugFeedbackBuilder = DebugFeedbackConfigBuilder()
 
     /** Configure the crash reporter plugin. */
     fun crashReporter(configure: SnapbugCrashReporterConfig.() -> Unit) {
         crashReporterConfigure = configure
+    }
+
+    /**
+     * Configure network capture. Secrets are masked by default (auth and cookie headers, token,
+     * password and key fields); add your own names or clear the sets:
+     *
+     * ```kotlin
+     * network {
+     *     redactHeaders += "X-Client-Secret"
+     *     redactFields += "pinCode"
+     * }
+     * ```
+     */
+    fun network(configure: SnapbugNetworkConfig.() -> Unit) {
+        networkConfigure = configure
     }
 
     /** Configure the database plugin (e.g. call `room()` inside). */
@@ -133,17 +148,17 @@ class DebugFeedbackConfigBuilder internal constructor() {
     var timelineMaxAgeSeconds: Int = 180
     var appVersion: String? = null
 
-    /** Встряхивание устройства открывает шторку отчёта (снимок экрана).
+    /** Shaking the device opens the report sheet (with a screenshot).
      *  Only applies to [OverlayMode.BUBBLE]. Default: true. */
     var shakeToOpen: Boolean = true
 
-    /** Насколько сильно надо тряхнуть. `LOW` — самый требовательный. Default: MEDIUM. */
+    /** How hard the user has to shake. `LOW` needs the hardest shake. Default: MEDIUM. */
     var shakeSensitivity: ShakeSensitivity = ShakeSensitivity.MEDIUM
 
     /**
      * Keep the floating bubble on screen all the time (tap — screenshot → report sheet, hold
-     * 2 s — screen recording, drag onto ✕ — hide). Default `false` (SNA-271): no bubble; shake,
-     * the notification's buttons and the app-icon shortcut open the report sheet, and the bubble
+     * 2 s — screen recording, drag onto ✕ — hide). Default `false`: no bubble; shake, the
+     * notification's buttons and the app-icon shortcut open the report sheet, and the bubble
      * appears only while recording. With shake unavailable (`shakeToOpen = false`, turned off
      * by the user, no accelerometer) the bubble stays on screen regardless — it is then the only
      * reliable way in. Either way it hides while a Snapbug screen (the sheet, the editor…) is in
@@ -151,12 +166,12 @@ class DebugFeedbackConfigBuilder internal constructor() {
      */
     var alwaysShowBubble: Boolean = false
 
-    /** Old name of [alwaysShowBubble] (≤ 1.0.8: «show at start even though shake can raise it»). */
+    /** Old name of [alwaysShowBubble]. */
     @Deprecated("Renamed: the bubble is no longer shown by default at all", ReplaceWith("alwaysShowBubble"))
     var showBubbleOnStart: Boolean by this::alwaysShowBubble
 
     /**
-     * Colors of the report sheet (SNA-272): `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
+     * Colors of the report sheet: `ReportSheetTheme.Dark` (graphite), `.Light`, `.System`
      * (follows the device's dark mode) or `ReportSheetTheme.fromAccent(0xFF0A84FF)` — a palette
      * around your brand color, its text kept ≥ 4.5:1. The accent also tints the annotation editor.
      * `null` (default) — `<meta-data>` `ai.snapbug.SHEET_THEME` / `ai.snapbug.ACCENT`, else graphite.
@@ -199,12 +214,10 @@ fun Snapbug.Companion.start(
 
     val config = SnapbugStartConfig().apply(configure)
 
-    // start() зовут из Activity.onCreate, а поворот экрана пересоздаёт Activity. Ядро SDK —
-    // клиент с циклом переподключения — одно на процесс: каждый повторный startSnapbug
-    // создавал ещё один клиент, а прежние никто не останавливал. Они продолжали стучаться в
-    // сохранённую комнату (и после ввода нового кода — в старую), по попытке в несколько
-    // секунд каждый, выбивая друг друга из комнаты. Оверлей ниже по-прежнему
-    // переинициализируется на каждый вызов: ему нужна текущая Activity.
+    // start() is called from Activity.onCreate, and rotation recreates the Activity. The SDK core
+    // (a client with a reconnect loop) must exist once per process: extra clients would keep
+    // knocking on the saved room and kick each other out of it. The overlay below is still
+    // re-initialized on every call because it needs the current Activity.
     if (Snapbug.instance == null) startSnapbugCore(activity, config)
 
     if (config.debugFeedback) {
@@ -218,13 +231,12 @@ fun Snapbug.Companion.start(
 
         when (config.overlay) {
             OverlayMode.BUBBLE -> {
-                // SNA-271: по умолчанию пузыря нет — сервис оверлея держит уведомление с
-                // кнопками (вход без шейка: эмулятор, планшет) и запись, пузырь рисуется только
-                // на время записи. alwaysShowBubble — пузырь всё время, как раньше.
+                // By default there is no bubble: the overlay service keeps a notification with buttons (an
+                // entry point without shake: emulator, tablet) and handles recording; the bubble is drawn
+                // only while recording. alwaysShowBubble keeps it on screen all the time.
                 SnapbugDebugFeedbackSdk.alwaysShowBubble = config.debugFeedbackBuilder.alwaysShowBubble
-                // start() повторяется на каждом onCreate, поворот экрана тоже. Закрытый
-                // пользователем оверлей отсюда не поднимаем: вернуть его — дело шейка,
-                // ярлыка или явного startOverlay() хоста.
+                // start() runs on every onCreate, rotation included. An overlay the user closed is not raised
+                // again here: shake, the shortcut or an explicit startOverlay() from the host brings it back.
                 SnapbugDebugFeedbackSdk.startOverlayUnlessDismissed(activity)
                 if (config.registerHomeScreenShortcut && dfConfig.enabled) {
                     SnapbugDebugFeedbackSdk.registerHomeScreenShortcut(activity)
@@ -257,7 +269,7 @@ internal fun resolveProjectKey(explicit: String?, meta: (String) -> Any?): Strin
 internal fun resolveOwnRelayHost(explicit: String?, meta: (String) -> Any?): String? =
     (explicit ?: meta("ai.snapbug.RELAY")?.toString())?.trim()?.takeIf { it.isNotEmpty() }
 
-/** Ядро SDK: клиент, транспорт и плагины. Только из [start] и только один раз на процесс. */
+/** SDK core: client, transport and plugins. Only from [start], once per process. */
 private fun startSnapbugCore(activity: Activity, config: SnapbugStartConfig) {
     val metaData = runCatching {
         activity.packageManager
@@ -266,7 +278,6 @@ private fun startSnapbugCore(activity: Activity, config: SnapbugStartConfig) {
     }.getOrNull()
 
     startSnapbug(SnapbugContext(activity)) {
-        // Wire WebRTC transport for P2P DataChannel connections
         webRtcTransport = WebRtcTransportAdapter(
             WebRtcTransport()
         )
@@ -281,7 +292,11 @@ private fun startSnapbugCore(activity: Activity, config: SnapbugStartConfig) {
             }
         }
         if (config.device) install(SnapbugDevice)
-        if (config.network) install(SnapbugNetwork)
+        if (config.network) {
+            install(SnapbugNetwork) {
+                config.networkConfigure?.invoke(this)
+            }
+        }
         if (config.deeplinks) {
             install(SnapbugDeeplinks) {
                 config.deeplinksConfigure?.invoke(this)

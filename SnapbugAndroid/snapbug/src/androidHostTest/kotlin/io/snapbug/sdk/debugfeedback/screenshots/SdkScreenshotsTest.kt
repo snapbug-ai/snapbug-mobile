@@ -35,7 +35,7 @@ import java.util.TimeZone
  * screen (`issues`, `task_detail`, …), `<name>` the state; both snake_case, split on `__`.
  * Phone frame: 360 dp wide at xxhdpi (1080 px), 800 dp tall unless [SdkFrame.heightDp] says
  * otherwise; Russian UI, Europe/Moscow time. `SNAPBUG_SDK_SHOTS_LANG=en` records the English UI
- * into `sdk-en/` instead (the site's English screenshots; the fixtures' demo text stays as written).
+ * into `sdk-en/` instead.
  *
  * The frame is set into a plain [ComponentActivity] and the main looper is advanced by hand rather
  * than waiting for "idle": the screens decode thumbnails off the main thread (`produceState` +
@@ -43,12 +43,11 @@ import java.util.TimeZone
  *
  * Runs ONLY under the record task: the Roborazzi Gradle plugin sets the system property
  * `roborazzi.test.record=true` on the test task for `recordRoborazzi*`, and [setUp]
- * `Assume`s it. A plain `testAndroidHostTest` (the module's routine gate) reports all frames as
- * skipped instead of spending ~10+ minutes composing them; no screenshot is ever compared.
+ * `Assume`s it. A plain `testAndroidHostTest` reports all frames as skipped instead of spending
+ * ~10+ minutes composing them; no screenshot is ever compared.
  *
- * Fixtures are in the host-test source set ([SdkPreviews]) and carry no `@Preview`: consumers take
- * these PNGs, and `@Preview` would need
- * `ui-tooling-preview` on the SDK's runtime classpath plus ship the Russian demo text in the AAR.
+ * Fixtures live in the host-test source set ([SdkPreviews]) and carry no `@Preview`: that would
+ * need `ui-tooling-preview` on the SDK's runtime classpath and ship the demo text in the AAR.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -73,8 +72,7 @@ class SdkScreenshotsTest(private val fileName: String) {
         if (ENGLISH) RuntimeEnvironment.setQualifiers("+en-rUS")
         Strings.forceRussianForTests = !ENGLISH
         // Real-device frame pacing. Robolectric's default is a frame per 1 ms of fake time, so a
-        // full-screen infinite animation (the annotation onboarding hint) rendered hundreds of
-        // native-graphics frames per settle step and the capture took minutes.
+        // full-screen infinite animation renders hundreds of frames per settle step.
         savedFrameDelay = ShadowChoreographer.getFrameDelay()
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS))
     }

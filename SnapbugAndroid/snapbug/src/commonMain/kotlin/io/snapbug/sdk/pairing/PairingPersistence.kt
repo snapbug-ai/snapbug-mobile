@@ -29,16 +29,12 @@ internal enum class PairingSource {
 }
 
 /**
- * Durable relay pairing across process restarts. Without this, relayHost /
- * roomCode live only in memory, so any app restart (or a crash-induced service
- * restart) drops the pairing and the SDK falls back to the dead localhost path
- * until the user re-scans the QR code.
+ * Durable relay pairing across process restarts, so an app restart does not
+ * drop the pairing and force the user to re-scan the QR code.
  *
- * The roomCode is stable for the lifetime of the daemon's process (the daemon
- * rejoins a still-live relay room), so persisting it lets the phone reconnect
- * automatically while the daemon keeps running. If the daemon has since
- * restarted, its room changed and the persisted code points at a dead room —
- * the relay connect simply fails (no crash) and the user re-pairs.
+ * The roomCode is stable while the inspector keeps running, so the phone
+ * reconnects automatically. If the inspector has since restarted, its room
+ * changed: the relay connect simply fails (no crash) and the user re-pairs.
  */
 internal class PairingPersistence(
     private val store: PairingStore,

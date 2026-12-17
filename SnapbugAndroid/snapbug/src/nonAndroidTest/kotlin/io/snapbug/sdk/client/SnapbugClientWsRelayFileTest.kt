@@ -14,8 +14,7 @@ import kotlin.test.assertTrue
 /**
  * WebSocket relay file path: header + binary must both go to a LIVE socket and
  * report failure loudly. A queued header replayed after reconnect (without its
- * binary frame) leaves the desktop task stuck in UPLOADING — the Initech E2E
- * P2 finding.
+ * binary frame) leaves the report stuck in UPLOADING on the inspector side.
  */
 class SnapbugClientWsRelayFileTest {
 
@@ -62,7 +61,7 @@ class SnapbugClientWsRelayFileTest {
         }
 
         // No binary frame may follow a failed header — it would desync the
-        // positional header/binary pairing on the daemon.
+        // positional header/binary pairing on the receiving side.
         assertEquals(emptyList(), webSocketClient.binaryMessages)
     }
 

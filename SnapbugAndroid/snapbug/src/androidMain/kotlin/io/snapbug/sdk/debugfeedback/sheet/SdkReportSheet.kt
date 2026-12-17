@@ -29,16 +29,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Обвязка полного SDK вокруг общей шторки отчёта ([io.snapbug.annotation.ReportSheet], модуль
- * `:annotation`): тексты из [Strings] и слоты, которые заменили меню пузыря (SNA-268) —
- * переключатель шейка и ссылки «Задачи» / «Спросить AI» / «Подключить». Общая для шторки со
- * скриншотом ([io.snapbug.sdk.debugfeedback.overlay.AnnotationActivity]) и с видео
- * ([io.snapbug.sdk.debugfeedback.video.RecorderActivity]). Ссылки ([sheetLinks]) и тексты
- * ([sdkSheetStrings]) — общие с iOS, mobileMain `SheetModel.kt`.
+ * Full-SDK wiring around the shared report sheet ([io.snapbug.annotation.ReportSheet], module
+ * `:annotation`): texts from [Strings] and the slots: the shake toggle and the
+ * "Tasks" / "Ask AI" / "Connect" links. Shared by the sheet with a
+ * screenshot ([io.snapbug.sdk.debugfeedback.overlay.AnnotationActivity]) and the one with a video
+ * ([io.snapbug.sdk.debugfeedback.video.RecorderActivity]). Links ([sheetLinks]) and texts
+ * ([sdkSheetStrings]) are shared with iOS, mobileMain `SheetModel.kt`.
  *
- * Слоты шторки полного SDK. [recordVideo] и [mic] — у шторки со скриншотом; шейк и ссылки
- * одинаковы у обеих. Ссылки открывают экраны SDK поверх шторки — вернувшись, человек видит её
- * с тем же текстом и отметками.
+ * Full-SDK sheet slots. [recordVideo] and [mic] belong to the screenshot sheet; shake and links
+ * are the same for both. Links open SDK screens on top of the sheet, so on return the person sees it
+ * with the same text and marks.
  */
 @Composable
 internal fun rememberSdkSheetExtras(
@@ -82,13 +82,13 @@ internal fun rememberSdkSheetExtras(
         recordVideo = recordVideo,
         mic = mic,
         videoAttached = videoAttached,
-        // Хост мог запретить шейк (OverlayMode.FAB/NONE, конфиг) — тогда и переключателя нет.
+        // The host may have disabled shake (OverlayMode.FAB/NONE, config): then there is no toggle either.
         shake = if (shake.isAvailable()) {
             ReportSheetShake(Strings.sheetShake, shakeOn) { on ->
                 shake.setToggleEnabled(on)
                 shakeOn = on
-                // Шейк выключен — пузырь становится постоянным входом (bubbleShownWhenIdle);
-                // без «поверх окон» его не нарисовать — спросить сейчас.
+                // Shake is off, so the bubble becomes the permanent entry point (bubbleShownWhenIdle);
+                // it can't be drawn without "draw over apps", so ask now.
                 (context as? android.app.Activity)?.let(SnapbugDebugFeedbackSdk::onShakeToggleChanged)
             }
         } else {
@@ -98,7 +98,7 @@ internal fun rememberSdkSheetExtras(
     )
 }
 
-/** Тема шторки хоста (SNA-272): `debugFeedback { sheetTheme }`, иначе `<meta-data>`, иначе графит. */
+/** Host sheet theme: `debugFeedback { sheetTheme }`, else `<meta-data>`, else graphite. */
 @Composable
 internal fun rememberSdkSheetTheme(): ReportSheetTheme {
     val context = LocalContext.current

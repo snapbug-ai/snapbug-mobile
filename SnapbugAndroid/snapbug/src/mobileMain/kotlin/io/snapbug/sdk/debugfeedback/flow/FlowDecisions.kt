@@ -29,8 +29,9 @@ import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * Прогон «Починить» по своему отчёту ждёт человека: [gate] — `gate0` вопросы, `gate1` план, `gate2` приёмка, `limit`.
- * [question] — первый вопрос планировщика (`gate0`): его видно прямо в уведомлении.
+ * A "Fix" run on the device's own report waits for a human: [gate] is `gate0` questions, `gate1`
+ * plan, `gate2` acceptance, or `limit`. [question] is the planner's first question (`gate0`), shown
+ * right in the notification.
  */
 internal data class DecisionNeeded(
     val taskId: String,
@@ -41,14 +42,14 @@ internal data class DecisionNeeded(
 )
 
 /**
- * Из пуша `runUpdate` — «нужно ваше решение» (SNA-228). Только по отчётам этого устройства
- * ([ownReportTitle] ≠ `null`: отчёт лежит в локальном хранилище) и по одному разу на ожидание:
- * демон досылает ждущие прогоны при каждом подключении.
+ * "Your decision is needed" from the `runUpdate` push. Only for this device's reports
+ * ([ownReportTitle] ≠ `null`: the report is in local storage) and once per wait: the desktop
+ * re-sends waiting runs on every connect.
  */
 internal class FlowDecisionWatcher(private val ownReportTitle: (taskId: String) -> String?) {
     private val announced = HashMap<String, String>()
 
-    /** Свои прогоны, которые сейчас ждут решения, — по ним считаются бейджи на пузыре и в «Задачах». */
+    /** Own runs currently waiting for a decision; badge counts are based on them. */
     val waiting: Set<String> get() = announced.keys.toSet()
 
     fun onEvent(event: FlowEvent): DecisionNeeded? {
@@ -69,8 +70,8 @@ internal class FlowDecisionWatcher(private val ownReportTitle: (taskId: String) 
 }
 
 /**
- * Процессный наблюдатель: пуш текущего `Snapbug.instance` → [needed]. Экраны платформ показывают
- * уведомление и ведут в карточку задачи, где решение уже принимается (`runAnswer`/`runGate`).
+ * Process-wide watcher: pushes from the current `Snapbug.instance` → [needed]. Platform screens
+ * show a notification that leads to the task card, where the decision is made (`runAnswer`/`runGate`).
  */
 @OptIn(ExperimentalAtomicApi::class, ExperimentalCoroutinesApi::class)
 internal object FlowDecisions {
@@ -82,7 +83,7 @@ internal object FlowDecisions {
     val needed: SharedFlow<DecisionNeeded> = _needed.asSharedFlow()
     private val _pending = MutableStateFlow<Set<String>>(emptySet())
 
-    /** ID своих задач, чьи прогоны ждут решения; размер — число на бейджах. */
+    /** IDs of own tasks whose runs await a decision; the size is the badge number. */
     val pending: StateFlow<Set<String>> = _pending.asStateFlow()
 
     fun start() {

@@ -19,7 +19,7 @@ import platform.Foundation.writeToFile
 /**
  * iOS twin of the androidMain `reportFileProducers()`. ONE shared map, used by BOTH
  * iOS send flows (screenshot: [io.snapbug.sdk.debugfeedback.internal.OverlayWindow], video:
- * [io.snapbug.sdk.debugfeedback.video.VideoFlowViewController]) so they can never drift.
+ * [io.snapbug.sdk.debugfeedback.internal.VideoReportSheet]) so they can never drift.
  * Best-effort: every producer returns null on any problem.
  */
 internal fun reportFileProducers(): Map<String, ReportFileProducer> = mapOf(
@@ -55,7 +55,7 @@ internal fun reportFileProducers(): Map<String, ReportFileProducer> = mapOf(
  * Writes [content] to `NSTemporaryDirectory()/snapbug-debug-feedback/${taskId}_${name}`
  * (mirrors the temp-dir layout already used by
  * [io.snapbug.sdk.debugfeedback.internal.OverlayWindow] and
- * [io.snapbug.sdk.debugfeedback.video.VideoFlowViewController]) and returns the absolute
+ * [io.snapbug.sdk.debugfeedback.internal.VideoReportSheet]) and returns the absolute
  * path of the written file.
  *
  * Throws on failure — callers (report-file producers) are expected to wrap this in

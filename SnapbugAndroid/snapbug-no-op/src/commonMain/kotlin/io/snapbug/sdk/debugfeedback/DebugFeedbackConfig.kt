@@ -14,7 +14,7 @@ data class DebugFeedbackConfig(
     val maxReportStorageBytes: Long = DEFAULT_MAX_REPORT_STORAGE_BYTES,
 ) {
     companion object {
-        /** Лимит хранилища пакетов по умолчанию: 500 МиБ. */
+        /** Default package store limit: 500 MiB. */
         const val DEFAULT_MAX_REPORT_STORAGE_BYTES: Long = 500L * 1024 * 1024
     }
 }

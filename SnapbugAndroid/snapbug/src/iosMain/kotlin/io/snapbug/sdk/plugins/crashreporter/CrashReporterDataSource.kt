@@ -175,9 +175,8 @@ internal actual fun setupUncaughtExceptionHandler(
 ) {
     iosCrashCallback = onCrash
 
-    // Unhandled Kotlin exceptions — the bulk of KMP crashes — never raise an NSException. Without
-    // this hook they only surfaced through the SIGABRT that follows, as a stackless
-    // "Signal 6 / SIGABRT", and the inspector deduplicated every such crash into one.
+    // Unhandled Kotlin exceptions never raise an NSException. Without this hook they would only
+    // surface through the SIGABRT that follows, as a stackless "Signal 6 / SIGABRT".
     previousKotlinHook = setUnhandledExceptionHook(snapbugKotlinHook)
 
     previousNSHandler = NSGetUncaughtExceptionHandler()
@@ -198,9 +197,8 @@ internal actual fun setupUncaughtExceptionHandler(
     // which do NOT raise an NSException and would otherwise bypass the handlers above.
     //
     // ASYNC-SIGNAL-SAFETY NOTE: calling back into `onCrash` from inside a signal handler is NOT
-    // strictly async-signal-safe (it touches the Obj-C runtime and performs file I/O). This is
-    // accepted as a best-effort tradeoff — a fully async-signal-safe implementation (raw fd
-    // writes only) is out of scope. After recording, the previous disposition is restored and
+    // strictly async-signal-safe (it touches the Obj-C runtime and performs file I/O); accepted
+    // as a best-effort tradeoff. After recording, the previous disposition is restored and
     // the signal re-raised, so another crash reporter installed before us (Crashlytics, Sentry)
     // still gets it, and the process terminates exactly as it normally would.
     val signalHandler = staticCFunction<Int, Unit> { sig ->

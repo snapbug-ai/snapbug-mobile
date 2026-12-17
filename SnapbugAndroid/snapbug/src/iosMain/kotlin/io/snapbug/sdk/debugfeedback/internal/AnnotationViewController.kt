@@ -16,7 +16,10 @@ import io.snapbug.annotation.report.ReportDataCategory
 import io.snapbug.annotation.supportsLabel
 import io.snapbug.sdk.debugfeedback.annotation.DebugFeedbackAnnotationStrings
 import io.snapbug.sdk.debugfeedback.consent.ConsentSelectionMapper
+import io.snapbug.reportpackage.ReportType
 import io.snapbug.sdk.debugfeedback.reports.reportAutopilot
+import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
+import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
 import io.snapbug.tokens.SnapbugAnnotationColors
 import io.snapbug.tokens.SnapbugColors
 import kotlinx.cinterop.ObjCAction
@@ -50,9 +53,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Текст отчёта: что написал человек, затем комментарии отметок «#N: текст» — номер с бейджа на
- * скриншоте, как на Android (SNA-272; раньше iOS писал «[#RRGGBB] текст», а все отметки теперь
- * одного цвета). Общий для «Отправить» редактора и шторки отчёта.
+ * Report text: what the person wrote, then the mark comments "#N: text", N being the number from
+ * the badge on the screenshot, as on Android. Shared by the editor's "Send" and the report sheet.
  */
 internal fun annotationReportDescription(userText: String, annotations: List<Annotation>): String =
     io.snapbug.sdk.debugfeedback.annotation.reportDescriptionWithMarkComments(userText, annotations)
@@ -68,10 +70,10 @@ private fun reportDataCategoryLabel(category: ReportDataCategory): String = when
 }
 
 /**
- * Редактор разметки, открытый из шторки отчёта (SNA-268): отметки, голос по отметкам и текст —
- * шторки; [onDone] («Готово») возвращает отметки, текст и выбор данных к отчёту. Голос
- * [voice] принадлежит шторке и переживает редактор: его клипы уходят в отчёт при Send шторки,
- * а ✕ редактора откатывает клипы этой правки вместе с её отметками.
+ * Markup editor opened from the report sheet: the marks, per-mark voice and text belong to
+ * the sheet; [onDone] ("Done") returns the marks, the text and the report data selection. The voice
+ * [voice] belongs to the sheet and outlives the editor: its clips go into the report on the sheet's Send,
+ * while the editor's ✕ rolls back this edit's clips together with its marks.
  */
 internal class SheetEditing(
     val voice: AnnotationVoice,
@@ -84,17 +86,17 @@ internal class SheetEditing(
 /** Once-per-install flag for the "draw an arrow" coaching overlay. */
 private const val HINT_SHOWN_KEY = "snapbug.annotation.hintShown"
 
-/** Короче — случайное касание, а не стрелка (как `MIN_DRAG_DISTANCE` общего экрана). */
+/** Shorter than this is an accidental touch, not an arrow (like `MIN_DRAG_DISTANCE` of the shared screen). */
 private const val MIN_DRAG_POINTS = 20.0
 
-/** Радиус касания стрелки: выбрать её или потащить выбранную. */
+/** Arrow touch radius: select it or drag the selected one. */
 private const val ARROW_TAP_POINTS = 24.0
 
-/** Радиус кружка с номером отметки, в points. */
+/** Radius of the mark number circle, in points. */
 private const val BADGE_POINTS = 11.0
 
-// Стрелка на холсте — как у общего экрана Android (`drawAnnotationMapped`): белый ореол
-// (2× толщины, у выбранной 3.5×) под красным древком и залитым наконечником.
+// An arrow on the canvas matches the shared Android screen (`drawAnnotationMapped`): a white halo
+// (2× the width, 3.5× when selected) under a red shaft and a filled head.
 private const val STROKE_POINTS = 3.0
 private const val HEAD_POINTS = 14.0
 private const val HEAD_ANGLE = PI / 6.4
@@ -106,11 +108,13 @@ private const val ICON_CHIP_HEIGHT = 36.0
 private const val ICON_CHIP_WIDTH = 44.0
 private const val CTA_HEIGHT = 44.0
 private const val AUTOPILOT_HEIGHT = 54.0
+private const val REPORT_TYPE_HEIGHT = 32.0
+private const val REPORT_TYPE_CONTROL_WIDTH = 200.0
 private const val CARD_RADIUS = 10.0
 
 private fun Color.ui(): UIColor = argbToUIColor(toArgb())
 
-/** UIKit-цвета схемы общего экрана ([AnnotationColorScheme]) — те же значения, что у Android. */
+/** UIKit colors of the shared screen scheme ([AnnotationColorScheme]): the same values as on Android. */
 private class EditorPalette(scheme: AnnotationColorScheme) {
     val background = scheme.background.ui()
     val surface = scheme.surface.ui()
@@ -127,7 +131,7 @@ private class EditorPalette(scheme: AnnotationColorScheme) {
     val onCta = scheme.onCta.ui()
     val aiFill = scheme.aiAccent.ui()
     val onAi = scheme.onAiAccent.ui()
-    /** Лист «Данные к отчёту» — `surfaceContainerHigh`, как на Android. */
+    /** The "Report data" sheet: `surfaceContainerHigh`, as on Android. */
     val sheet = SnapbugColors.surfaceContainerHigh.ui()
     val mark = SnapbugAnnotationColors.mark.ui()
     val markArgb = SnapbugAnnotationColors.mark.toArgb()
@@ -141,18 +145,18 @@ private fun symbol(name: String, pointSize: Double = 18.0): UIImage? =
     )
 
 /**
- * Редактор разметки iOS — двойник общего Compose-экрана Android (`AnnotationScreen` модуля
- * `:annotation` + обёртка SDK), Android — эталон (SNA-272):
+ * iOS markup editor, the twin of the shared Android Compose screen (`AnnotationScreen` of module
+ * `:annotation` + the SDK wrapper); Android is the reference:
  *
- * - графит [AnnotationColorScheme] (по умолчанию [AnnotationColorScheme.dark]; шторка отдаёт
- *   `editorColors()` своей темы — акцент хоста на «Готово», тумблерах и надписи Ask AI);
- * - сверху ✕, справа «отменить» и ⋮ (одна строка «Данные к отчёту · N» → лист с тумблерами);
- * - один инструмент — стрелка, один цвет — красный `annotation.mark` с белым ореолом; ни ряда
- *   инструментов, ни палитры, ни всплывающего диалога комментария;
- * - под скриншотом «Отметки (N)»: карточки «#N Стрелка» с ✕ и инлайн-полем «Комментарий
- *   (необязательно)»; касание стрелки выделяет её карточку, выделенную стрелку можно тащить;
- * - ниже: микрофон (голос по меткам) слева, видео справа; «Автопилот»; Ask AI (тональная
- *   графитовая пилюля) + «Готово»/«Отправить» (заливка акцентом).
+ * - graphite [AnnotationColorScheme] (default [AnnotationColorScheme.dark]; the sheet passes
+ *   `editorColors()` of its theme: host accent on "Done", toggles and the Ask AI label);
+ * - ✕ at the top, "undo" and ⋮ on the right (one item "Report data · N" -> sheet with toggles);
+ * - one tool, the arrow, one color, red `annotation.mark` with a white halo; no tool
+ *   row, no palette, no comment popup dialog;
+ * - under the screenshot "Marks (N)": cards "#N Arrow" with ✕ and an inline "Comment
+ *   (optional)" field; touching an arrow selects its card, the selected arrow can be dragged;
+ * - below: mic (per-mark voice) on the left, video on the right; "Autopilot"; Ask AI (tonal
+ *   graphite pill) + "Done"/"Send" (accent fill).
  */
 internal class AnnotationViewController(
     private val screenshotImage: UIImage,
@@ -160,20 +164,20 @@ internal class AnnotationViewController(
     private val showConsentSection: Boolean = true,
     private val onSend: (annotations: List<Annotation>, canvasWidth: Float, canvasHeight: Float, description: String, consentCategories: List<String>, voiceClipPaths: List<String>) -> Unit,
     private val onDismiss: () -> Unit,
-    /** Ask AI в паре с главной кнопкой; `null` — её нет (кадры видео). */
+    /** Ask AI paired with the main button; `null` means it's absent (video frames). */
     private val onAskAi: ((annotations: List<Annotation>) -> Unit)? = null,
-    /** Экран открывается с уже идущей записью голоса и кнопкой микрофона (паритет с Android). */
+    /** The screen opens with voice recording already running and the mic button (parity with Android). */
     voiceEnabled: Boolean = false,
-    /** Открыт из шторки отчёта (SNA-268): отметки, голос и описание — её; «Готово» вместо «Отправить». */
+    /** Opened from the report sheet: marks, voice and description are its own; "Done" instead of "Send". */
     private val fromSheet: SheetEditing? = null,
     /**
-     * Поле описания внизу. Из шторки его нет (SNA-272): описание пишут в шторке, редактор —
-     * отметки, их комментарии («#N: …») и голос; у кадров видео описание некуда сохранить.
+     * Description field at the bottom. Absent when opened from the sheet: the description is written in the sheet, the editor
+     * has marks, their comments ("#N: …") and voice; video frames have nowhere to store a description.
      */
     private val showDescription: Boolean = fromSheet == null,
-    /** Цвета: графит общего экрана; шторка передаёт `editorColors()` своей темы (акцент хоста). */
+    /** Colors: graphite of the shared screen; the sheet passes `editorColors()` of its theme (host accent). */
     colors: AnnotationColorScheme = AnnotationColorScheme.dark(),
-    /** Кнопка видео справа от микрофона: записать видео вместо скриншота. `null` — её нет. */
+    /** Video button right of the mic: record a video instead of a screenshot. `null` means it's absent. */
     private val onRecordVideo: (() -> Unit)? = null,
 ) : UIViewController(nibName = null, bundle = null) {
 
@@ -187,12 +191,11 @@ internal class AnnotationViewController(
     private var annotations = fromSheet?.annotations.orEmpty().toMutableList()
     private var selectedIndex = -1
 
-    // Жест одним пальцем: новая стрелка или перенос выделенной.
+    // One-finger gesture: a new arrow or moving the selected one.
     private var dragStart: Pair<Double, Double>? = null
     private var dragEnd: Pair<Double, Double>? = null
     private var movingSelected = false
 
-    // Zoom/pan state
     private var viewScale = 1.0
     private var viewOffsetX = 0.0
     private var viewOffsetY = 0.0
@@ -200,7 +203,7 @@ internal class AnnotationViewController(
 
     private val buttonActions = mutableMapOf<Long, () -> Unit>()
 
-    /** Роль вида в карточке/листе («delete», «comment», «panel»…) — для раскладки в [layoutCards]. */
+    /** The view's role in a card/sheet ("delete", "comment", "panel"…), for layout in [layoutCards]. */
     private val roles = mutableMapOf<Any?, String>()
     private var nextTag = 100L
     private val cardTags = mutableListOf<Long>()
@@ -223,6 +226,8 @@ internal class AnnotationViewController(
     private var videoButton: UIButton? = null
     private var audioLabel: UILabel? = null
     private var descriptionField: UITextField? = null
+    private lateinit var reportTypeTitle: UILabel
+    private lateinit var reportTypeControl: UISegmentedControl
     private lateinit var autopilotTitle: UILabel
     private lateinit var autopilotHint: UILabel
     private lateinit var autopilotSwitch: UISwitch
@@ -236,16 +241,16 @@ internal class AnnotationViewController(
     private var activeField: UITextField? = null
     private var laidOutCanvasSize: Pair<Double, Double>? = null
 
-    /** Окно экрана убирают снаружи (отправка, скрытие оверлея) — идущую запись не бросаем. */
+    /** The screen window is removed from outside (sending, hiding the overlay): don't drop a running recording. */
     fun releaseVoice() {
-        // Голос шторки живёт дольше редактора: его клипы уходят в отчёт из шторки.
+        // The sheet's voice outlives the editor: its clips go into the report from the sheet.
         if (fromSheet == null) voice?.release() else voice?.stop()
     }
 
     override fun viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = palette.background
-        // Тёмные клавиатура и меню ⋮ на графите, что бы ни стояло в системе.
+        // Dark keyboard and ⋮ menu on graphite, whatever the system setting.
         overrideUserInterfaceStyle = UIUserInterfaceStyle.UIUserInterfaceStyleDark
 
         setupTopBar()
@@ -263,13 +268,13 @@ internal class AnnotationViewController(
         if (fromSheet == null) {
             voice?.startAuto()
         } else {
-            // Из шторки запись сама не начинается (у шторки свой микрофон, как на Android).
+            // From the sheet, recording doesn't start by itself (the sheet has its own mic, as on Android).
             descriptionField?.text = fromSheet.description
         }
         refreshAnnotationList()
     }
 
-    /** Графит всегда тёмный — светлые значки статус-бара. */
+    /** Graphite is always dark, so light status bar icons. */
     override fun preferredStatusBarStyle(): UIStatusBarStyle = UIStatusBarStyleLightContent
 
     override fun viewWillAppear(animated: Boolean) {
@@ -298,14 +303,12 @@ internal class AnnotationViewController(
         applyLayout()
     }
 
-    // ── Layout ──────────────────────────────────────────────────────────
-
     private val hasChipRow: Boolean get() = voice != null || onRecordVideo != null || showDescription
 
     /**
-     * Сверху вниз, как Column общего экрана: панель (✕ · отменить ⋮), скриншот, «Отметки (N)»
-     * (скриншот 0.65 / список 0.35, когда отметки есть), ряд микрофон—видео, «Автопилот», пара
-     * Ask AI + «Готово». Отступы — те же dp, что у Android, в points.
+     * Top to bottom, like the shared screen's Column: panel (✕ · undo ⋮), screenshot, "Marks (N)"
+     * (screenshot 0.65 / list 0.35 when there are marks), mic-video row, "Autopilot", the
+     * Ask AI + "Done" pair. Paddings are the same dp as on Android, in points.
      */
     private fun applyLayout() {
         val vw = view.bounds.useContents { size.width }
@@ -325,11 +328,12 @@ internal class AnnotationViewController(
         undoButton.setFrame(CGRectMake(right - CHIP_SIZE, barY, CHIP_SIZE, CHIP_SIZE))
         val contentTop = barY + CHIP_SIZE + 12.0
 
-        // Bottom-up: CTA row (padding bottom 12), Autopilot (bottom 8), chip row (vertical 8).
+        // Bottom-up: CTA row (padding bottom 12), Autopilot (bottom 8), report type (bottom 8), chip row (vertical 8).
         val ctaY = vh - safeBottom - 12.0 - CTA_HEIGHT
         val autopilotY = ctaY - 8.0 - AUTOPILOT_HEIGHT
-        val chipRowY = autopilotY - 8.0 - ICON_CHIP_HEIGHT
-        val contentBottom = if (hasChipRow) chipRowY - 8.0 else autopilotY
+        val reportTypeY = autopilotY - 8.0 - REPORT_TYPE_HEIGHT
+        val chipRowY = reportTypeY - 8.0 - ICON_CHIP_HEIGHT
+        val contentBottom = if (hasChipRow) chipRowY - 8.0 else reportTypeY
 
         val avail = contentBottom - contentTop
         val hasMarks = annotations.isNotEmpty()
@@ -367,6 +371,10 @@ internal class AnnotationViewController(
         descriptionField?.setFrame(CGRectMake(leftX, chipRowY - 4.0, rightX - leftX, ICON_CHIP_HEIGHT + 8.0))
         audioLabel?.setFrame(CGRectMake(leftX, chipRowY, maxOf(0.0, rightX - leftX), ICON_CHIP_HEIGHT))
 
+        // Report type: title on the left, segmented control on the right.
+        reportTypeTitle.setFrame(CGRectMake(16.0, reportTypeY, vw - 32.0 - REPORT_TYPE_CONTROL_WIDTH - 12.0, REPORT_TYPE_HEIGHT))
+        reportTypeControl.setFrame(CGRectMake(vw - 16.0 - REPORT_TYPE_CONTROL_WIDTH, reportTypeY, REPORT_TYPE_CONTROL_WIDTH, REPORT_TYPE_HEIGHT))
+
         // Autopilot: title 14 + hint 12 (up to two lines), switch on the right.
         val switchW = 51.0
         val textW = vw - 32.0 - switchW - 12.0
@@ -387,15 +395,13 @@ internal class AnnotationViewController(
         reportDataOverlay?.let { layoutReportData(it) }
         hintOverlay?.setFrame(view.bounds)
 
-        // Холст сменил размер (появился список, поворот) — отметки пересчитываются в новые точки.
+        // The canvas changed size (list appeared, rotation): marks are recomputed into new points.
         val size = canvasW to canvasH
         if (laidOutCanvasSize != size) {
             laidOutCanvasSize = size
             redrawCanvas()
         }
     }
-
-    // ── Top bar ─────────────────────────────────────────────────────────
 
     private fun setupTopBar() {
         closeButton = chipButton(symbol("xmark", 16.0), Strings.menuClose) {
@@ -413,8 +419,8 @@ internal class AnnotationViewController(
         view.addSubview(undoButton)
         if (showConsentSection) {
             val more = UIButton.buttonWithType(UIButtonTypeSystem)
-            // ⋮ как на Android: SF «ellipsis», повёрнутый на 90° (вертикального символа нет).
-            // Свой UIImageView: imageView кнопки UIKit перекладывает и сбрасывает ему transform.
+            // ⋮ as on Android: SF "ellipsis" rotated by 90° (there is no vertical symbol).
+            // Own UIImageView: a UIKit button's imageView re-lays it out and resets its transform.
             val dots = UIImageView(image = symbol("ellipsis", 18.0)).apply {
                 tintColor = palette.onSurfaceVariant
                 contentMode = UIViewContentMode.UIViewContentModeCenter
@@ -433,7 +439,7 @@ internal class AnnotationViewController(
         }
     }
 
-    /** ⋮ — одна строка «Данные к отчёту · N», как DropdownMenu Android; N пересчитывается. */
+    /** ⋮: one item "Report data · N", like the Android DropdownMenu; N is recomputed. */
     private fun refreshMoreMenu() {
         val more = moreButton ?: return
         val item = UIAction.actionWithTitle(
@@ -444,7 +450,7 @@ internal class AnnotationViewController(
         more.menu = UIMenu.menuWithTitle(title = "", children = listOf(item))
     }
 
-    /** Квадратная «фишка» общего экрана (`ToolChip`): фон surface, рамка outline, радиус 10. */
+    /** Square "chip" of the shared screen (`ToolChip`): surface background, outline border, radius 10. */
     private fun chipButton(image: UIImage?, a11y: String, action: () -> Unit): UIButton {
         val btn = UIButton.buttonWithType(UIButtonTypeSystem)
         btn.setImage(image, forState = UIControlStateNormal)
@@ -470,8 +476,6 @@ internal class AnnotationViewController(
     fun buttonTapped(sender: UIButton) {
         buttonActions[sender.tag]?.invoke()
     }
-
-    // ── Canvas ──────────────────────────────────────────────────────────
 
     private fun setupCanvas() {
         // Screenshot card: surfaceVariant fill, 18pt radius, outline; the screenshot letterboxes inside.
@@ -507,7 +511,7 @@ internal class AnnotationViewController(
         canvasContainer.addGestureRecognizer(twoPan)
     }
 
-    /** ContentScale.Fit между холстом (points) и пикселями скриншота. */
+    /** ContentScale.Fit between the canvas (points) and screenshot pixels. */
     private class ImageMapping(val fitScale: Double, val offsetX: Double, val offsetY: Double) {
         fun toImageX(x: Double): Float = ((x - offsetX) / fitScale).toFloat()
         fun toImageY(y: Double): Float = ((y - offsetY) / fitScale).toFloat()
@@ -566,7 +570,7 @@ internal class AnnotationViewController(
         drawPreview()
     }
 
-    /** Индекс стрелки под касанием (сверху вниз), иначе -1 — как `findAnnotationAtTap`. */
+    /** Index of the arrow under the touch (top to bottom), else -1, like `findAnnotationAtTap`. */
     private fun arrowAt(x: Double, y: Double): Int {
         val mapping = computeImageMapping() ?: return -1
         for (i in annotations.indices.reversed()) {
@@ -672,7 +676,7 @@ internal class AnnotationViewController(
         }
     }
 
-    /** Отметок стало больше/меньше: список, раскладка (0.65/0.35), холст, адресат голоса. */
+    /** Mark count changed: list, layout (0.65/0.35), canvas, voice target. */
     private fun marksChanged() {
         refreshAnnotationList()
         view.setNeedsLayout()
@@ -772,7 +776,7 @@ internal class AnnotationViewController(
     private fun annotationColor(annotation: Annotation): UIColor =
         if (annotation.colorArgb != 0) argbToUIColor(annotation.colorArgb) else palette.mark
 
-    /** Стрелка общего экрана: ореол (древко + обводка наконечника), затем древко и залитый наконечник. */
+    /** Shared screen arrow: halo (shaft + head outline), then the shaft and the filled head. */
     private fun addArrowLayers(
         target: CALayer,
         fromX: Double, fromY: Double, toX: Double, toY: Double,
@@ -817,8 +821,6 @@ internal class AnnotationViewController(
         })
     }
 
-    // ── «Отметки (N)» ───────────────────────────────────────────────────
-
     private fun setupAnnotationList() {
         listHeader = UILabel().apply {
             textColor = palette.onSurfaceVariant
@@ -837,9 +839,9 @@ internal class AnnotationViewController(
     private val cards = mutableListOf<UIView>()
 
     /**
-     * Карточки отметок — `AnnotationListItem` общего экрана: точка цвета, ↗, «#N Стрелка», ✕;
-     * у стрелок и рамок — поле «Комментарий (необязательно)» (без автофокуса). Пересобирается
-     * при добавлении/удалении/выделении; правка комментария меняет только модель.
+     * Mark cards, the shared screen's `AnnotationListItem`: color dot, ↗, "#N Arrow", ✕;
+     * arrows and boxes get a "Comment (optional)" field (no autofocus). Rebuilt
+     * on add/remove/select; editing a comment only changes the model.
      */
     private fun refreshAnnotationList() {
         cards.forEach { card ->
@@ -1001,7 +1003,7 @@ internal class AnnotationViewController(
         listScroll.scrollRectToVisible(card.frame, animated = true)
     }
 
-    /** Поле комментария внизу экрана: поднимаем экран ровно настолько, чтобы его не закрыла клавиатура. */
+    /** Comment field at the bottom of the screen: lift the screen just enough that the keyboard doesn't cover it. */
     private fun avoidKeyboard(keyboardTop: Double) {
         val field = activeField
         val screenH = UIScreen.mainScreen.bounds.useContents { size.height }
@@ -1014,8 +1016,6 @@ internal class AnnotationViewController(
         val shift = (bottom + 16.0 - keyboardTop).coerceAtLeast(0.0)
         UIView.animateWithDuration(0.25) { view.setTransform(CGAffineTransformMakeTranslation(0.0, -shift)) }
     }
-
-    // ── Bottom bar ──────────────────────────────────────────────────────
 
     private fun setupBottomBar() {
         if (voice != null) {
@@ -1061,7 +1061,35 @@ internal class AnnotationViewController(
             videoButton = video
         }
 
-        // «Автопилот» (Android `AutopilotRow`): выбор запоминается и читается при сборке отчёта.
+        // "Auto · Bug · Idea" (Android `ReportTypeRow`): remembered and read when the report is built.
+        reportTypeTitle = UILabel().apply {
+            text = Strings.reportType
+            textColor = palette.onSurface
+            font = UIFont.systemFontOfSize(14.0)
+        }
+        reportTypeControl = UISegmentedControl(
+            items = listOf(Strings.reportTypeAuto, Strings.reportTypeBug, Strings.reportTypeIdea),
+        ).apply {
+            // Every report starts from "Auto"; a choice left by an earlier, unsent screen is dropped.
+            reportTypeChoice.reset()
+            // No project picker here: drop one left by another send screen so it can't ride along.
+            reportProjectChoice.reset()
+            selectedSegmentIndex = 0L
+            selectedSegmentTintColor = palette.accent.colorWithAlphaComponent(0.18)
+            setTitleTextAttributes(
+                mapOf<Any?, Any?>(NSForegroundColorAttributeName to palette.onSurface),
+                forState = UIControlStateNormal,
+            )
+            setTitleTextAttributes(
+                mapOf<Any?, Any?>(NSForegroundColorAttributeName to palette.onSurface),
+                forState = UIControlStateSelected,
+            )
+            addTarget(this@AnnotationViewController, NSSelectorFromString("reportTypeChanged:"), UIControlEventValueChanged)
+        }
+        view.addSubview(reportTypeTitle)
+        view.addSubview(reportTypeControl)
+
+        // "Autopilot" (Android `AutopilotRow`): the choice is remembered and read when the report is built.
         autopilotTitle = UILabel().apply {
             text = Strings.autopilot
             textColor = palette.onSurface
@@ -1086,7 +1114,7 @@ internal class AnnotationViewController(
 
         val ask = onAskAi
         if (ask != null) {
-            // Ask AI — тональная графитовая пилюля, надпись в акцент (`AiPillButton`).
+            // Ask AI: a tonal graphite pill with the label in the accent (`AiPillButton`).
             val btn = pill("✦ ${Strings.menuAskAi}", palette.aiFill, palette.onAi) { ask(annotations.toList()) }
             view.addSubview(btn)
             askAiButton = btn
@@ -1095,17 +1123,17 @@ internal class AnnotationViewController(
         view.addSubview(primaryButton)
     }
 
-    /** «Готово» (из шторки) или «Отправить». */
+    /** "Done" (from the sheet) or "Send". */
     private fun primaryTapped() {
         view.endEditing(true)
         val sheet = fromSheet
         if (sheet != null) {
-            // «Готово»: клип закрывается по живым отметкам, всё уходит обратно в шторку.
+            // "Done": the clip is closed against the live marks, everything goes back to the sheet.
             voice?.stop()
             sheet.onDone(annotations.toList(), descriptionField?.text ?: sheet.description, categoryChecks.toMap())
             return
         }
-        // Пока идёт запись голоса, «Отправить» неактивна — сначала «Стоп».
+        // While voice is recording, "Send" is disabled: "Stop" first.
         if (voice?.isRecording == true) return
         val canvasW = drawingView.bounds.useContents { size.width }.toFloat()
         val canvasH = drawingView.bounds.useContents { size.height }.toFloat()
@@ -1119,7 +1147,7 @@ internal class AnnotationViewController(
         )
     }
 
-    /** Микрофон: ⏹ в акценте, пока идёт запись; «Аудио 0:12» рядом, когда клипы есть. */
+    /** Mic: ⏹ in the accent while recording; "Audio 0:12" next to it when there are clips. */
     private fun onVoiceChanged(recording: Boolean) {
         micButton?.let { mic ->
             mic.setImage(symbol(if (recording) "stop.fill" else "mic", 18.0), forState = UIControlStateNormal)
@@ -1130,14 +1158,14 @@ internal class AnnotationViewController(
         }
         val seconds = voice?.totalSeconds ?: 0
         audioLabel?.text = if (!recording && seconds > 0) Strings.audioAttached(formatRecordingTime(seconds)) else ""
-        // «Готово» из шторки активна всегда (хозяин сам закроет клип), «Отправить» — нет.
+        // "Done" from the sheet is always enabled (the owner closes the clip itself), "Send" is not.
         if (fromSheet == null && ::primaryButton.isInitialized) {
             primaryButton.setEnabled(!recording)
             primaryButton.alpha = if (recording) 0.4 else 1.0
         }
     }
 
-    /** `IconToolChip`: иконка 20 в фишке с отступами 12/8, активная — заливка акцентом. */
+    /** `IconToolChip`: a 20 icon in a chip with 12/8 padding; active means accent fill. */
     private fun iconChip(image: UIImage?, a11y: String, action: () -> Unit): UIButton =
         chipButton(image, a11y, action)
 
@@ -1157,15 +1185,18 @@ internal class AnnotationViewController(
     }
 
     @ObjCAction
+    fun reportTypeChanged(sender: UISegmentedControl) {
+        reportTypeChoice.set(listOf(null, ReportType.BUG, ReportType.IDEA)[sender.selectedSegmentIndex.toInt()])
+    }
+
+    @ObjCAction
     fun autopilotChanged(sender: UISwitch) {
         reportAutopilot.setEnabled(sender.on)
     }
 
-    // ── «Данные к отчёту» ───────────────────────────────────────────────
-
     private val switchCategories = mutableMapOf<Long, ReportDataCategory>()
 
-    /** Лист снизу поверх экрана (Android `ReportDataSheet`): затемнение, ручка, заголовок, тумблеры. */
+    /** Bottom sheet over the screen (Android `ReportDataSheet`): scrim, handle, title, toggles. */
     private fun showReportData() {
         if (reportDataOverlay != null) return
         view.endEditing(true)
@@ -1268,8 +1299,6 @@ internal class AnnotationViewController(
         refreshMoreMenu()
     }
 
-    // ── First-run hint ──────────────────────────────────────────────────
-
     /**
      * First-run coaching overlay ("draw an arrow"), the counterpart of Android's
      * `FirstTimeArrowHintOverlay`. Shown once per install; any tap dismisses it.
@@ -1308,7 +1337,7 @@ internal class AnnotationViewController(
     }
 }
 
-/** Расстояние от точки до отрезка — попадание касанием в стрелку. */
+/** Distance from a point to a segment: hit-testing a touch against an arrow. */
 private fun distanceToSegment(px: Double, py: Double, ax: Double, ay: Double, bx: Double, by: Double): Double {
     val dx = bx - ax
     val dy = by - ay

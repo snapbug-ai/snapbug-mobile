@@ -12,8 +12,8 @@ import java.nio.charset.StandardCharsets
 class SnapbugTestApi(
     private val baseUrl: String = "http://10.0.2.2:9090",
     /**
-     * The daemon's API token (`~/.snapbug/api-token` on the host) — every /api call needs it.
-     * run-n2n-android.sh passes it as the `snapbugApiToken` instrumentation argument.
+     * The inspector's API token (`~/.snapbug/api-token` on the host); every /api call needs it.
+     * Passed in as the `snapbugApiToken` instrumentation argument.
      */
     private val apiToken: String? = InstrumentationRegistry.getArguments().getString("snapbugApiToken"),
 ) {

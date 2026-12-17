@@ -15,18 +15,18 @@ class SheetLinksTest {
     }
 
     @Test
-    fun `без связи — Задачи и Подключить`() {
+    fun `when offline — Tasks and Connect`() {
         assertEquals(listOf(SheetLink.ISSUES, SheetLink.CONNECT), sheetLinks(connected = false))
     }
 
     @Test
-    fun `со связью — Задачи и Спросить AI без Подключить`() {
+    fun `when connected — Tasks and Ask AI without Connect`() {
         assertEquals(listOf(SheetLink.ISSUES, SheetLink.ASK_AI), sheetLinks(connected = true))
     }
 
-    /** i18n-обёртку заполняем целиком: ни одно поле шторки не остаётся английским на русском. */
+    /** The i18n wrapper must be filled completely: no sheet field may stay English in Russian. */
     @Test
-    fun `все тексты шторки переведены`() {
+    fun `all sheet texts are translated`() {
         Strings.forceRussianForTests = false
         val en = listOf(sdkSheetStrings(), sdkSheetStrings(video = true))
         val enExtras = listOf(Strings.sheetRecordVideo, Strings.sheetShake, Strings.sheetDone, Strings.sheetVideoAttached)
@@ -43,13 +43,13 @@ class SheetLinksTest {
     }
 
     @Test
-    fun `без ключа проекта — обычное Подключить`() {
+    fun `without a project key — plain Connect`() {
         Strings.forceRussianForTests = true
         assertEquals("Подключить", connectLinkLabel(lobby = null, manualPairing = false))
     }
 
     @Test
-    fun `с ключом проекта пилюля говорит статус лобби`() {
+    fun `with a project key the pill shows the lobby status`() {
         Strings.forceRussianForTests = true
         assertEquals("Ждём десктоп", connectLinkLabel(LobbyPresence.WAITING, manualPairing = false))
         assertEquals("Нет связи", connectLinkLabel(LobbyPresence.OFFLINE, manualPairing = false))
@@ -59,7 +59,7 @@ class SheetLinksTest {
     }
 
     @Test
-    fun `статус экрана подключения при ключе проекта`() {
+    fun `connect screen status with a project key`() {
         Strings.forceRussianForTests = true
         assertEquals(Strings.lobbyStatusManual, lobbyStatusText(LobbyPresence.BOUND, connected = true, manualPairing = true))
         assertEquals(Strings.lobbyStatusConnected, lobbyStatusText(LobbyPresence.BOUND, connected = true, manualPairing = false))
@@ -69,7 +69,7 @@ class SheetLinksTest {
     }
 
     @Test
-    fun `тексты лобби переведены`() {
+    fun `lobby texts are translated`() {
         fun all() = listOf(
             Strings.lobbyWaitingShort, Strings.lobbyOfflineShort, Strings.lobbyIntro, Strings.lobbyStatusConnecting,
             Strings.lobbyStatusWaiting, Strings.lobbyStatusConnected, Strings.lobbyStatusOffline,

@@ -3,8 +3,8 @@ package io.snapbug.sdk.debugfeedback.reports
 import io.snapbug.reportpackage.AppInfo
 
 /**
- * Приложение-хозяин по данным платформы: Android `PackageManager.getPackageInfo`,
- * iOS `NSBundle.mainBundle`. `null` — платформа не назвала идентификатор приложения
- * (Android: `initFileSystem(context)` ещё не вызван; iOS: у бандла нет `CFBundleIdentifier`).
+ * The host app as reported by the platform: Android `PackageManager.getPackageInfo`, iOS
+ * `NSBundle.mainBundle`. `null` if the platform gave no app identifier (Android:
+ * `initFileSystem(context)` not called yet; iOS: the bundle has no `CFBundleIdentifier`).
  */
 internal expect fun currentAppInfo(): AppInfo?

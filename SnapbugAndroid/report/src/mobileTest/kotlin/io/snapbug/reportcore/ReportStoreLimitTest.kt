@@ -27,7 +27,7 @@ class ReportStoreLimitTest {
         val probe = ReportStore(dir, clock = { now }).apply { open() }
         val size = writeReport(probe, "probe").digest.size
         probe.delete("probe")
-        // Помещаются ровно два пакета.
+        // Exactly two packages fit.
         val s = ReportStore(dir, maxBytes = size * 2, clock = { now }).apply { open() }
         for ((i, id) in listOf("a", "b", "c").withIndex()) {
             s.add(writeReport(s, id))

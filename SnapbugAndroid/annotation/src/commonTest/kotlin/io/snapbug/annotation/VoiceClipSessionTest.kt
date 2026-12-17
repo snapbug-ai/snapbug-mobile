@@ -56,8 +56,8 @@ class VoiceClipSessionTest {
         s.start(); now = 499
         assertEquals(ClipEnd.Discarded(0), s.stop(emptyList()))
         assertEquals(0, s.keptClips)
-        // Переиспользование индекса 0 было бы гонкой файлов на платформе (I1) — следующий клип
-        // получает 1, даже хотя 0 ни на что не ссылается.
+        // Reusing index 0 would race clip files on the platform, so the next clip
+        // gets 1 even though nothing references 0.
         assertEquals(1, s.start())
     }
 
@@ -113,7 +113,7 @@ class VoiceClipSessionTest {
         assertNull(voiceTarget(listOf(arrow(null)), clip = null))
         assertEquals(VoiceTarget(3, claimed = false), voiceTarget(listOf(arrow(null), text), clip = 0))
         assertEquals(VoiceTarget(2, claimed = true), voiceTarget(listOf(arrow(null), rect(1), text), clip = 1))
-        // Удалили отметку перед ней — номер сдвигается вместе со списком.
+        // A mark before it was deleted: the number shifts with the list.
         assertEquals(VoiceTarget(1, claimed = true), voiceTarget(listOf(rect(1), text), clip = 1))
     }
 
@@ -140,10 +140,10 @@ class VoiceClipSessionTest {
     fun `next mark pressed twice quickly never reuses an index`() {
         val s = session()
         assertEquals(0, s.start())
-        now = 100 // короткий клип без отметки — первое «Следующая отметка» выбрасывает его
+        now = 100 // a short clip without a mark: the first "Next mark" discards it
         assertEquals(ClipEnd.Discarded(0), s.stop(emptyList()))
         assertEquals(1, s.start())
-        now = 150 // и второе тоже
+        now = 150 // and the second one too
         assertEquals(ClipEnd.Discarded(1), s.stop(emptyList()))
         assertEquals(2, s.start())
         assertEquals(0, s.keptClips)
@@ -168,7 +168,7 @@ class VoiceClipSessionTest {
         assertEquals(1, s.start()); now = 2_000
         val marks = listOf(text, arrow(1))
         assertEquals(ClipEnd.Kept(1), s.stop(marks))
-        val files = setOf(1) // файл клипа 0 удалён вместе с выброшенным клипом
+        val files = setOf(1) // clip 0's file was deleted along with the discarded clip
         val packed = s.pack(hasFile = { it in files }, annotations = marks)
         assertEquals(listOf(1), packed.clips)
         assertEquals(listOf(null, 0), packed.annotations.map { it.voiceClip })
@@ -212,7 +212,7 @@ class VoiceClipSessionTest {
         s.start(); now = 2_000
         assertEquals(ClipEnd.Kept(0), s.stop(listOf(arrow(0))))
         val before = s.checkpoint()
-        // Правка в редакторе: ещё два клипа, второй — идущий в момент ✕.
+        // An edit in the editor: two more clips, the second still running at ✕.
         now = 3_000; s.start(); now = 5_000
         assertEquals(ClipEnd.Kept(1), s.stop(listOf(arrow(0), arrow(1))))
         s.start(); now = 6_000
@@ -220,7 +220,7 @@ class VoiceClipSessionTest {
         assertFalse(s.isRecording)
         assertEquals(1, s.keptClips)
         assertEquals(2_000, s.totalMs())
-        // Индекс не переиспользуется, а выброшенные клипы без файла при упаковке выпадают.
+        // The index isn't reused, and discarded clips without a file drop out when packing.
         assertEquals(3, s.nextClip)
         val packed = s.pack(hasFile = { it == 0 }, annotations = listOf(arrow(0)))
         assertEquals(listOf(0), packed.clips)

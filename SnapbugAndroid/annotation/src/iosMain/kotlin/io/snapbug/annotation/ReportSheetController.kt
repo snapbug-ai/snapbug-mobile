@@ -81,18 +81,19 @@ class ReportSheetExtras(
     val mic: ReportSheetMic? = null,
     val shake: ReportSheetShake? = null,
     val links: List<ReportSheetLink> = emptyList(),
-    /** «Видео добавлено» — the sheet carries a recorded video: a plaque under the description. */
+    /** "Video added": the sheet carries a recorded video, shown as a plaque under the description. */
     val videoAttached: String? = null,
 )
 
 /**
- * The iOS report sheet shared by `snapbug-lite` and the full SDK (SNA-268) — the UIKit twin of the
+  * The iOS report sheet shared by `snapbug-lite` and the full SDK, the UIKit twin of the
  * Compose `ReportSheet` (androidMain): a system page sheet over the app with a thumbnail of the
  * screenshot (or a video frame, [previewIsVideo]), a description and Send.
  *
  * A tap on the thumbnail calls [onMarkUp] — the host presents its own editor over this sheet
  * (lite: the arrow editor; full SDK: the annotation editor) and hands the marks back through
- * [setPreview]. Send calls [onSend] with the description; the host drives [setSending] and
+ * [setPreview]; `null` leaves a static thumbnail with no caption (a video, which the desktop
+ * cuts into frames). Send calls [onSend] with the description; the host drives [setSending] and
  * dismisses the sheet itself once the report is out. A swipe down or the header ✕ closes the
  * sheet and calls [onDismissed] (not called when the host dismisses it).
  *
@@ -103,13 +104,13 @@ class ReportSheetExtras(
 class ReportSheetController(
     private val preview: UIImage,
     private val strings: ReportSheetStrings,
-    private val onMarkUp: () -> Unit,
+    private val onMarkUp: (() -> Unit)?,
     private val onSend: (description: String) -> Unit,
     private val onDismissed: () -> Unit = {},
     private var extras: ReportSheetExtras? = null,
     private val previewIsVideo: Boolean = false,
     private val initialDescription: String = "",
-    /** The host app's colors (SNA-272); graphite by default. [ReportSheetMode.SYSTEM] follows the device. */
+    /** The host app's colors; graphite by default. [ReportSheetMode.SYSTEM] follows the device. */
     theme: ReportSheetTheme = ReportSheetTheme.Dark,
 ) : UIViewController(nibName = null, bundle = null), UIAdaptivePresentationControllerDelegateProtocol {
 
@@ -132,7 +133,7 @@ class ReportSheetController(
     // Slots — created only when [extras] has them at load time.
     private var micButton: UIButton? = null
     private var micLabel: UILabel? = null
-    /** Живая волна под полем, пока идёт голосовая заметка ([pushVoiceLevel] / [hideVoiceMeter]). */
+    /** Live waveform under the field while a voice note records ([pushVoiceLevel] / [hideVoiceMeter]). */
     private var voiceMeter: VoiceMeterView? = null
     private var recordButton: UIButton? = null
     private var shakeSwitch: UISwitch? = null
@@ -172,7 +173,7 @@ class ReportSheetController(
         overrideUserInterfaceStyle =
             if (colors.isDark) UIUserInterfaceStyle.UIUserInterfaceStyleDark else UIUserInterfaceStyle.UIUserInterfaceStyleLight
         sheetPresentationController?.let { sheet ->
-            // Compact like ChatGPT's report sheet (SNA-271): content height, at most ~⅔ of the
+            // Compact like ChatGPT's report sheet: content height, at most ~⅔ of the
             // screen, the app visible above. iOS 15 has no custom detents — medium there.
             val compact = if (customDetentsAvailable) {
                 val height = measured
@@ -208,9 +209,11 @@ class ReportSheetController(
         thumbnail.layer.cornerRadius = 12.0
         thumbnail.layer.borderWidth = 1.0
         thumbnail.layer.borderColor = colors.outline.CGColor
-        thumbnail.userInteractionEnabled = true
-        thumbnail.setAccessibilityLabel(strings.markUp)
-        thumbnail.addGestureRecognizer(UITapGestureRecognizer(this, NSSelectorFromString("openEditor")))
+        if (onMarkUp != null) {
+            thumbnail.userInteractionEnabled = true
+            thumbnail.setAccessibilityLabel(strings.markUp)
+            thumbnail.addGestureRecognizer(UITapGestureRecognizer(this, NSSelectorFromString("openEditor")))
+        }
         if (previewIsVideo) addPlayGlyph()
 
         badge.font = UIFont.systemFontOfSize(11.0, UIFontWeightSemibold)
@@ -225,6 +228,7 @@ class ReportSheetController(
         markUpButton.setTitleColor(colors.accentText, UIControlStateNormal)
         markUpButton.titleLabel?.font = UIFont.systemFontOfSize(13.0, UIFontWeightMedium)
         markUpButton.addTarget(this, NSSelectorFromString("openEditor"), UIControlEventTouchUpInside)
+        markUpButton.hidden = onMarkUp == null
 
         val thumbColumn = UIStackView(listOf(thumbnail, markUpButton)).apply {
             axis = UILayoutConstraintAxisVertical
@@ -305,7 +309,7 @@ class ReportSheetController(
             placeholder.leadingAnchor.constraintEqualToAnchor(textView.leadingAnchor, 13.0),
         )
         if (currentExtras == null) {
-            // The lite release sheet, exactly as before the move into :annotation.
+            // The plain lite sheet layout.
             view.addSubview(content)
             NSLayoutConstraint.activateConstraints(
                 listOf(
@@ -341,13 +345,13 @@ class ReportSheetController(
         applyExtras()
     }
 
-    // No autofocus (SNA-271): the sheet opens compact over the app; a tap on the field brings the
+    // No autofocus: the sheet opens compact over the app; a tap on the field brings the
     // keyboard and lifts the sheet to the large detent, done editing — back to compact.
 
     override fun viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // A custom detent's height excludes the bottom safe area — UIKit adds the home-indicator
-        // inset itself. Adding it here too left ~34 pt of empty sheet under the links (SNA-272).
+        // A custom detent's height excludes the bottom safe area: UIKit adds the home-indicator
+        // inset itself. Adding it here too leaves ~34 pt of empty sheet under the links.
         val height = (column?.frame?.useContents { size.height } ?: 0.0) + TOP_INSET + BOTTOM_INSET
         if (customDetentsAvailable && abs(height - measured.value) > 1.0) {
             measured.value = height
@@ -380,7 +384,7 @@ class ReportSheetController(
             meter.title = title
             meter.start()
             meter.hidden = false
-            // The waveform takes the «Record video» row's place: the sheet keeps its height
+            // The waveform takes the "Record video" row's place: the sheet keeps its height
             // (its compact detent is capped) and the links stay on screen.
             recordButton?.hidden = true
         }
@@ -414,7 +418,7 @@ class ReportSheetController(
         sending = on
         modalInPresentation = on
         markUpButton.enabled = !on
-        thumbnail.userInteractionEnabled = !on
+        thumbnail.userInteractionEnabled = !on && onMarkUp != null
         recordButton?.enabled = !on
         // Mid-send a link would open an SDK screen over a sheet that is about to dismiss itself.
         linksRow?.userInteractionEnabled = !on
@@ -438,7 +442,7 @@ class ReportSheetController(
         // Not mid-send: a successful send dismisses this sheet, and an editor on top would
         // swallow that dismissal and leave the sheet stuck.
         if (sending) return
-        onMarkUp()
+        onMarkUp?.invoke()
     }
 
     @ObjCAction
@@ -471,8 +475,6 @@ class ReportSheetController(
     override fun presentationControllerDidDismiss(presentationController: UIPresentationController) {
         onDismissed()
     }
-
-    // ── Slots ───────────────────────────────────────────────────────────
 
     private fun applyExtras() {
         val current = extras ?: return
@@ -512,7 +514,7 @@ class ReportSheetController(
 
     /**
      * The description field (with the mic inside it on the right), and under it the one-line
-     * «● Record video» chip on the left and «Audio 0:12» on the right. The lite sheet has neither
+      * "● Record video" chip on the left and "Audio 0:12" on the right. The lite sheet has neither
      * slot — then it is just the field.
      */
     private fun textColumn(extras: ReportSheetExtras?): UIView {
@@ -571,7 +573,7 @@ class ReportSheetController(
     }
 
     /**
-     * Send row as on the landing: a small round «● record video» button left of Send (its label is
+      * Send row: a small round "● record video" button left of Send (its label is
      * the accessibility label). Without the slot — Send alone, full width.
      */
     private fun sendRow(extras: ReportSheetExtras): UIView {
@@ -599,7 +601,7 @@ class ReportSheetController(
         }
     }
 
-    /** «Видео добавлено» — a neutral plaque under the description of a video report. */
+    /** "Video added": a neutral plaque under the description of a video report. */
     private fun videoPlaque(label: String): UIView =
         UIButton.buttonWithType(UIButtonTypeSystem).apply {
             setImage(
@@ -642,8 +644,8 @@ class ReportSheetController(
     }
 
     /**
-     * The bottom row (SNA-272): two equal pills with SF Symbols — «Задачи» with its unread counter,
-     * and «Подключить» (accent-tinted, no desktop yet) or «Спросить AI» (connected — a green dot).
+      * The bottom row: two equal pills with SF Symbols. "Tasks" with its unread counter,
+      * and "Connect" (accent-tinted, no desktop yet) or "Ask AI" (connected, with a green dot).
      */
     private fun fillLinks(row: UIStackView, links: List<ReportSheetLink>) {
         row.arrangedSubviews.forEach { (it as? UIView)?.removeFromSuperview() }
@@ -788,9 +790,9 @@ private fun compactDetentId(): String? =
 private fun largeDetentId(): String? = UISheetPresentationControllerDetentIdentifierLarge
 
 /**
- * [ReportSheetColors] as UIKit colors (SNA-272), plus the derived tones: the neutral tonal fill of
- * secondary buttons and the accent tint of «Connect». [ReportSheetColors.Dark] gives the graphite
- * literals the sheet had before (card #131416, text #E9E9EB, secondary #A3A5AC, accent #8A74EE).
+  * [ReportSheetColors] as UIKit colors, plus the derived tones: the neutral tonal fill of
+  * secondary buttons and the accent tint of "Connect". [ReportSheetColors.Dark] gives the graphite
+  * palette (card #131416, text #E9E9EB, secondary #A3A5AC, accent #8A74EE).
  */
 private class SheetPalette(c: ReportSheetColors) {
     val isDark = c.isDark

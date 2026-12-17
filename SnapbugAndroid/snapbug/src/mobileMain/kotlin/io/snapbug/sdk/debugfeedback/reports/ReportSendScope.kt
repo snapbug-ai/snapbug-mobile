@@ -5,11 +5,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /**
- * Scope «Отправить» шторки отчёта (SNA-268): отправка живёт дольше экрана, с которого её
- * начали. Экран шторки закрывают снаружи посреди сборки — iOS `updateConfig(enabled = false)`
- * → `hide()` → `dispose()`, Android `CLEAR_TASK` нового снимка уничтожает прежнюю шторку, — и
- * scope экрана отменял бы сборку пакета: отчёт, на который человек уже нажал «Отправить»,
- * пропадал вместе с временными файлами. Этот scope не отменяет никто; каждая отправка
- * заканчивается сама (сборка, итог, закрытие экрана, если он ещё жив).
+ * Scope for the report sheet's "Send": sending outlives the screen it started from. The sheet can be
+ * closed from outside mid-build (iOS `updateConfig(enabled = false)` → `hide()` → `dispose()`;
+ * on Android `CLEAR_TASK` of a new capture destroys the previous sheet), and a screen scope would
+ * cancel the package build, losing a report the user already sent along with its temp files.
+ * Nobody cancels this scope; each send finishes on its own (build, result, closing the screen if
+ * it's still alive).
  */
 internal val reportSendScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

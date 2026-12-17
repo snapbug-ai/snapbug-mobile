@@ -31,7 +31,7 @@ import platform.UIKit.*
 
 /**
  * iOS Ask AI, the counterpart of Android's `AskAiScreen`: the Flow chat on the computer
- * (the same one as «Чаты» in Snapbug Fix), proxied by the daemon through [FlowChatClient].
+ * (the same one as "Chats" in Snapbug Fix), proxied by the daemon through [FlowChatClient].
  * QA/PM/Owner persona and the screen go into the first message; the screenshot from the
  * annotation screen rides along with it once and then lives in the chat history.
  */
@@ -58,8 +58,10 @@ internal class AskAiViewController(
     private var backButton: UIButton? = null
     private var titleLabel: UILabel? = null
 
+    private val keyboard by lazy { KeyboardInsetTracker(view) }
+
     private var attachedImageBase64: String? = null
-    /** Варианты ответа на вопрос агента: тег кнопки → текст. */
+    /** Answer options for the agent's question: button tag → text. */
     private val optionTexts = mutableMapOf<Long, String>()
 
     private val persona: String
@@ -159,12 +161,23 @@ internal class AskAiViewController(
         }
     }
 
+    override fun viewWillAppear(animated: Boolean) {
+        super.viewWillAppear(animated)
+        keyboard.start()
+    }
+
+    override fun viewWillDisappear(animated: Boolean) {
+        super.viewWillDisappear(animated)
+        keyboard.stop()
+    }
+
     override fun viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         val w = view.bounds.useContents { size.width }
         val h = view.bounds.useContents { size.height }
         val safeTop = view.safeAreaInsets.useContents { top }
-        val safeBottom = view.safeAreaInsets.useContents { bottom }
+        // The input bar rides on top of the keyboard while it is up.
+        val safeBottom = maxOf(view.safeAreaInsets.useContents { bottom }, keyboard.inset)
         val pad = 16.0
 
         backButton?.setFrame(CGRectMake(pad, safeTop + 8.0, 44.0, 44.0))
@@ -218,10 +231,11 @@ internal class AskAiViewController(
                     layer.borderWidth = 1.0
                     layer.borderColor = SnapbugAccent.CGColor
                     layer.cornerRadius = 14.0
-                    setFrame(CGRectMake(pad, y, maxBubbleWidth, 36.0))
                 }
+                val height = wrapTitle(b, maxBubbleWidth, minHeight = 36.0)
+                b.setFrame(CGRectMake(pad, y, maxBubbleWidth, height))
                 scrollView.addSubview(b)
-                y += 42.0
+                y += height + 6.0
             }
         }
 
@@ -333,6 +347,7 @@ internal class AskAiViewController(
      * with live collectors keeps itself, its view tree and a multi-MB base64 string forever.
      */
     fun dispose() {
+        keyboard.stop()
         scope.cancel()
         client = null
         attachedImageBase64 = null

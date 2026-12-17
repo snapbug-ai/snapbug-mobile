@@ -137,8 +137,8 @@ struct ContentView: View {
         .onAppear {
             syncCurrentScreen()
             logAnalytics("screen_view", props: ["screen": route.screenName])
-            // Демо Logs-плагина: печатаем после подключения к инспектору,
-            // чтобы строки попали в перехват stdout/stderr.
+            // Logs plugin demo: print after connecting to the inspector so the lines
+            // land in the stdout/stderr capture.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 print("SampleApp: Logs plugin demo — print() after launch")
                 NSLog("SampleApp: Logs plugin demo — NSLog after launch")

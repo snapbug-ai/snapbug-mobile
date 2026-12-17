@@ -91,7 +91,7 @@ internal class SnapbugCrashReporterPluginImpl(
         method: String,
         body: String,
     ) {
-        // No messages from desktop for crashes (write-only plugin)
+        // Write-only plugin: the inspector sends nothing for crashes
     }
 
     @OptIn(ExperimentalUuidApi::class)

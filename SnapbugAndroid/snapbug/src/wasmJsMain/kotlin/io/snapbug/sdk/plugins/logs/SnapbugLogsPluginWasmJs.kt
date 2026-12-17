@@ -60,7 +60,7 @@ private fun hookConsole(callback: (String, String) -> Unit): Unit = js(
 
 /**
  * Captures browser console output and streams each call to the Snapbug
- * Desktop / Chrome Extension as a `logs/logEntry` protocol message —
+ * inspector as a `logs/logEntry` protocol message —
  * the wasmJs counterpart of Android's logcat and iOS's stdout capture.
  */
 internal class BrowserConsoleCollector(

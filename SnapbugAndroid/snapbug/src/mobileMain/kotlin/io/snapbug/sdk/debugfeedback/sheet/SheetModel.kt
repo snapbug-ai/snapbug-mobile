@@ -5,7 +5,7 @@ import io.snapbug.annotation.ReportSheetStrings
 import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.sdk.pairing.LobbyPresence
 
-/** Ссылки строки внизу шторки отчёта (SNA-268) — общие для Android и iOS; [kind] — их вид (SNA-272). */
+/** Links in the report sheet's bottom row, shared by Android and iOS; [kind] is their style. */
 internal enum class SheetLink(val kind: ReportSheetLinkKind) {
     ISSUES(ReportSheetLinkKind.ISSUES),
     ASK_AI(ReportSheetLinkKind.ASK_AI),
@@ -13,13 +13,13 @@ internal enum class SheetLink(val kind: ReportSheetLinkKind) {
 }
 
 /**
- * Ссылки строки внизу шторки. «Задачи» — всегда; «Спросить AI» — только при связи с десктопом
- * (отвечает он, как и в прежнем меню); «Подключить» — только пока связи нет.
+ * Bottom row links. "Issues" always; "Ask AI" only when connected to the desktop (it answers);
+ * "Connect" only while disconnected.
  */
 internal fun sheetLinks(connected: Boolean): List<SheetLink> =
     if (connected) listOf(SheetLink.ISSUES, SheetLink.ASK_AI) else listOf(SheetLink.ISSUES, SheetLink.CONNECT)
 
-/** Все поля [ReportSheetStrings] — из [Strings] (en/ru). [video] — подпись под кадром видео. */
+/** All [ReportSheetStrings] fields come from [Strings] (en/ru). [video] selects the video frame caption. */
 internal fun sdkSheetStrings(video: Boolean = false): ReportSheetStrings = ReportSheetStrings(
     title = Strings.sheetTitle,
     describe = Strings.sheetDescribe,
@@ -28,9 +28,9 @@ internal fun sdkSheetStrings(video: Boolean = false): ReportSheetStrings = Repor
 )
 
 /**
- * Подпись пилюли «Подключить», пока связи с десктопом нет. С ключом проекта ([lobby] ≠ null) телефон
- * подключается сам — пилюля говорит, где он застрял, а не зовёт вводить код. Ручная пара по коду
- * ([manualPairing]) перекрывает лобби — тогда обычное «Подключить».
+ * Label of the "Connect" pill while disconnected. With a project key ([lobby] ≠ null) the phone
+ * connects by itself, so the pill says where it's stuck instead of asking for a code. Manual code
+ * pairing ([manualPairing]) overrides the lobby; then it's the plain "Connect".
  */
 internal fun connectLinkLabel(lobby: LobbyPresence?, manualPairing: Boolean): String = when {
     lobby == null || manualPairing -> Strings.menuConnect
@@ -39,7 +39,7 @@ internal fun connectLinkLabel(lobby: LobbyPresence?, manualPairing: Boolean): St
     else -> Strings.connecting
 }
 
-/** Строка статуса экрана подключения при ключе проекта ([lobby] ≠ null). */
+/** Connection screen status line with a project key ([lobby] ≠ null). */
 internal fun lobbyStatusText(lobby: LobbyPresence, connected: Boolean, manualPairing: Boolean): String = when {
     manualPairing -> Strings.lobbyStatusManual
     connected -> Strings.lobbyStatusConnected

@@ -101,14 +101,14 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Список отчётов на устройстве — пакеты `.snapbug` из [ReportsRuntime]. Экран ничего не
- * отправляет сам: «Отправить» запускает проход очереди ([ReportsEngine.resend]), статусы
- * пишет очередь, список обновляется из [ReportsEngine.listing]. SDK не запущен — список пуст.
+ * List of reports on the device: `.snapbug` packages from [ReportsRuntime]. The screen sends nothing
+ * itself: "Send" triggers a queue pass ([ReportsEngine.resend]), statuses are written
+ * by the queue, the list updates from [ReportsEngine.listing]. SDK not started: the list is empty.
  *
- * «Поделиться» экран делает сам, через провайдер файлов SDK ([ShareManager]): «Поделиться
- * отчётом» — пакет целиком файлом `sb_*.zip` (после подтверждения: в нём исходные скриншоты и
- * данные), «Поделиться скриншотом» — картинка без раскрытия размытого ([shareableScreenshotPath]).
- * Хосту ничего передавать не нужно.
+ * The screen handles "Share" itself, via the SDK file provider ([ShareManager]): "Share
+ * report" is the whole package as an `sb_*.zip` file (after confirmation: it holds the original screenshots and
+ * data), "Share screenshot" is the image without revealing blurred areas ([shareableScreenshotPath]).
+ * The host doesn't need to pass anything.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,10 +119,10 @@ fun IssuesScreen(onBack: () -> Unit) {
     val plugin = remember {
         runCatching { Snapbug.instance?.getPlugin(SnapbugDebugFeedbackPlugin::class) }.getOrNull()
     }
-    // Отчёт, для которого открыто подтверждение «Поделиться отчётом»; `null` — диалога нет.
+    // The report for which the "Share report" confirmation is open; `null` means no dialog.
     var confirmShareOf by remember { mutableStateOf<StoredReport?>(null) }
-    // Копия пакета до 1 ГиБ идёт секунды. Пока она в работе, новый share игнорируется: иначе
-    // второй вызов вычистил бы каталог копий из-под первого и тот отдал бы наружу удалённый файл.
+    // Copying a package of up to 1 GiB takes seconds. While it runs, a new share is ignored: otherwise
+    // a second call would wipe the copies directory under the first, which would then hand out a deleted file.
     var shareInProgress by remember { mutableStateOf(false) }
     fun launchShare(block: suspend () -> Unit) {
         if (shareInProgress) return
@@ -135,25 +135,25 @@ fun IssuesScreen(onBack: () -> Unit) {
             }
         }
     }
-    // Не remember: рантайм может запуститься, пока экран открыт.
+    // Not remember: the runtime may start while the screen is open.
     val engine = ReportsRuntime.engineState.collectAsState().value
     val listingFlow = remember(engine) { engine?.listing ?: MutableStateFlow<ReportListing?>(null) }
     val listing by listingFlow.collectAsState()
     val reports = listing?.reports.orEmpty()
-    // Список перечитывается сам после каждого изменения; здесь — на случай, если хранилище
-    // поменялось без движка (например, файлы удалены снаружи), пока экран был закрыт.
+    // The list re-reads itself after every change; this is for the case when storage
+    // changed without the engine (e.g. files deleted externally) while the screen was closed.
     LaunchedEffect(engine) { engine?.refresh() }
 
-    // Точка в шапке и кнопка отправки. Поток рантайма, а не `Snapbug.instance` на момент открытия
-    // экрана: SDK может стартовать или смениться, пока экран открыт.
+    // Header dot and send button. The runtime flow, not `Snapbug.instance` at the moment the screen
+    // opened: the SDK may start or change while the screen is open.
     val connectionState by ReportsRuntime.connectionState
         .collectAsState(initial = SnapbugConnectionState.Disconnected)
     val isConnected = connectionState is SnapbugConnectionState.Connected
-    // Этап Flow для доставленных отчётов — из списка задач инспектора, запрашивается
-    // заново при каждом (пере)подключении.
+    // Fix-run stage for delivered reports, from the inspector task list; requested
+    // again on every (re)connect.
     LaunchedEffect(isConnected) { if (isConnected) plugin?.requestTasks() }
     val tasks by (plugin?.tasks ?: MutableStateFlow<List<TaskSummary>?>(null)).collectAsState()
-    // Живые стадии поверх списка: демон пушит runUpdate устройствам, открывшим список (listTasks подписывает).
+    // Live stages on top of the list: the desktop pushes runUpdate to devices that opened the list (listTasks subscribes).
     val liveStatuses = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(plugin) {
         plugin?.flowEvents?.collect { event ->
@@ -164,9 +164,9 @@ fun IssuesScreen(onBack: () -> Unit) {
         }
     }
     val flowStatuses = tasks.orEmpty().associate { it.id to it.flowStatus } + liveStatuses
-    // Заголовок от инспектора: у видео и голосовой заметки своего текста нет — без него строка была бы «Видео».
+    // Title from the inspector: video and voice notes have no text of their own, without it the row would say "Video".
     val titles = tasks.orEmpty().mapNotNull { t -> t.title?.takeIf { it.isNotBlank() }?.let { t.id to it } }.toMap()
-    // Свои прогоны, ждущие решения (вопросы, план, приёмка) — красный бейдж у задачи.
+    // Own runs awaiting a decision (questions, plan, acceptance): a red badge on the task.
     val waitingDecisions by io.snapbug.sdk.debugfeedback.flow.FlowDecisions.pending.collectAsState()
 
     IssuesContent(
@@ -186,10 +186,10 @@ fun IssuesScreen(onBack: () -> Unit) {
                 launchShare { shareScreenshot(context, shareManager, engine, report.reportId, sharePath) }
             }
         },
-        // Отчёт уже pending: пересборки нет, только проход очереди.
+        // Report already pending: no rebuild, just a queue pass.
         onSend = { report -> engine?.resend(report.reportId) },
-        // false для отчёта, ушедшего в отправку между кадром и нажатием, —
-        // список покажет «отправляется», удалять нечего.
+        // false for a report that went into sending between the frame and the tap;
+        // the list will show "sending", nothing to delete.
         onDelete = { report -> scope.launch { engine?.delete(report.reportId) } },
     )
 
@@ -218,7 +218,7 @@ fun IssuesScreen(onBack: () -> Unit) {
  * plumbing; this function is what the screenshot tests render with fixtures.
  *
  * [hasEngine] — the reports runtime is up (`ReportsRuntime.engineState` non-null); without it the
- * list is empty whatever [reports] holds, exactly as before the split.
+ * list is empty whatever [reports] holds.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -280,8 +280,8 @@ internal fun IssuesContent(
                 ) {
                     items(reports, key = { it.reportId }) { report ->
                         val actions = shareActions(report)
-                        // Отрисованная копия, а без неё оригинал — только если в отчёте нет
-                        // размытия: иначе наружу ушло бы то, что пользователь скрыл.
+                        // The rendered copy, or the original without it, only if the report has no
+                        // blur: otherwise what the user hid would leak out.
                         val sharePath = shareableScreenshotPath(report)
                         IssueListItem(
                             report = report,
@@ -311,11 +311,11 @@ internal fun IssuesContent(
 }
 
 /**
- * Прежняя сигнатура для хостов, передававших свой share. [onShareReport] игнорируется: экран
- * делится сам, через провайдер файлов SDK. `= null` сохранён ради бинарной совместимости:
- * собранный против прежнего SDK код зовёт синтетику `$default` именно этой сигнатуры. Вызов
- * `IssuesScreen(onBack = …)` всё равно попадает в основную перегрузку — Kotlin предпочитает ту,
- * которой не нужны значения по умолчанию.
+ * Previous signature for hosts that passed their own share. [onShareReport] is ignored: the screen
+ * shares by itself, via the SDK file provider. `= null` is kept for binary compatibility:
+ * code compiled against the previous SDK calls the synthetic `$default` of exactly this signature. A call
+ * `IssuesScreen(onBack = …)` still resolves to the main overload: Kotlin prefers the one
+ * that needs no default values.
  */
 @Deprecated(
     "IssuesScreen shares reports itself through the SDK file provider; onShareReport is ignored.",
@@ -331,9 +331,9 @@ fun IssuesScreen(
 }
 
 /**
- * «Поделиться отчётом»: копия пакета в `cacheDir/snapbug_share/` (потоково, на IO-диспетчере
- * движка) и системное окно с файлом `sb_*.zip` ([sharedPackageFileName]). Сам пакет наружу не отдаётся: очередь
- * может удалить его после доставки. Копия не получилась (нет места, отчёт удалён) — сообщение.
+ * "Share report": a copy of the package in `cacheDir/snapbug_share/` (streamed, on the engine's IO
+ * dispatcher) and the system sheet with an `sb_*.zip` file ([sharedPackageFileName]). The package itself is never handed out: the queue
+ * may delete it after delivery. If the copy fails (no space, report deleted), a message is shown.
  */
 private suspend fun sharePackage(context: Context, shareManager: ShareManager, engine: ReportsEngine, reportId: String) {
     val copy = engine.copyPackageForShare(
@@ -348,7 +348,7 @@ private suspend fun sharePackage(context: Context, shareManager: ShareManager, e
     startShare(context) { shareManager.shareFile(File(copy.toString()), SHARED_PACKAGE_MIME_TYPE) }
 }
 
-/** «Поделиться скриншотом»: запись [entryPath] пакета во временный JPEG и системное окно. */
+/** "Share screenshot": writes package entry [entryPath] to a temp JPEG and opens the system sheet. */
 private suspend fun shareScreenshot(
     context: Context,
     shareManager: ShareManager,
@@ -367,7 +367,7 @@ private suspend fun shareScreenshot(
     startShare(context) { shareManager.shareFile(file, "image/jpeg") }
 }
 
-/** Провал открытия окна «Поделиться» (нет получателей, файл вне каталога провайдера) — сообщение, а не падение. */
+/** Failure to open the "Share" sheet (no receivers, file outside the provider directory) shows a message, not a crash. */
 private inline fun startShare(context: Context, block: () -> Unit) {
     try {
         block()
@@ -414,7 +414,7 @@ private fun EmptyIssues() {
     }
 }
 
-/** «Мало места, есть неотправленные»: новые отчёты могут вытеснить старые неотправленные. */
+/** "Low space, unsent reports exist": new reports may evict older unsent ones. */
 @Composable
 private fun LowSpaceBanner(modifier: Modifier = Modifier) {
     Row(
@@ -453,8 +453,8 @@ private fun IssueListItem(
     onSend: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    // Пакет неизменяем: миниатюра отчёта не меняется, декодируется один раз на id и не на
-    // главном потоке, с уменьшением под размер ячейки.
+    // The package is immutable: the report thumbnail never changes, it's decoded once per id, off
+    // the main thread, downscaled to the cell size.
     val thumbnailPx = with(LocalDensity.current) { THUMBNAIL_SIZE.roundToPx() }
     val thumbnail by produceState<ImageBitmap?>(null, report.reportId) {
         val bytes = report.thumbnail ?: return@produceState
@@ -477,7 +477,7 @@ private fun IssueListItem(
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Thumbnail; прогон ждёт решения — красный бейдж в углу, как у чата в мессенджере.
+        // Thumbnail; a run awaiting a decision gets a red corner badge, like a chat in a messenger.
         Box {
             Box(
                 modifier = Modifier
@@ -510,17 +510,16 @@ private fun IssueListItem(
         }
         Spacer(Modifier.width(12.dp))
 
-        // Info: three lines — title, timestamp, badge (delivery or Flow stage).
+        // Info: three lines — title, timestamp, badge (delivery or fix-run stage).
         // NOTE: the report carries no per-report screen name worth a title, so the title falls
         // back to the report type when there is no description.
         val typeLabel = if (isVideo) Strings.issueTypeVideo else Strings.issueTypeScreenshot
         val manifest = report.manifest
-        // AI-заголовок инспектора короче и понятнее сырого текста, а у видео и голоса текста нет вовсе.
+        // The inspector's AI title is shorter and clearer than the raw text, and video and voice have no text at all.
         val title = aiTitle ?: if (manifest == null) Strings.issuesUnreadable else manifest.description.ifBlank { typeLabel }
-        // The badge gets its own line. Sharing a line with the timestamp, a wide ru badge
-        // («Во входящих», «Отправляется…») squeezed the date down to «но…» in a ~170dp column
-        // at 360dp; as a sibling of the column it squeezed the title instead. On its own line
-        // neither the date nor the badge is ever truncated.
+        // The badge gets its own line. Sharing a line with the timestamp, a wide localized badge
+        // squeezed the date down to a couple of letters in a ~170dp column at 360dp; as a sibling
+        // of the column it squeezed the title instead. On its own line neither is truncated.
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -547,8 +546,8 @@ private fun IssueListItem(
                     text = detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = SnapbugColors.error,
-                    // The reason is the actionable part of a failed send: wrap instead of «…»
-                    // (SNA-112); ellipsis only past three lines.
+                    // The reason is the actionable part of a failed send: wrap instead of "…";
+                    // ellipsis only past three lines.
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -608,7 +607,7 @@ private fun IssueListItem(
                         },
                     )
                 }
-                // Отчёт в отправке удалять нельзя: пакет сейчас читает очередь.
+                // A report being sent can't be deleted: the queue is reading the package right now.
                 DropdownMenuItem(
                     text = { Text(Strings.issuesDelete) },
                     leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
@@ -704,8 +703,8 @@ private fun badgeDotColor(kind: ReportBadgeKind): Color = when (kind) {
 }
 
 /**
- * Этап Flow для доставленного отчёта, тот же [SnapbugSdkStatusPill], что и
- * [DeliveryBadge]: точка несёт один сигнал, цвет зависит от этапа ([flowStageDotColor]).
+ * Fix-run stage for a delivered report, the same [SnapbugSdkStatusPill] as
+ * [DeliveryBadge]: the dot carries one signal, its color depends on the stage ([flowStageDotColor]).
  */
 @Composable
 internal fun FlowStageBadge(
@@ -724,7 +723,7 @@ internal fun FlowStageBadge(
 private fun flowStageDotColor(stage: FlowStage): Color = when (stage) {
     FlowStage.DONE -> SnapbugColors.statusSent
     FlowStage.INBOX, FlowStage.IN_PROGRESS -> SnapbugColors.statusLocal
-    // Единственный акцент экрана — там, где ход за человеком.
+    // The screen's only accent: where the person has to act.
     FlowStage.WAITING -> SnapbugColors.accent
     FlowStage.STOPPED -> SnapbugColors.error
     FlowStage.CANCELLED, FlowStage.DISMISSED, FlowStage.SENT -> SnapbugColors.textSecondary

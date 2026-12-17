@@ -30,6 +30,9 @@ import io.snapbug.annotation.ReportSheet
 import io.snapbug.annotation.ReportSheetMic
 import io.snapbug.annotation.ReportSheetRecordVideo
 import io.snapbug.annotation.drawAnnotations
+import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
+import io.snapbug.sdk.debugfeedback.reports.resetReportChoices
+import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
 import io.snapbug.sdk.debugfeedback.sheet.rememberSdkSheetExtras
 import io.snapbug.sdk.debugfeedback.sheet.sdkSheetStrings
 import io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk
@@ -77,20 +80,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * The report sheet of the full SDK over a captured screenshot (SNA-268): a transparent window
- * with the shared [ReportSheet] (`:annotation`, the same sheet `snapbug-lite` shows) — thumbnail,
- * «Что пошло не так?» with a mic, «Записать видео», the shake switch, Send and the links that
- * replaced the bubble menu. A tap on the thumbnail opens the full annotation editor
- * ([AnnotationScreen]: marks, voice per mark, comments) over it; its «Готово» brings the marks
- * back to the sheet, ✕/Back drops that edit. Marks and voice clips live here, with the sheet —
- * the editor is composed only while open.
- *
- * Send — from the sheet only — builds the report exactly as the editor's Send did before:
- * the same consent seed/override, voice clips, `extra` files and transport
- * ([AndroidReportSubmission.screenshotDraft]); the sheet's mic recording goes in as the
- * report's audio, the way the old bubble «Голосовая заметка» did.
- *
- * Launched by [FloatingBubbleService] when the user taps the bubble.
+ * The report sheet over a captured screenshot: a transparent window with the shared
+ * [ReportSheet] (the same sheet `snapbug-lite` shows). A tap on the thumbnail opens the full
+ * annotation editor ([AnnotationScreen]) over it. Marks and voice clips live here rather than in
+ * the editor, because the editor is composed only while open.
  */
 internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
 
@@ -100,62 +93,44 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
     private var description by mutableStateOf("")
     private var micGranted by mutableStateOf(false)
     private val categoryChecks = mutableStateMapOf<ReportDataCategory, Boolean>()
-    /** Таймер идущего клипа, секунды. */
     private var recordingSeconds by mutableStateOf(0)
-    /** Сумма сохранённых клипов, секунды — подпись «Аудио 0:12» у микрофона. */
     private var totalSeconds by mutableStateOf(0)
-    /** Живой график клипа редактора (SNA-272): кольцо уровней микрофона и его снимок для Compose. */
     private val clipLevelHistory = VoiceLevelHistory()
     private var recordingLevels by mutableStateOf(clipLevelHistory.levels())
     private var ticker: Job? = null
     private var taskId = ""
     private val voiceSession = VoiceClipSession(
-        // Монотонные часы: перевод системного времени не должен ломать длину клипа и лимит.
+        // Monotonic clock: a system time change must not break the clip length and the limit.
         now = { SystemClock.elapsedRealtime() },
         maxTotalMs = ANNOTATION_VOICE_MAX_SECONDS * 1000L,
         minMarklessClipMs = ANNOTATION_VOICE_MIN_MARKLESS_CLIP_MS,
         maxClips = PackagePaths.MAX_VOICE_CLIPS,
     )
-    /** Идущий клип — состояние, чтобы плашка пересчитала адресата. */
     private var currentClip by mutableStateOf<Int?>(null)
-    /** Растёт на каждую попытку второй отметки в клипе — «Следующая отметка» мигает. */
     private var nextPulse by mutableStateOf(0)
-    /** Файл каждого сохранённого (и идущего) клипа по индексу клипа. */
     private val clipFiles = mutableMapOf<Int, File>()
-    /** Живой список отметок общего экрана: «Стоп» по лимиту решает по нему судьбу клипа. */
+    /** Live list of marks: a limit-triggered "Stop" decides the clip's fate by it. */
     private var liveAnnotations: List<Annotation> = emptyList()
-    /** Клипы ушли в отчёт — onDestroy их не удаляет. */
     private var voiceSent = false
-    /** Кто ждёт ответа на запрос микрофона: клип редактора или запись из шторки. */
     private enum class MicRequest { CLIP, NOTE }
     private var pendingMic: MicRequest? = null
 
-    // ── Шторка ──────────────────────────────────────────────────────────
-    /** Открыт ли редактор разметки поверх шторки. */
     private var editing by mutableStateOf(false)
-    /** Отметки живут здесь, а не в редакторе: он компонуется, только пока открыт. */
     private val marks = mutableStateListOf<Annotation>()
-    /** Отметки до открытия редактора: ✕/Back возвращают их. */
     private var beforeEdit: List<Annotation> = emptyList()
-    /** Голос до открытия редактора: ✕/Back выбрасывают клипы, записанные в этой правке. */
     private var voiceBeforeEdit: VoiceCheckpoint? = null
     private var sending by mutableStateOf(false)
 
-    // ── Запись из шторки (бывшая «Голосовая заметка» меню пузыря) ───────
     private val noteRecorder = AudioRecorderHelper()
     private var noteRecording by mutableStateOf(false)
     private var noteSeconds by mutableStateOf(0)
     private var noteTicker: Job? = null
-    /** Живой график записи шторки (SNA-272). */
     private val noteLevelHistory = VoiceLevelHistory()
     private var noteLevels by mutableStateOf(noteLevelHistory.levels())
-    /** Длина готовой записи шторки — подпись «Аудио 0:12»; таймер записи ([noteSeconds]) обнуляется на стопе. */
     private var noteDurationSeconds by mutableStateOf(0)
-    /** Готовая запись: уходит в отчёт звуком, как раньше заметка. */
     private var noteFile: File? = null
-    /** Десктоп распознаёт запись шторки — текст ляжет в описание ([transcribeNote]). */
     private var noteTranscribing by mutableStateOf(false)
-    /** Растёт на каждую новую/выброшенную запись: опоздавший текст старой записи не вставляется. */
+    /** Bumped on every new/dropped recording so late text of an old recording is not inserted. */
     private var noteGeneration = 0
 
     private val permissionLauncher = registerForActivityResult(
@@ -172,9 +147,8 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
     }
 
     /**
-     * Новый клип редактора: 🎤 после «Стоп» начинает новый клип — старый не продолжается.
-     * Каждый клип — свой файл. Сам редактор, открытый из шторки, запись не начинает: у шторки
-     * свой микрофон, и молча включённый — неожиданность.
+     * Starts a new editor clip; each clip is its own file. The editor does not start recording
+     * on open: the sheet has its own mic, and one silently switched on would be a surprise.
      */
     private fun startClip() {
         if (isRecording || !voiceSession.canStart()) return
@@ -200,7 +174,7 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                 recordingSeconds = (voiceSession.clipElapsedMs() / 1000).toInt()
                 clipLevelHistory.push(audioRecorder.level())
                 recordingLevels = clipLevelHistory.levels()
-                // Ядро само не останавливается: лимит 5 минут на сумму клипов — «Стоп» отсюда.
+                // The core does not stop by itself: the 5-minute limit on the clip total is enforced here.
                 if (voiceSession.limitReached()) {
                     endClip()
                     break
@@ -210,7 +184,7 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         }
     }
 
-    /** «Стоп» и лимит: клип закрыт; короткий клип без отметки выбрасывается вместе с файлом. */
+    /** Closes the clip; a short clip without a mark is dropped along with its file. */
     private fun endClip(annotations: List<Annotation> = liveAnnotations) {
         if (!isRecording) return
         ticker?.cancel()
@@ -226,23 +200,20 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         totalSeconds = (voiceSession.totalMs() / 1000).toInt()
     }
 
-    /** Таймер и график клипа — с нуля: следующая запись начинается ровной. */
     private fun resetClipMeter() {
         recordingSeconds = 0
         clipLevelHistory.clear()
         recordingLevels = clipLevelHistory.levels()
     }
 
-    /** «Следующая отметка»: закрыть клип и сразу начать новый. */
     private fun nextClip() {
         endClip()
         startClip()
     }
 
-    /** «Отправить»: закрыть идущий клип, клипы с файлами — подряд, ссылки отметок — на новые индексы. */
     private fun finishVoice(annotations: List<Annotation>): PackedVoiceClips {
         endClip(annotations)
-        // pack перебирает все выданные индексы: выброшенные клипы файла не имеют и выпадают.
+        // pack walks all issued indices: dropped clips have no file and fall out.
         val packed = voiceSession.pack(
             hasFile = { clip -> clipFiles[clip]?.let { it.exists() && it.length() > 0 } == true },
             annotations = annotations,
@@ -252,10 +223,7 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         return packed
     }
 
-    /**
-     * Микрофон шторки: запись звука, который уходит в отчёт целиком, как прежняя «Голосовая
-     * заметка» (текст демон распознает сам). Новая запись заменяет прежнюю.
-     */
+    /** Sheet mic: the recording goes into the report as audio. A new recording replaces the previous one. */
     private fun startNote() {
         if (noteRecording || sending) return
         if (!micGranted) {
@@ -282,7 +250,7 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                 noteSeconds = ((SystemClock.elapsedRealtime() - startedAt) / 1000).toInt()
                 noteLevelHistory.push(noteRecorder.level())
                 noteLevels = noteLevelHistory.levels()
-                // Потолок прежней заметки: забытая запись не пишет звук бесконечно.
+                // Cap: a forgotten recording must not record forever.
                 if (SystemClock.elapsedRealtime() - startedAt >= NOTE_MAX_MS) {
                     endNote()
                     break
@@ -292,7 +260,6 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         }
     }
 
-    /** Стоп записи шторки; пустой файл (запись не пошла) выбрасывается. */
     private fun endNote() {
         if (!noteRecording) return
         noteTicker?.cancel()
@@ -307,9 +274,8 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
     }
 
     /**
-     * Текст записи — в поле описания, как на лендинге. Распознаёт десктоп/сервер (Whisper демона),
-     * поэтому только при связи; запись всё равно уходит в отчёт звуком, и без связи её распознает
-     * демон, когда отчёт дойдёт.
+     * Puts the recording's transcript into the description field. Transcription needs a
+     * connection; the recording still goes into the report as audio either way.
      */
     private fun transcribeNote(file: File) {
         val connected = runCatching { Snapbug.instance?.connectionState?.value }.getOrNull() is SnapbugConnectionState.Connected
@@ -330,7 +296,6 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         }
     }
 
-    /** Таймер и график записи шторки — с нуля. */
     private fun resetNoteMeter() {
         noteSeconds = 0
         noteLevelHistory.clear()
@@ -350,7 +315,6 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         resetNoteMeter()
     }
 
-    /** «✕» и уход с экрана без отправки: все клипы выбрасываются. */
     private fun discardVoice() {
         ticker?.cancel()
         ticker = null
@@ -380,6 +344,8 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         ) == PackageManager.PERMISSION_GRANTED
 
         taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: run { finish(); return }
+        // A fresh sheet (not a recreation) starts without a type/project left by another screen.
+        if (savedInstanceState == null) resetReportChoices()
         val screenshotPath = intent.getStringExtra(EXTRA_SCREENSHOT_PATH) ?: run { finish(); return }
         val screenshotFile = File(screenshotPath)
         if (!screenshotFile.exists()) { finish(); return }
@@ -393,8 +359,6 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
 
         setContent {
             SnapbugSdkTheme {
-                // Миниатюра шторки — с отметками, как только они есть; пересчёт, когда
-                // редактор закрыт (пока он открыт, шторки не видно).
                 var preview by remember { mutableStateOf(bitmap) }
                 LaunchedEffect(editing) {
                     if (editing) return@LaunchedEffect
@@ -403,8 +367,8 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (editing) {
-                        // Back = отмена правки, но лист «Данные к отчёту» внутри редактора
-                        // закрывается первым — порядок BackHandler-ов держит EditorOverSheet.
+                        // Back cancels the edit, but the "Report data" sheet inside the editor
+                        // closes first — the BackHandler order is kept by EditorOverSheet.
                         EditorOverSheet(onCancelEdit = ::cancelEdit) { Editor(bitmap, screenshotFile) }
                     } else {
                         ReportSheet(
@@ -455,7 +419,6 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         }
     }
 
-    /** Полный редактор разметки поверх шторки; отметки — [marks] хозяина. */
     @androidx.compose.runtime.Composable
     private fun Editor(bitmap: Bitmap, screenshotFile: File) {
         val audioLabel = when {
@@ -489,7 +452,6 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
             onRecordVideo = ::recordVideoInstead,
             categoryChecks = categoryChecks,
             onCategoryToggle = { category, checked -> categoryChecks[category] = checked },
-            // Отправка — из шторки: вместо «Отправить» у редактора «Готово».
             onSend = {},
             onAskAi = { annotations ->
                 activityScope.launch(Dispatchers.IO) {
@@ -506,15 +468,12 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                     }
                 }
             },
-            // ✕ = отмена правки: отметки — как до неё.
             onDismiss = ::cancelEdit,
             annotations = marks,
             doneLabel = Strings.sheetDone,
-            // Описание — только в шторке (SNA-272): редактор — отметки, их комментарии и голос.
             showDescription = false,
             colors = remember { SnapbugDebugFeedbackSdk.resolvedSheetTheme(this@AnnotationActivity).editorColors() },
             onDone = {
-                // Клип закрывается по живым отметкам — как «Стоп» перед отправкой.
                 endClip()
                 voiceBeforeEdit = null
                 editing = false
@@ -524,8 +483,8 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
 
     private fun cancelEdit() {
         endClip()
-        // Клипы этой правки уходят вместе с её отметками: иначе Send отправил бы голос к
-        // отменённым стрелкам (pack берёт каждый клип с файлом).
+        // Clips of this edit go away together with its marks: otherwise Send would send voice for
+        // cancelled arrows (pack takes every clip that has a file).
         voiceBeforeEdit?.let { checkpoint ->
             voiceSession.rollback(checkpoint).forEach { clip -> clipFiles.remove(clip)?.delete() }
             totalSeconds = (voiceSession.totalMs() / 1000).toInt()
@@ -536,15 +495,11 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         editing = false
     }
 
-    /**
-     * «Записать видео»: этот отчёт со скриншотом бросается, запись ведёт пузырь (тап по нему —
-     * стоп, затем такая же шторка с видео в [io.snapbug.sdk.debugfeedback.video.RecorderActivity]).
-     */
     private fun recordVideoInstead() {
         if (sending) return
-        // SNA-271: пузырь (единственная кнопка «Стоп» на экране) рисуется только с разрешением
-        // «поверх окон», а по умолчанию оно больше не спрашивается на старте. Без него — сначала
-        // разрешение; шторка остаётся, вернувшись, человек жмёт «Записать видео» ещё раз.
+        // The bubble (the only "Stop" control on screen) is drawn only with the
+        // "draw over other apps" permission, which is not requested at start. Without it, ask for
+        // the permission first; the sheet stays, and on return the user taps "Record video" again.
         if (!OverlayPermissionHelper.canDrawOverlays(this)) {
             android.widget.Toast.makeText(this, Strings.recordNeedsOverlayPermission, android.widget.Toast.LENGTH_LONG).show()
             OverlayPermissionHelper.requestOverlayPermission(this)
@@ -556,12 +511,6 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         FloatingBubbleService.startRecording(this)
     }
 
-    /**
-     * «Отправить» шторки — путь прежней кнопки «Отправить» редактора: согласие (сид из
-     * хранилища и правки в листе «Данные к отчёту» редактора), клипы по отметкам подряд,
-     * описание с комментариями отметок, сборка и транспорт [AndroidReportSubmission].
-     * Запись микрофона шторки — звуком отчёта, как у прежней голосовой заметки.
-     */
     private fun send(
         bitmap: Bitmap,
         screenshotFile: File,
@@ -586,15 +535,15 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         val descriptionSnapshot = description
         val appContext = applicationContext
 
-        // Не activityScope: новый снимок (CLEAR_TASK) уничтожает эту шторку, и onDestroy
-        // отменил бы сборку — отчёт, на который уже нажали «Отправить», пропал бы. Отправка
-        // доходит до конца сама; экрану — только закрыться, если он ещё жив.
+        // Not activityScope: a new capture (CLEAR_TASK) destroys this sheet, and onDestroy
+        // would cancel the assembly — a report the user already hit "Send" on would be lost. Sending
+        // runs to completion by itself; the screen only has to close if it is still alive.
         reportSendScope.launch(Dispatchers.IO) {
-            // User-typed description first, then «#N: comment» per numbered mark.
+            // User-typed description first, then "#N: comment" per numbered mark.
             val fullText = reportDescriptionWithMarkComments(descriptionSnapshot, annotations)
 
-            // Согласие уже зафиксировано выше. Скриншот, отрисованную копию и
-            // аннотации по нему режет ReportBuilder — здесь не дублируем.
+            // ReportBuilder strips the screenshot, the rendered copy and its annotations
+            // according to consent — not duplicated here.
             val result = AndroidReportSubmission.buildAndSubmit { temporary ->
                 AndroidReportSubmission.screenshotDraft(
                     context = appContext,
@@ -608,16 +557,18 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                     annotations = packed.annotations,
                     audio = audio,
                     voiceClips = clips,
+                    reportType = reportTypeChoice.take(),
+                    projectId = reportProjectChoice.take()?.id,
                 )
             }
-            // Сообщение — через контекст приложения: экран мог закрыться раньше.
+            // Application context: the screen may have closed already.
             AndroidReportSubmission.showResult(appContext, result)
             withContext(Dispatchers.Main) { if (!isDestroyed) finish() }
         }
     }
 
-    /** Миниатюра для шторки: отметки рисуются в полный размер (их координаты — пиксели скриншота),
-     *  потом копия ужимается до ширины миниатюры. */
+    /** Marks are drawn at full size (their coordinates are screenshot pixels), then the copy is
+     *  scaled down to the thumbnail width. */
     private fun thumbnailWith(original: Bitmap, annotations: List<Annotation>): Bitmap {
         val full = original.copy(Bitmap.Config.ARGB_8888, true) ?: return original
         drawAnnotations(full, annotations)
@@ -629,9 +580,8 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
     }
 
     /**
-     * Шторку закрыли чем-то другим (Задачи, Спросить AI поверх неё, или ушли на рабочий
-     * стол): запись микрофона и клип редактора останавливаются и остаются в черновике —
-     * забытый микрофон не пишет в фоне до потолка.
+     * The sheet was covered by something else (Tasks, Ask AI, or the home screen): the mic
+     * recording and the editor clip stop, so a forgotten mic does not record in the background.
      */
     override fun onStop() {
         super.onStop()
@@ -642,11 +592,9 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
     }
 
     /**
-     * Новый снимок, пока этот экран жив. [launch] чистит задачу шторки (`CLEAR_TASK`), так что
-     * обычно сюда не попадаем; это страховка от показа старого скриншота поверх нового отчёта:
-     * черновик этого экрана (запись микрофона, клипы) бросается в [onDestroy], а экран
-     * пересоздаётся под новый снимок. Пока идёт отправка, её не рвём — новый снимок
-     * выбрасывается, отчёт уходит.
+     * A new capture while this screen is alive. [launch] uses `CLEAR_TASK`, so this is just a
+     * guard against showing an old screenshot over a new report: the draft is dropped and the
+     * screen recreated. A send in progress is not interrupted — the new capture is dropped instead.
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -675,17 +623,15 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         private const val EXTRA_TASK_ID = "task_id"
         private const val EXTRA_SCREENSHOT_PATH = "screenshot_path"
 
-        /** Ширина миниатюры шторки: ~92 dp до xxxhdpi (как у lite). */
+        /** Sheet thumbnail width: ~92 dp up to xxxhdpi. */
         private const val THUMBNAIL_WIDTH_PX = 400
 
-        /** Потолок записи из шторки — тот же, что был у голосовой заметки пузыря. */
         private const val NOTE_MAX_MS = 5 * 60_000L
 
         /**
-         * Шторка — в своей задаче (`taskAffinity=""`), всегда свежая: `CLEAR_TASK` закрывает
-         * прежнюю шторку вместе с экранами, открытыми из неё (Задачи, Спросить AI), если
-         * человек ушёл из них на рабочий стол, а не назад. Без этого следующий снимок
-         * доставлялся в спрятанный старый экран, и шторка показывала прежний скриншот.
+         * The sheet lives in its own task (`taskAffinity=""`) and `CLEAR_TASK` closes the previous
+         * sheet together with screens opened from it. Otherwise, if the user left those to the home
+         * screen, the next capture was delivered to the hidden old screen with the old screenshot.
          */
         fun launch(context: Context, taskId: String, screenshotPath: String) {
             val intent = Intent(context, AnnotationActivity::class.java).apply {

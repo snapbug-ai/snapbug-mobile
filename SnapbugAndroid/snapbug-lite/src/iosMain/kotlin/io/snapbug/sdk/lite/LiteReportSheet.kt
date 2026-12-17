@@ -74,7 +74,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 // Lite's side of the iOS report sheet: the sheet itself is the shared `:annotation`
-// ReportSheetController (SNA-268); here — lite's texts, its arrow editor and the send to the cloud
+// ReportSheetController; here are lite's texts, its arrow editor and the send to the cloud
 // inbox. Graphite colors from design-tokens (theme `dark`), like the Android SDK.
 
 private object LiteColors {
@@ -114,9 +114,8 @@ internal data class LiteArrow(val fromX: Double, val fromY: Double, val toX: Dou
 
 /**
  * The lite report sheet: the shared [ReportSheetController] (`:annotation`, the same sheet the
- * full SDK shows) without the full SDK's slots — thumbnail, description, Send, exactly the
- * release layout it had before the move. The thumbnail opens lite's arrow editor; the arrows live
- * here, with the sheet.
+ * full SDK shows) without the full SDK's slots — thumbnail, description, Send. The thumbnail
+ * opens lite's arrow editor; the arrows live here, with the sheet.
  */
 internal fun liteReportSheet(screenshot: UIImage, screen: String): UIViewController {
     var arrows: List<LiteArrow> = emptyList()
@@ -164,7 +163,7 @@ internal fun liteReportSheet(screenshot: UIImage, screen: String): UIViewControl
         preview = screenshot,
         strings = LiteStrings.sheet,
         onMarkUp = {
-            // Done — в акценте хоста, как редактор полного SDK (SNA-272); сам редактор графитовый.
+            // Done uses the host accent, like the full SDK's editor; the editor itself is graphite.
             val editor = LiteMarkupController(screenshot, arrows, theme.dark) { edited ->
                 arrows = edited
                 sheet()?.setPreview(if (arrows.isEmpty()) screenshot else renderArrows(screenshot, arrows), arrows.size)
@@ -183,7 +182,7 @@ internal fun liteReportSheet(screenshot: UIImage, screen: String): UIViewControl
 internal class LiteMarkupController(
     private val screenshot: UIImage,
     initial: List<LiteArrow>,
-    /** Акцент «Готово» — палитра темы шторки хоста (SNA-272). */
+    /** Accent of "Done": the palette of the host's sheet theme. */
     private val accent: ReportSheetColors = ReportSheetColors.Dark,
     private val onDone: (List<LiteArrow>) -> Unit,
 ) : UIViewController(nibName = null, bundle = null) {

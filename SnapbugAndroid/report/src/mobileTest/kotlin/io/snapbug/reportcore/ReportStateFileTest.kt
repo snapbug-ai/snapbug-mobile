@@ -31,7 +31,7 @@ class ReportStateFileTest {
         assertEquals(value, states.load())
     }
 
-    /** `state.json`, записанный до появления признака `rejected`: поля нет — отчёт не отвергнут. */
+    /** A `state.json` without the `rejected` field: the report is not rejected. */
     @Test
     fun `old state json without the rejected field still loads`() {
         val sha = "ab".repeat(32)
@@ -60,8 +60,8 @@ class ReportStateFileTest {
 
     @Test
     fun `unreadable file loads as empty instead of throwing IOException`() {
-        // Каталог с именем state.json: fs.exists() видит его, а fs.source() на нём бросает
-        // kotlinx.io.IOException — тот же исход, что и для битого JSON.
+        // A directory named state.json: fs.exists() sees it, but fs.source() throws
+        // kotlinx.io.IOException; same outcome as broken JSON.
         SystemFileSystem.createDirectories(file)
         assertEquals(emptyMap(), states.load())
     }

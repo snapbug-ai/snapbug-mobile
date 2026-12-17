@@ -17,18 +17,18 @@ class RecorderApplication : Application() {
         io.snapbug.recorder.auth.initAuthPrefs(this)
         SnapbugLogger.enabled = true
         Log.d("RecorderApplication", "onCreate")
-        // Каталог отчётов SDK берётся из этого контекста — до запуска хранилища.
+        // The SDK reports directory comes from this context, so set it before the store starts.
         io.snapbug.sdk.debugfeedback.platform.initFileSystem(this)
         startReportsRuntime()
         ensureSnapbugInitialized()
     }
 
     /**
-     * Хранилище и очередь пакетов отчётов SDK. `SnapbugDebugFeedbackSdk.init` здесь не
-     * подходит: он требует Activity и вешает на приложение свой таймлайн, шейк и оверлей, а у
-     * RecorderApp свой пузырь. `updateConfig` с `enabled = true` запускает только хранилище
-     * и очередь (идемпотентно, один раз на процесс); тряска и таймлайн выключены явно.
-     * Он же один раз убирает брошенный каталог старых отчётов `filesDir/snapbug_issues`.
+     * Store and queue for SDK report packages. `SnapbugDebugFeedbackSdk.init` doesn't fit here: it
+     * needs an Activity and attaches its own timeline, shake and overlay, while RecorderApp has its
+     * own bubble. `updateConfig` with `enabled = true` starts only the store and the queue
+     * (idempotent, once per process); shake and timeline are turned off explicitly.
+     * It also removes the abandoned legacy reports directory `filesDir/snapbug_issues` once.
      */
     private fun startReportsRuntime() {
         SnapbugDebugFeedbackSdk.updateConfig(

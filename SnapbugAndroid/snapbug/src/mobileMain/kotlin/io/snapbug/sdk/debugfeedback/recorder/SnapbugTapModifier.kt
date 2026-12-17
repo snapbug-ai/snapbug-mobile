@@ -10,35 +10,28 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 
 /**
- * Помечает элемент как цель тапа для таймлайна багрепорта.
+ * Marks an element as a tap target for the bug report timeline.
  *
  * ```kotlin
- * ShadcnButton(onClick = ::save, modifier = Modifier.snapbugTap("booking_save", role = "Button"))
+ * Button(onClick = ::save, modifier = Modifier.snapbugTap("booking_save", role = "Button"))
  * ```
  *
- * [id] — стабильный идентификатор места, НЕ текст с экрана: подпись уезжает в
- * отчёт, а на экранах бывают имена клиентов и телефоны. Дополнительно ставится
- * [testTag], чтобы тот же идентификатор был виден UI-тестам.
+ * [id] is a stable identifier of the place, NOT on-screen text: the label goes into the report,
+ * and screens can show customer names and phone numbers. A [testTag] is also set, so UI tests see
+ * the same identifier.
  *
- * Модификатор не перехватывает нажатия и не меняет поведение элемента — он
- * только сообщает реестру свой прямоугольник и корень своего дерева
- * (`findRootCoordinates()`, см. [TapTargetRegistry]); тап ловит
- * `SnapbugTimelineRoot`.
+ * The modifier doesn't intercept touches or change the element's behavior; it only reports its
+ * rect and the root of its tree (`findRootCoordinates()`, see [TapTargetRegistry]) to the
+ * registry. `SnapbugTimelineRoot` catches the tap.
  *
- * **Известное ограничение: устаревшие координаты под draw-only анимацией.**
- * Координаты обновляются в [onGloballyPositioned], а он срабатывает только на
- * проходах размещения (placement). Если элемент двигается ИСКЛЮЧИТЕЛЬНО через
- * `Modifier.graphicsLayer`/`Modifier.offset { }` от `Animatable`, не участвующей
- * в layout (частый случай press-фидбека, параллакса, кастомных переходов —
- * трансляция/масштаб без ремеряния), новый коллбэк не приходит, и реестр хранит
- * прямоугольник ДО начала анимации на всё её время. Тап, попавший в визуально
- * смещённый элемент во время такой анимации, может получить подпись не той
- * цели, что под пальцем. Это не баг доставки события — координаты тапа в
- * таймлайне всегда верны, ошибиться может только подпись, и только на время
- * такой анимации. Осознанно не чинится в этой задаче: единственный надёжный
- * фикс — гонять хит-тест по актуальной матрице трансформаций на каждый кадр,
- * что перевешивает стоимость дефекта (неверная ПОДПИСЬ одного события, не
- * поломанное поведение приложения).
+ * **Known limitation: stale coordinates under draw-only animation.** Coordinates update in
+ * [onGloballyPositioned], which only fires on placement passes. If an element moves ONLY via
+ * `Modifier.graphicsLayer`/`Modifier.offset { }` driven by an `Animatable` outside layout (press
+ * feedback, parallax, custom transitions), no callback comes and the registry keeps the
+ * pre-animation rect for the whole animation. A tap during it may get the label of the wrong
+ * target. Tap coordinates in the timeline are always correct; only the label can be wrong, and
+ * only during such an animation. Not fixed on purpose: the only reliable fix is hit-testing
+ * against the current transform matrix every frame, which outweighs the cost of the defect.
  */
 @Composable
 public fun Modifier.snapbugTap(id: String, role: String? = null): Modifier {

@@ -27,11 +27,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * [LiteRuntime] wiring: the 20 MB default is scaled down to [CAP_BYTES] / [PACKAGE_PAYLOAD_BYTES]
- * here (three real ~8 MB packages would make this test slow) — the eviction semantics under
- * test (oldest `pending` first, `sending` never evicted) do not depend on the absolute scale.
- */
+/** The 20 MB cap is scaled down to [CAP_BYTES] to keep the test fast; eviction semantics do not
+ *  depend on the absolute scale. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiteRuntimeTest {
 
@@ -40,9 +37,7 @@ class LiteRuntimeTest {
     @AfterTest
     fun cleanup() = deleteRecursively(dir)
 
-    /** Same StandardTestDispatcher-on-testScheduler trick as `ReportQueueTest`: `ReportStore`
-     *  does its IO on its own dispatcher, and virtual time only advances what sits on the
-     *  scheduler the test itself drives. */
+    /** `ReportStore` does IO on its own dispatcher; virtual time only advances the test scheduler. */
     private fun TestScope.store(): ReportStore = ReportStore(dir, io = StandardTestDispatcher(testScheduler))
 
     private class RecordingTransport(var outcome: (String) -> DeliveryOutcome = { DeliveryOutcome.Delivered("t-$it") }) : PackageTransport {
@@ -71,7 +66,6 @@ class LiteRuntimeTest {
         runtime.submit(writtenPackage(store, "r3", createdAt = 3))
         advanceUntilIdle()
 
-        // r1 is the oldest pending and alone would push the backlog over CAP_BYTES — evicted.
         assertEquals(listOf("r2", "r3"), store.pendingOldestFirst())
         assertEquals(null, store.state("r1"))
         assertEquals(ReportStatus.PENDING, store.state("r2")?.status)
@@ -85,25 +79,18 @@ class LiteRuntimeTest {
         val queue = ReportQueue(store, transport)
         val runtime = LiteRuntime(store, queue, this, capBytes = CAP_BYTES)
         val connected = MutableStateFlow(false)
-        // start() keeps a collector on `connected` (and one sweeping on `stateChanges`) running
-        // until cancelled — same pattern as ReportQueueTest's `launchIn` tests: hold the Job and
-        // cancel it before the test ends.
         val job = runtime.start(connected)
 
         runtime.submit(writtenPackage(store, "r1", createdAt = 1))
         runtime.submit(writtenPackage(store, "r2", createdAt = 2))
         runtime.submit(writtenPackage(store, "r3", createdAt = 3))
         advanceUntilIdle()
-        // Not connected yet — nothing should have gone out despite onReportAdded() firing.
         assertEquals(emptyList(), transport.calls)
 
         connected.value = true
         advanceUntilIdle()
 
         assertEquals(listOf("r2", "r3"), transport.calls)
-        // Delivered: lite has no report list to show a SENT entry in, so sweep() removes it
-        // right after the queue records the outcome — the store ends up completely empty,
-        // not just "no pending left".
         assertEquals(emptyList(), store.pendingOldestFirst())
         assertEquals(emptyList(), store.list().reports)
         job.cancel()
@@ -116,8 +103,6 @@ class LiteRuntimeTest {
         val warnings = mutableListOf<String>()
         val runtime = LiteRuntime(store, ReportQueue(store, transport), this, capBytes = CAP_BYTES, log = { warnings += it })
 
-        // A single package bigger than the whole cap: nothing to evict it down to size, but
-        // it must still end up in the store rather than being silently discarded.
         runtime.submit(writtenPackage(store, "huge", createdAt = 1, payloadBytes = (CAP_BYTES * 2).toInt()))
 
         assertTrue(store.pendingOldestFirst().contains("huge"))
@@ -137,7 +122,6 @@ class LiteRuntimeTest {
         runtime.submit(writtenPackage(store, "r3", createdAt = 3))
         advanceUntilIdle()
 
-        // r1 (oldest, but sending) survives; r2 (next-oldest pending) is evicted instead.
         assertEquals(ReportStatus.SENDING, store.state("r1")?.status)
         assertEquals(null, store.state("r2"))
         assertEquals(ReportStatus.PENDING, store.state("r3")?.status)
@@ -150,8 +134,6 @@ class LiteRuntimeTest {
         val warnings = mutableListOf<String>()
         val runtime = LiteRuntime(store, ReportQueue(store, transport), this, capBytes = CAP_BYTES, log = { warnings += it })
 
-        // A fake package bigger than LiteRuntime.MAX_PACKAGE_BYTES on its own, independent of
-        // the much smaller test-scaled CAP_BYTES eviction cap above.
         val huge = writtenPackage(
             store,
             "too-big",
@@ -169,8 +151,6 @@ class LiteRuntimeTest {
             warnings.any { "too-big" in it },
             "expected a warning naming the dropped reportId, got: $warnings",
         )
-        // The package file LiteReportWriter already wrote to the store directory before
-        // submit() ran must not be left orphaned on disk.
         assertEquals(false, SystemFileSystem.exists(huge.path))
     }
 
@@ -188,8 +168,6 @@ class LiteRuntimeTest {
         connected.value = true
         advanceUntilIdle()
 
-        // Lite has no "Send again" button and no report list: a rejected report is removed
-        // from the store right after the queue records the rejection, not kept pending forever.
         assertEquals(null, store.state("r1"))
         assertEquals(emptyList(), store.pendingOldestFirst())
         assertEquals(listOf("r1"), transport.calls)
@@ -198,8 +176,6 @@ class LiteRuntimeTest {
             "expected a warning naming the reportId and the rejection reason, got: $warnings",
         )
 
-        // Reconnecting must not re-send a report the desktop/inbox rejected outright — there
-        // is nothing left in the store to retry.
         connected.value = false
         advanceUntilIdle()
         connected.value = true
@@ -222,8 +198,6 @@ class LiteRuntimeTest {
         connected.value = true
         advanceUntilIdle()
 
-        // Unlike Delivered/Rejected, a transient Failed must survive sweeping — ReportQueue
-        // itself is responsible for retrying it on the next connection.
         val state = store.state("r1")!!
         assertEquals(ReportStatus.PENDING, state.status)
         assertTrue(!state.rejected)
@@ -243,7 +217,7 @@ class LiteRuntimeTest {
 
         val pkg = writtenPackage(store, "dup", createdAt = 1)
         runtime.submit(pkg)
-        runtime.submit(pkg) // duplicate reportId — must be a no-op, not a second add/eviction pass
+        runtime.submit(pkg) // same reportId: must be a no-op
         advanceUntilIdle()
         assertEquals(1, store.list().reports.count { it.reportId == "dup" }, "exactly one stored package for \"dup\"")
 
@@ -257,8 +231,6 @@ class LiteRuntimeTest {
     @Test
     fun `start sweeps a SENT or rejected leftover from a previous process`() = runTest {
         val store = store().apply { open() }
-        // Simulate what a previous process left behind: one delivered, one rejected, and one
-        // ordinary pending report that must NOT be touched by the leftover sweep.
         store.add(writtenPackage(store, "sent-leftover", createdAt = 1))
         store.markSending("sent-leftover"); store.markSent("sent-leftover")
         store.add(writtenPackage(store, "rejected-leftover", createdAt = 2))
@@ -281,15 +253,9 @@ class LiteRuntimeTest {
         val store = store().apply { open() }
         val warnings = mutableListOf<String>()
 
-        // Seed a SENT leftover whose underlying file can never actually be deleted: a real I/O
-        // failure (java.io.File.delete() returns false for a non-empty directory — see
-        // kotlinx-io-core's FileSystemJvm.delete()), not a test double — ReportStore's
-        // FileSystem (kotlinx.io.files.FileSystem) is a `sealed interface`, so it cannot be
-        // faked/subclassed from outside kotlinx-io's own module, and ReportStore itself is a
-        // final class. `createdAt = 1` (oldest) matters: `store.list()` sorts newest-first, so
-        // this poisoned entry is always the LAST one `sweep()` visits — a later, healthy report
-        // always gets processed (and deleted) before the exception from this one aborts the
-        // rest of that sweep pass.
+        // A SENT leftover that cannot be deleted (a non-empty directory in its place): kotlinx-io's
+        // FileSystem is sealed, so a real I/O failure is the only way to make the sweep throw.
+        // Oldest on purpose: `store.list()` is newest-first, so healthy reports are swept first.
         val poisoned = writtenPackage(store, "poisoned", createdAt = 1)
         store.add(poisoned)
         store.markSending("poisoned"); store.markSent("poisoned")
@@ -305,12 +271,9 @@ class LiteRuntimeTest {
         val job = runtime.start(connected)
         advanceUntilIdle()
 
-        // The very first sweep (on start(), from stateChanges' initial value) hit the poisoned
-        // leftover and failed — logged via `safeSweep`'s catch, not thrown through the collector.
         assertTrue(warnings.isNotEmpty(), "a failing sweep must be logged, not silently swallowed")
         assertTrue(job.isActive, "a sweep failure must not cancel the delivery job")
 
-        // Delivery must keep working after that failure, exactly like any other report.
         runtime.submit(writtenPackage(store, "good", createdAt = 1_000))
         connected.value = true
         advanceUntilIdle()

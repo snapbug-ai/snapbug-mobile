@@ -11,25 +11,18 @@ import io.snapbug.reportcore.selectSampleTimestampNanos
 import io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk
 
 /**
- * Акселерометр через [SensorManager]. Разрешения не требует: они нужны только
- * для частот выше 200 Гц (`HIGH_SAMPLING_RATE_SENSORS`), а мы берём
- * [SensorManager.SENSOR_DELAY_GAME] — 20 000 мкс, то есть 50 Гц.
- * [SensorManager.SENSOR_DELAY_UI] (66 667 мкс, ≈15 Гц) для детекции тряски мало:
- * рука трясётся с частотой 3–6 Гц и меняет направление каждые 80–160 мс, а на
- * 15 Гц на такую половину цикла приходится один-два сэмпла — детектор видит
- * случайную точку на склоне вместо экстремума и систематически недооценивает
- * магнитуду пика. 50 Гц ловит экстремум надёжно и всё ещё не греет батарею.
+ * Accelerometer via [SensorManager]. Needs no permission: one is required only for rates above
+ * 200 Hz (`HIGH_SAMPLING_RATE_SENSORS`), and we use [SensorManager.SENSOR_DELAY_GAME] (50 Hz).
+ * [SensorManager.SENSOR_DELAY_UI] (≈15 Hz) is too slow for shake detection: a hand shakes at
+ * 3–6 Hz and changes direction every 80–160 ms, so at 15 Hz a half cycle gets one or two samples
+ * and the detector systematically underestimates the peak magnitude.
  *
- * Метка времени предпочитает `SensorEvent.timestamp` (см. [selectSampleTimestampNanos]),
- * а не [SystemClock.elapsedRealtimeNanos] в момент колбэка: последний берётся на
- * ДОСТАВКЕ, а не на сэмпле. [SensorManager.registerListener] здесь вызывается БЕЗ
- * [android.os.Handler] — трёхаргументная перегрузка доставляет колбэк на main Looper, а
- * не на отдельный поток сенсора, и main-поток может застрять (jank, GC, всплеск
- * рекомпозиции) на десятки миллисекунд между сэмплами — тогда несколько сэмплов 50 Гц
- * достаются очереди Looper'а разом, и метка "сейчас" на доставке склеивает
- * реально ~150 мс друг от друга пики в единицы микросекунд, а
- * [ShakeAlgorithm.MIN_PEAK_GAP_MS] отбрасывает второй как повтор первого. `onShake`
- * тем не менее обязан оставаться безопасным для вызова с main-потока и не блокировать его.
+ * The timestamp prefers `SensorEvent.timestamp` (see [selectSampleTimestampNanos]) over
+ * [SystemClock.elapsedRealtimeNanos] at callback time, which is taken at delivery, not at
+ * sampling. Without a Handler, [SensorManager.registerListener] delivers on the main Looper; when
+ * the main thread stalls, several samples arrive at once, and delivery-time stamps would collapse
+ * peaks ~150 ms apart so [ShakeAlgorithm.MIN_PEAK_GAP_MS] drops the second one. `onShake` must
+ * stay safe to call from the main thread and must not block it.
  */
 internal actual class ShakeMonitor actual constructor(
     private val algorithm: ShakeAlgorithm,
@@ -42,13 +35,9 @@ internal actual class ShakeMonitor actual constructor(
     private var listener: SensorEventListener? = null
 
     /**
-     * [SensorManager], на котором сейчас зарегистрирован [listener] — тот же
-     * инстанс, на котором [stop] обязан вызвать [SensorManager.unregisterListener].
-     * [sensorManager] — вычисляемое свойство, каждый раз заново резолвящее
-     * [SnapbugDebugFeedbackSdk.currentAppContext]: полагаться, что оно к моменту
-     * [stop] вернёт тот же менеджер, нельзя — если контекст SDK когда-нибудь
-     * очистится между [start] и [stop], отписка молча не произойдёт и подписка
-     * останется висеть.
+     * The [SensorManager] [listener] is registered on, kept so [stop] unregisters from the same
+     * instance: [sensorManager] re-resolves the SDK context every time, and if that context is
+     * cleared between [start] and [stop] the unregister would silently not happen.
      */
     private var activeManager: SensorManager? = null
 

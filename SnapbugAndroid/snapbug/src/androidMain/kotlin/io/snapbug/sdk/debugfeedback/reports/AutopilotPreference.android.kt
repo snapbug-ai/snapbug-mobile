@@ -5,7 +5,7 @@ import io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk
 
 internal actual fun createAutopilotPreference(): AutopilotPreference = AndroidAutopilotPreference()
 
-/** Контекст — на каждый вызов, как у `AndroidShakePreference`: при создании его может ещё не быть. */
+/** Context is passed per call, like in `AndroidShakePreference`: it may not exist yet at construction. */
 private class AndroidAutopilotPreference : AutopilotPreference {
     private val fallback = InMemoryAutopilotPreference()
 

@@ -14,17 +14,16 @@ import io.snapbug.tokens.SnapbugColors
 import androidx.compose.ui.graphics.toArgb
 
 /**
- * SDK concrete implementation of [BaseBubbleService].
+ * SDK implementation of [BaseBubbleService].
  *
- * Uses Activity-based screenshot capture (PixelCopy) and delegates video
- * recording to [RecorderActivity]/[RecordingSession]. A tap on the bubble opens the report
- * sheet ([AnnotationActivity]) over the fresh screenshot; a tap while recording stops the
- * recording and [RecorderActivity] shows the same sheet with the video (SNA-268).
+ * Uses Activity-based screenshot capture (PixelCopy) and delegates video recording to
+ * [RecorderActivity]/[RecordingSession]. A tap on the bubble opens the report sheet
+ * ([AnnotationActivity]) over a fresh screenshot; a tap while recording stops the recording and
+ * [RecorderActivity] shows the same sheet with the video.
  *
- * SNA-271: by default the bubble is drawn only while recording
- * ([SnapbugDebugFeedbackSdk.alwaysShowBubble] keeps it up always). The service still runs for
- * the notification — its Screenshot / Record / Issues / Connect buttons open screens through
- * [SnapbugShortcutActivity], not through the service (see [notificationActionIntent]).
+ * By default the bubble is drawn only while recording ([SnapbugDebugFeedbackSdk.alwaysShowBubble]
+ * keeps it up always). The service still runs for the notification, whose buttons open screens
+ * through [SnapbugShortcutActivity] (see [notificationActionIntent]).
  *
  * Start / stop via the [Companion] helpers:
  * ```
@@ -46,22 +45,23 @@ internal class FloatingBubbleService : BaseBubbleService() {
 
     override fun createConfig() = BubbleServiceConfig(
         channelId = CHANNEL_ID,
+        legacyChannelId = LEGACY_CHANNEL_ID,
         notificationId = NOTIFICATION_ID,
         notificationTitle = Strings.bubbleNotificationTitle,
         notificationText = Strings.bubbleNotificationText,
         notificationIcon = android.R.drawable.ic_dialog_info,
-        bubbleIdleColor = SnapbugColors.primaryContainer.toArgb(), // bright end of idle gradient
-        bubbleIdleEmoji = "🐞", // legacy default; idle glyph is now Canvas-drawn
+        bubbleIdleColor = SnapbugColors.primaryContainer.toArgb(),
+        bubbleIdleEmoji = "🐞",
     )
 
     override val alwaysShowBubble: Boolean get() = SnapbugDebugFeedbackSdk.bubbleShownAtRest()
 
     /**
-     * Кнопки, открывающие экран, — через [SnapbugShortcutActivity]: с Android 12 сервис, запущенный
-     * уведомлением, экран открыть не может, если приложению нельзя рисовать поверх окон (а по
-     * умолчанию это разрешение больше не нужно). «Стоп» записи — сразу экран записи
-     * ([RecorderActivity.stopIntent]): из сервиса экран шторки видео при приложении в фоне не
-     * открылся бы, а запись шла бы дальше.
+     * Buttons that open a screen go through [SnapbugShortcutActivity]: since Android 12 a service
+     * started by a notification can't open a screen unless the app may draw over other apps.
+     * Recording "Stop" goes straight to the recording screen ([RecorderActivity.stopIntent]): from
+     * the service the video sheet would not open with the app in the background, and the recording
+     * would keep going.
      */
     override fun notificationActionIntent(action: String): PendingIntent {
         if (action == ACTION_NOTIFICATION_RECORD && isRecording) {
@@ -88,8 +88,8 @@ internal class FloatingBubbleService : BaseBubbleService() {
     }
 
     /**
-     * Тап по уведомлению — то же, что кнопка «Скриншот»: снимок → шторка (Samsung прячет 4-ю и 5-ю
-     * кнопки). Во время записи — «Стоп»: снимок посреди записи всё равно не делается.
+     * Tapping the notification acts as the "Screenshot" button (Samsung hides the 4th and 5th
+     * buttons); while recording, as "Stop".
      */
     override fun notificationContentIntent(): PendingIntent =
         notificationActionIntent(if (isRecording) ACTION_NOTIFICATION_RECORD else ACTION_NOTIFICATION_SCREENSHOT)
@@ -101,13 +101,27 @@ internal class FloatingBubbleService : BaseBubbleService() {
     override fun onScreenshotCaptured(result: ScreenshotResult) {
         when (result) {
             is ScreenshotResult.FilePath -> {
-                // Шторка отчёта над приложением; редактор разметки — по тапу на превью.
                 AnnotationActivity.launch(this, result.taskId, result.path)
             }
             is ScreenshotResult.Bytes -> {
                 Toast.makeText(this, Strings.screenshotCaptured, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != ACTION_OPEN_CHOOSER) return super.onStartCommand(intent, flags, startId)
+        // Not while recording: the chooser would cover the bubble that stops it and end up in the video.
+        if (!isRecording) {
+            captureScreen { result ->
+                when (result) {
+                    is ScreenshotResult.FilePath -> ShakeChooserActivity.launch(this, result.taskId, result.path)
+                    null -> Toast.makeText(this, Strings.screenshotFailed, Toast.LENGTH_SHORT).show()
+                    else -> onScreenshotCaptured(result)
+                }
+            }
+        }
+        return START_STICKY
     }
 
     override fun onRecordingCompleted(videoPath: String) {
@@ -119,26 +133,27 @@ internal class FloatingBubbleService : BaseBubbleService() {
 
     override fun stopRecording() {
         if (!isRecording) return
-        // Записи на самом деле нет (процесс пересоздан, согласие ещё не дано): ждать
-        // подтверждения стопа не от кого — пузырь сразу в покой.
+        // There is no recording actually (process recreated, consent not given yet): nothing will
+        // confirm the stop, so the bubble goes idle right away.
         val capturing = RecordingSession.currentRecorder() != null
         super.stopRecording()
-        // Иначе UI сбрасывается только по RecordingEvent.Stopped из RecordingSession: раньше
-        // пузырь и уведомление объявляли «записи нет» сразу, даже когда экран стопа не
-        // открылся (запуск из фона заблокирован) и запись продолжалась.
+        // Otherwise the UI resets only on RecordingEvent.Stopped: announcing "no recording" right
+        // away is wrong when the stop screen didn't open (background launch blocked) and the
+        // recording continues.
         if (!capturing) onRecordingStopped()
     }
 
     // ── Companion ───────────────────────────────────────────────────────
 
     companion object {
-        private const val CHANNEL_ID = "snapbug_debug_feedback_overlay"
+        private const val CHANNEL_ID = "snapbug_overlay_quiet"
+        private const val LEGACY_CHANNEL_ID = "snapbug_debug_feedback_overlay"
         private const val NOTIFICATION_ID = 9375
         private const val STOP_REQUEST_CODE = 9376
 
         /**
-         * Идёт ли захват экрана прямо сейчас. Шейк во время записи ничего не делает: шторка
-         * закрыла бы пузырь-«Стоп» и сама попала бы в видео (iOS так и делает).
+         * Whether screen capture is running right now. A shake while recording does nothing: the
+         * sheet would cover the "Stop" bubble and end up in the video itself.
          */
         fun isCapturing(): Boolean = RecordingSession.currentRecorder() != null
 
@@ -177,9 +192,23 @@ internal class FloatingBubbleService : BaseBubbleService() {
             }
         }
 
+        /** Shake: screenshot first, then the chooser ([ShakeChooserActivity]) instead of the sheet. */
+        fun openChooser(context: Context) {
+            val intent = Intent(context, FloatingBubbleService::class.java).apply {
+                action = ACTION_OPEN_CHOOSER
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        private const val ACTION_OPEN_CHOOSER = "io.snapbug.sdk.OPEN_SHAKE_CHOOSER"
+
         /**
-         * «Записать видео» в шторке отчёта: запись ведёт пузырь (красный, с таймером, тап —
-         * стоп). Шторка открывается только из запущенного сервиса, так что он уже работает.
+         * "Record video" in the report sheet. The sheet opens only from a running service, so the
+         * service is already running.
          */
         fun startRecording(context: Context) {
             val intent = Intent(context, FloatingBubbleService::class.java).apply {
@@ -191,9 +220,9 @@ internal class FloatingBubbleService : BaseBubbleService() {
         @Volatile private var running = false
 
         /**
-         * Согласие на запись отклонено: пузырь уже стал красным (он переходит в запись до
-         * диалога), его нужно вернуть. Только живому сервису — в режиме FAB его нет, и
-         * запускать его ради этого нельзя.
+         * Recording consent was denied: the bubble has already turned red (it enters recording before
+         * the dialog) and must be reverted. Only for a live service — in FAB mode there isn't one,
+         * and it must not be started just for this.
          */
         fun recordingCancelled(context: Context) {
             if (!running) return

@@ -28,7 +28,7 @@ class MarkBadgeRenderTest {
     fun `rect gets a filled numbered badge on its top-left corner`() {
         val out = renderAnnotations(whitePng(1000), listOf(Annotation.Rect(300f, 300f, 400f, 400f)))!!
         val img = ImageIO.read(ByteArrayInputStream(out))
-        // Внутри рамки у угла, но мимо цифры: без кружка там белый фон.
+        // Inside the rect near the corner but off the digit: without a badge it would be white.
         assertTrue(isReddish(img.getRGB(300 + 14, 300 + 14)), "badge fill expected inside the corner")
     }
 

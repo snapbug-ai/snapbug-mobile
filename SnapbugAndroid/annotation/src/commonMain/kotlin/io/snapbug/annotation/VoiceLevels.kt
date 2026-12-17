@@ -3,9 +3,9 @@ package io.snapbug.annotation
 import kotlin.math.log10
 
 /**
- * The live voice meter (SNA-272): a row of [VOICE_METER_BARS] thin bars under «● Recording 0:07»,
- * as on the landing's voice-note sheet, but driven by the real microphone. The pure part lives here
- * so Android (`MediaRecorder.getMaxAmplitude`) and iOS (`AVAudioRecorder.averagePower`) share it.
+ * The live voice meter: a row of [VOICE_METER_BARS] thin bars under «● Recording 0:07», driven by
+ * the microphone. The pure part lives here so Android (`MediaRecorder.getMaxAmplitude`) and iOS
+ * (`AVAudioRecorder.averagePower`) share it.
  */
 const val VOICE_METER_BARS: Int = 26
 

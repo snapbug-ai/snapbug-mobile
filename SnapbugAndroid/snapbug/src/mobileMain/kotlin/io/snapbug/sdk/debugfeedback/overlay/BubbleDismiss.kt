@@ -1,24 +1,21 @@
 package io.snapbug.sdk.debugfeedback.overlay
 
 /**
- * Крестик-мишень внизу экрана, пока пузырь тащат (SNA-268, вместо пункта меню «Закрыть»): общая
- * геометрия Android (`DismissTargetView`, dp) и iOS (`OverlayWindow`, pt).
+ * Dismiss target at the bottom of the screen while the bubble is dragged: shared geometry for
+ * Android (`DismissTargetView`, dp) and iOS (`OverlayWindow`, pt).
  */
 internal object BubbleDismissGeometry {
-    /** Сторона окна мишени. */
     const val SIZE = 72
 
-    /** Отступ мишени от нижнего края экрана. */
     const val BOTTOM_MARGIN = 56
 
-    /** Радиус захвата вокруг центра мишени (см. [isOverDismissTarget]). */
     const val CAPTURE_RADIUS = 64
 }
 
 /**
- * Над крестиком ли пузырь: центр пузыря ([bubbleCenterX], [bubbleCenterY]) не дальше
- * [captureRadius] от центра крестика. Радиус захвата больше самого крестика — палец закрывает
- * мишень, попадать в неё пиксель в пиксель не нужно.
+ * Whether the bubble is over the dismiss target: its center ([bubbleCenterX], [bubbleCenterY]) is
+ * within [captureRadius] of the target center. The radius is larger than the target itself: the
+ * finger covers it, so pixel-perfect aim isn't required.
  */
 internal fun isOverDismissTarget(
     bubbleCenterX: Float,

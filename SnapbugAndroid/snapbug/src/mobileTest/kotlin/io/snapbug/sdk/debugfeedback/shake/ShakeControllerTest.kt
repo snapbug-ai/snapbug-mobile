@@ -8,16 +8,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Контроллер — единственное место, где сходятся три условия: конфиг хоста,
- * персистентный тоггл и foreground-состояние. Монитор подменяется фабрикой,
- * поэтому тест не трогает ни сенсор, ни платформу.
+ * The controller is where three conditions meet: host config, the persisted toggle and foreground
+ * state. The monitor comes from a factory, so the test touches neither the sensor nor the platform.
  */
 class ShakeControllerTest {
 
     /**
-     * Счётчик start/stop вместо настоящего монитора. Реальный [ShakeMonitor]
-     * заменить нельзя (это expect-класс), поэтому контроллер принимает фабрику,
-     * а тест считает вызовы через обёртку над состоянием.
+     * Start/stop counter instead of a real monitor. [ShakeMonitor] is an expect class and can't be
+     * substituted, so the controller takes a factory and the test counts calls through a wrapper.
      */
     private class Recorder {
         var starts = 0
@@ -37,22 +35,20 @@ class ShakeControllerTest {
     )
 
     /**
-     * Guard'ы повторяют настоящий [ShakeMonitor] (`if (listener != null) return` на
-     * Android, `if (running) return` на iOS): идемпотентность — свойство монитора,
-     * а не контроллера, и фейк без неё врал бы о числе стартов.
+     * The guards mirror the real [ShakeMonitor] (`if (listener != null) return` on Android,
+     * `if (running) return` on iOS): idempotency is a property of the monitor, not the controller,
+     * and a fake without it would lie about the number of starts.
      *
-     * ВАЖНО: флаг [started] — на ЭКЗЕМПЛЯР, а не на общий [Recorder]. У настоящего
-     * монитора идемпотентность тоже на экземпляр (`listener` — поле объекта), и
-     * именно это делает тест `repeated foreground does not stack starts` живым:
-     * если общий Recorder решает, стартовать ли, то при пропавшем кэшировании в
-     * `ensureMonitor()` каждый НОВЫЙ фейк увидит `running == true` от предыдущего,
-     * тихо ничего не сделает, `starts` останется 1 — и тест пройдёт, скрыв утечку
-     * зарегистрированного слушателя сенсора на каждый `onHostForeground()`.
+     * IMPORTANT: [started] is per INSTANCE, not on the shared [Recorder], just like the real
+     * monitor. That's what keeps `repeated foreground does not stack starts` meaningful: if the
+     * shared Recorder decided, then with caching broken in `ensureMonitor()` each NEW fake would see
+     * `running == true` from the previous one, do nothing, `starts` would stay 1, and the test would
+     * pass while hiding a sensor listener leak on every `onHostForeground()`.
      */
     private class FakeShakeMonitor(
         private val recorder: Recorder,
-        /** Что фабрика фактически передала — используется тестами, проверяющими
-         * сквозной путь конфиг -> алгоритм -> действие, не только start/stop. */
+        /** What the factory actually passed; used by tests of the end-to-end config -> algorithm ->
+         * action path, not just start/stop. */
         val algorithm: ShakeAlgorithm,
         val onShake: () -> Unit,
     ) : ShakeMonitorHandle {
@@ -71,11 +67,10 @@ class ShakeControllerTest {
     }
 
     /**
-     * Скармливает алгоритму синтетическую тряску заданной магнитуды: settle (даёт
-     * low-pass фильтру сойтись на гравитации), затем два чередующихся пика. Только
-     * для проверки, что сконфигурированная чувствительность действительно долетела
-     * до алгоритма, построенного фабрикой контроллера — калибровка порогов уже
-     * покрыта ShakeAlgorithmTest, здесь она не переиспытывается.
+     * Feeds the algorithm a synthetic shake of the given magnitude: a settle phase (lets the
+     * low-pass filter converge on gravity), then two alternating peaks. Only checks that the
+     * configured sensitivity reached the algorithm built by the controller's factory; threshold
+     * calibration is covered by ShakeAlgorithmTest.
      */
     private fun feedShake(algorithm: ShakeAlgorithm, magnitudeG: Double): Boolean {
         val gravity = 9.81
@@ -216,17 +211,17 @@ class ShakeControllerTest {
         controller.configure(
             enabledConfig.copy(shakeSensitivity = ShakeSensitivity.HIGH),
         ) {}
-        // Старый монитор остановлен, новый поднят — порог задаётся конструктором
-        // алгоритма, менять его на живом инстансе мы не даём.
+        // Old monitor stopped, new one started: the threshold is set by the algorithm's
+        // constructor and can't be changed on a live instance.
         assertEquals(1, recorder.stops)
         assertEquals(2, recorder.starts)
     }
 
     @Test
     fun `reconfiguring with the same shake setup keeps the running monitor`() {
-        // Android-хост зовёт Snapbug.start() из onCreate, и поворот, вызванный самой
-        // тряской, приводит сюда повторный configure посреди жеста. Конфиг при этом
-        // НЕ равен прежнему: хост заново создаёт лямбду screenNameProvider.
+        // An Android host calls Snapbug.start() from onCreate, so a rotation caused by the shake
+        // itself triggers a repeated configure mid-gesture. The config is NOT equal to the previous
+        // one: the host recreates the screenNameProvider lambda.
         val recorder = Recorder()
         val created = mutableListOf<FakeShakeMonitor>()
         val controller = controller(recorder, onMonitorCreated = { created += it })
@@ -253,8 +248,8 @@ class ShakeControllerTest {
         for (i in 0..40) {
             algorithm.feed(x = 0.0, y = 0.0, z = gravity, timestampNanos = i * 16L * msToNanos)
         }
-        // Первый пик до поворота, второй — после повторного configure. HIGH требует
-        // двух пиков в секунде: сработать можно, только если буфер пережил configure.
+        // First peak before the rotation, second after the repeated configure. HIGH needs two
+        // peaks within a second: it can only fire if the buffer survived configure.
         assertFalse(algorithm.feed(x = 2.0 * gravity, y = 0.0, z = gravity, timestampNanos = 700L * msToNanos))
 
         controller.configure(enabledConfig.copy(shakeSensitivity = ShakeSensitivity.HIGH)) {}
@@ -265,8 +260,8 @@ class ShakeControllerTest {
 
     @Test
     fun `a kept monitor calls the action from the latest configure`() {
-        // Действие держит текущую Activity хоста; после поворота старое указывало бы
-        // на уничтоженную.
+        // The action holds the host's current Activity; after a rotation the old one would point
+        // at a destroyed Activity.
         val recorder = Recorder()
         var created: FakeShakeMonitor? = null
         val controller = controller(recorder, onMonitorCreated = { created = it })

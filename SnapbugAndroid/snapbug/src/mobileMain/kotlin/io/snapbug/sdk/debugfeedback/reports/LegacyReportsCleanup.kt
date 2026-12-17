@@ -15,50 +15,48 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * Где лежат отчёты старого пути (до пакетов `.snapbug`) и как их можно убирать.
+ * Where reports of the old path (before `.snapbug` packages) live and how they can be removed.
  */
 internal sealed interface LegacyReportsLocation {
     val dir: Path
 
     /**
-     * Каталог целиком принадлежит Snapbug (Android `filesDir/snapbug_issues`) — удаляется
-     * рекурсивно.
+     * The directory belongs entirely to Snapbug (Android `filesDir/snapbug_issues`) and is deleted
+     * recursively.
      */
     data class WholeDir(override val dir: Path) : LegacyReportsLocation
 
     /**
-     * Каталог с общим именем в чужом месте (iOS `Documents/bug_reports`: `Documents`
-     * принадлежит хозяину, виден в «Файлах», бэкапится). Удаляется только то, что перечислено
-     * в `index.json` старого хранилища, затем сам индекс, затем каталог — если опустел.
-     * Индекс не разбирается по старой схеме — не трогается ничего.
+     * A generically named directory in someone else's place (iOS `Documents/bug_reports`:
+     * `Documents` belongs to the host, is visible in Files and backed up). Only what's listed in the
+     * old store's `index.json` is deleted, then the index, then the directory if empty. If the index
+     * doesn't parse with the old schema, nothing is touched.
      */
     data class IndexedStore(override val dir: Path) : LegacyReportsLocation
 }
 
 /**
- * Каталог старых отчётов этой платформы. `null` — путь сейчас не вычислить (Android: не
- * вызван `initFileSystem`). Платформа только называет путь и стратегию, удаляет
- * [LegacyReportsCleanup].
+ * This platform's old reports directory. `null` if the path can't be computed now (Android:
+ * `initFileSystem` not called). The platform only names the path and strategy; [LegacyReportsCleanup]
+ * does the deleting.
  */
 internal expect fun legacyReportsLocation(): LegacyReportsLocation?
 
 /**
- * Является ли запись символической ссылкой (саму ссылку, не цель). kotlinx-io `FileMetadata`
- * ссылки не различает, а спускаться по ссылке при рекурсивном удалении нельзя: так можно
- * стереть чужой каталог, на который она указывает.
+ * Whether the entry is a symbolic link (the link itself, not its target). kotlinx-io `FileMetadata`
+ * doesn't distinguish links, and following one during recursive delete could wipe someone else's
+ * directory it points to.
  */
 internal expect fun isSymlink(path: Path): Boolean
 
 /**
- * Одноразовая уборка брошенного каталога старых отчётов (`index.json`, скриншоты, видео).
- * Старый путь удалён в плане 4: этот каталог больше никто не читает и не чистит, без уборки
- * он навсегда занимал бы место у приложения-хозяина.
+ * One-time cleanup of the abandoned old reports directory (`index.json`, screenshots, video).
+ * Nothing reads or cleans that directory anymore; without this it would take up the host app's
+ * space forever. Temporary: remove once old installs are gone.
  *
- * Временная мера: убрать эту чистку через пару релизов, когда старых установок не останется.
- *
- * Запускается из [ReportsRuntime.start], то есть при `init`/`start` и при `updateConfig`
- * с включённым SDK (RecorderApp включает SDK только через `updateConfig`), — один раз на
- * процесс, на фоне. Ошибки в лог, наружу не выходят; лог — только если что-то удалено.
+ * Runs from [ReportsRuntime.start], i.e. on `init`/`start` and on `updateConfig` with the SDK
+ * enabled — once per process, in the background. Errors are logged and never escape; it logs only
+ * if something was deleted.
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal object LegacyReportsCleanup {
@@ -71,8 +69,8 @@ internal object LegacyReportsCleanup {
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
-     * Запись индекса старого хранилища (схема `BugReport`): `id`, `type`, `createdAt`
-     * обязательны, имена файлов — те, что хранилище писало рядом с индексом.
+     * An entry of the old store's index (`BugReport` schema): `id`, `type`, `createdAt` are
+     * required; file names are those the store wrote next to the index.
      */
     @Serializable
     private class LegacyIndexEntry(
@@ -94,7 +92,7 @@ internal object LegacyReportsCleanup {
         isLink: (Path) -> Boolean = ::isSymlink,
     ) {
         if (done.load() != 0) return
-        // Путь не вычислить (Android без initFileSystem) — попытка не расходуется.
+        // Can't compute the path (Android without initFileSystem): the attempt isn't used up.
         val target = runCatching { location() }.getOrNull() ?: return
         if (!done.compareAndSet(0, 1)) return
         scope.launch {
@@ -108,14 +106,14 @@ internal object LegacyReportsCleanup {
         }
     }
 
-    /** Только для тестов: снова разрешить [runOnce] в этом процессе. */
+    /** Tests only: allow [runOnce] again in this process. */
     internal fun resetForTest() {
         done.store(0)
     }
 
     /**
-     * Рекурсивно удаляет [path]; возвращает число удалённых записей (файлов и каталогов).
-     * По символическим ссылкам не спускается: ссылка удаляется как файл, её цель не трогается.
+     * Recursively deletes [path]; returns the number of deleted entries (files and directories).
+     * Doesn't follow symbolic links: a link is deleted as a file, its target is left alone.
      */
     internal fun deleteTree(fs: FileSystem, path: Path, isLink: (Path) -> Boolean = ::isSymlink): Int {
         val link = isLink(path)
@@ -128,11 +126,10 @@ internal object LegacyReportsCleanup {
     }
 
     /**
-     * Удаляет из [dir] только файлы, перечисленные в `index.json` старого хранилища, затем сам
-     * индекс, затем каталог, если он опустел. Индекса нет, он ссылка или не разбирается как
-     * массив записей старой схемы — не удаляется ничего. Имена из индекса принимаются только
-     * как простые имена файлов внутри [dir] (без `/`, `\`, `.`, `..`); каталоги по ним не
-     * удаляются. Возвращает число удалённых записей.
+     * Deletes from [dir] only the files listed in the old store's `index.json`, then the index, then
+     * the directory if it's empty. No index, a link, or not an array of old-schema entries — nothing
+     * is deleted. Index names are accepted only as plain file names inside [dir] (no `/`, `\`, `.`,
+     * `..`); directories are never deleted by them. Returns the number of deleted entries.
      */
     internal fun deleteIndexedStore(fs: FileSystem, dir: Path, isLink: (Path) -> Boolean = ::isSymlink): Int {
         if (isLink(dir)) return 0
@@ -155,7 +152,7 @@ internal object LegacyReportsCleanup {
                 val file = Path(dir, name)
                 val link = isLink(file)
                 val meta = fs.metadataOrNull(file)
-                // Ссылку удаляем как файл; каталог с таким именем — не наш, не трогаем.
+                // A link is deleted as a file; a directory with that name isn't ours, leave it.
                 if (link || meta?.isRegularFile == true) {
                     fs.delete(file, mustExist = false)
                     count++

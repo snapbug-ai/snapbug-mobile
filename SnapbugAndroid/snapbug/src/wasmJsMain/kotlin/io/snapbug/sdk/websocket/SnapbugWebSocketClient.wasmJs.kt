@@ -130,10 +130,10 @@ internal class SnapbugWebSocketClientWasmJs : SnapbugWebSocketClient {
         }
     }
 
-    /** Пакеты из браузерного SDK не отправляются: очередь пакетных кадров всегда пуста. */
+    /** The browser SDK never sends packages: the package frame queue is always empty. */
     override fun queuedBytes(): Long = 0L
 
-    /** Пакеты из браузерного SDK не отправляются: кадр пакета никогда не принимается. */
+    /** The browser SDK never sends packages: a package frame is never accepted. */
     override suspend fun sendBinaryFrame(bytes: ByteArray): Boolean = false
 
     override suspend fun disconnect() {

@@ -6,9 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
 /**
- * Graphite «one accent per screen»: Send is the single accent CTA; Ask AI must not be a
- * second colored accent (it was a separate brand-purple #6C63FF pill next to a green Send
- * gradient before the graphite redesign). See docs/superpowers/specs/2026-11-20-graphite-design-system-design.md.
+ * One accent per screen: Send is the single accent CTA; Ask AI must not be a second
+ * colored accent.
  */
 class AnnotationThemeTest {
 

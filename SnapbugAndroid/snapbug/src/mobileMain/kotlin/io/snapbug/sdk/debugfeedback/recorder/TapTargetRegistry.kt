@@ -6,30 +6,24 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
 /**
- * Прямоугольники кликабельных целей, зарегистрированные [snapbugTap].
+ * Rects of clickable targets registered by [snapbugTap].
  *
- * Хит-тестить дерево семантики Compose в рантайме нечем: `SemanticsOwner`
- * достаётся только через internal-`Owner`, а лезть туда рефлексией спека
- * запретила. Поэтому цель регистрирует себя сама, а обёртка корня ищет её
- * здесь по координатам.
+ * There's no way to hit-test the Compose semantics tree at runtime: `SemanticsOwner` is reachable
+ * only through the internal `Owner`, and reflection is off the table. So a target registers itself
+ * and the root wrapper looks it up here by coordinates.
  *
- * Подпись собирается ТОЛЬКО из идентификатора и роли. Текста с экрана здесь
- * нет и быть не может — регистрирующая сторона его не передаёт.
+ * The label is built ONLY from the id and role; there's no on-screen text here, the registering
+ * side never passes it.
  *
- * **Скоуп координат ([root]).** `boundsInWindow()` — координаты относительно
- * хостящего окна, а не относительно приложения в целом. `Dialog`, `Popup` и
- * любой второй `AndroidComposeView` — это ОТДЕЛЬНОЕ окно со своим origin.
- * Реестр один на процесс, поэтому без метки корня цель во всплывающем окне
- * неотличима по координатам от цели на основном экране: пока открыт
- * non-modal `Popup` (dropdown/меню/тултип), его цели лежат в реестре с
- * координатами всплывающего окна, и тап в ОСНОВНОМ окне с совпадающими
- * координатами получит подпись из попапа. Поэтому каждая цель хранит токен
- * корня — идентичность (`===`), а не значение: composition-local тут не
- * подходит, `Dialog`/`Popup` наследуют CompositionLocal от родителя, а
- * identity корневого layout — нет. [labelAt] сопоставляет только цели с тем
- * же токеном, что и точка тапа. Обёртка корня (`SnapbugTimelineRoot`, задача
- * 4) передаёт `findRootCoordinates()` своего собственного дерева — так тап
- * в основном окне никогда не подберёт цель из чужого попапа/диалога.
+ * **Coordinate scope ([root]).** `boundsInWindow()` is relative to the hosting window, not the
+ * whole app. `Dialog`, `Popup` and any second `AndroidComposeView` are SEPARATE windows with their
+ * own origin. The registry is process-wide, so without a root tag a target in a popup is
+ * indistinguishable by coordinates from one on the main screen: while a non-modal `Popup`
+ * (dropdown/menu/tooltip) is open, a tap in the MAIN window at matching coordinates would get the
+ * popup's label. So each target stores a root token by identity (`===`). A composition local won't
+ * do: `Dialog`/`Popup` inherit CompositionLocals from the parent, but not the root layout identity.
+ * [labelAt] matches only targets with the same token as the tap; `SnapbugTimelineRoot` passes
+ * `findRootCoordinates()` of its own tree.
  */
 internal object TapTargetRegistry : SynchronizedObject() {
 
@@ -42,9 +36,8 @@ internal object TapTargetRegistry : SynchronizedObject() {
     fun nextKey(): Long = synchronized(this) { ++keySeq }
 
     /**
-     * Стоит ли у хоста обёртка `SnapbugTimelineRoot`. Платформенные
-     * перехватчики (UIKit-жест на iOS) при поднятом флаге молчат, иначе один
-     * тап запишется дважды — и обёрткой, и жестом.
+     * Whether the host has the `SnapbugTimelineRoot` wrapper. Platform interceptors (the UIKit
+     * gesture on iOS) stay silent while it's set, otherwise one tap would be recorded twice.
      */
     fun setComposeRootActive(active: Boolean) {
         synchronized(this) { composeRootActive = active }
@@ -53,10 +46,8 @@ internal object TapTargetRegistry : SynchronizedObject() {
     fun isComposeRootActive(): Boolean = synchronized(this) { composeRootActive }
 
     /**
-     * @param root Идентичность окна/дерева, которому принадлежат [bounds] —
-     * `snapbugTap` передаёт `coordinates.findRootCoordinates()`. Используется
-     * только через `===` в [labelAt], значение не читается и не хранится ради
-     * содержимого.
+     * @param root Identity of the window/tree that owns [bounds]; `snapbugTap` passes
+     * `coordinates.findRootCoordinates()`. Only compared via `===` in [labelAt].
      */
     fun update(key: Long, id: String, role: String?, bounds: Rect, root: Any) {
         synchronized(this) { targets[key] = Target(id = id, role = role, bounds = bounds, root = root) }
@@ -75,13 +66,11 @@ internal object TapTargetRegistry : SynchronizedObject() {
     }
 
     /**
-     * Подпись самой мелкой цели, накрывающей точку — мелкая вложена в крупную,
-     * значит она и есть то, куда человек целился. `null`, если целей нет.
+     * Label of the smallest target covering the point: the smaller one is nested in the larger, so
+     * it's what the user aimed at. `null` if there are no targets.
      *
-     * @param root Идентичность окна/дерева, в котором произошёл тап (то же,
-     * что обёртка передавала бы в [update] для целей этого дерева). Цели с
-     * ДРУГИМ токеном корня (другое окно — диалог, попап) в сопоставлении не
-     * участвуют, даже если их координаты численно совпадают.
+     * @param root Identity of the window/tree where the tap happened. Targets with a DIFFERENT root
+     * token (another window: dialog, popup) are ignored even if their coordinates match.
      */
     fun labelAt(x: Float, y: Float, root: Any): String? {
         val hit = synchronized(this) {

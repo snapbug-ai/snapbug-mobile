@@ -12,13 +12,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Мост Supabase (Google Sign-In) поверх supabase-kt. Один [SupabaseClient] на окружение
- * (Prod/Dev), лениво создаётся только если ключи проекта заполнены (см. [SupabaseEnvConfig]) —
- * иначе Google-вход просто скрыт (см. [bridge] -> null), сборка/рантайм не падают.
+ * Supabase (Google Sign-In) bridge on top of supabase-kt. One [SupabaseClient] per environment
+ * (Prod/Dev), created lazily only if the project keys are set (see [SupabaseEnvConfig]); otherwise
+ * Google sign-in is just hidden (see [bridge] -> null) and neither build nor runtime fails.
  *
- * Платформенная обработка deep link (Android и Apple используют `SupabaseClient.handleDeeplinks`
- * из auth-kt 3.6.0 — библиотека имеет варианты в обоих source set'ах; см. отчёт задачи R4)
- * живёт рядом, в платформенных source set'ах.
+ * Platform deep link handling (Android and Apple both use `SupabaseClient.handleDeeplinks` from
+ * auth-kt 3.6.0, which has variants for both source sets) lives next to it, in the platform source sets.
  */
 object SupabaseAuth {
 
@@ -53,8 +52,8 @@ object SupabaseAuth {
                             email = status.session.user?.email,
                             accessToken = status.session.accessToken,
                         )
-                        // RefreshFailure: сессия есть, но не обновилась (оффлайн и т.п.) —
-                        // по спеке НЕ выкидываем: используем закешированный accessToken.
+                        // RefreshFailure: a session exists but didn't refresh (offline etc.).
+                        // Don't drop it: keep using the cached accessToken.
                         is SessionStatus.RefreshFailure -> {
                             val cached = client.auth.currentSessionOrNull()
                             if (cached != null) {

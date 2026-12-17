@@ -6,9 +6,6 @@ import io.snapbug.sdk.plugins.device.SnapbugDevicePlugin as CoreSnapbugDevicePlu
 
 class SnapbugDeviceConfig : SnapbugPluginConfig
 
-/**
- * Snapbug Device Plugin.
- */
 object SnapbugDevice : SnapbugPluginFactory<SnapbugDeviceConfig, SnapbugDevicePlugin> {
     override val name: String = "Device"
     override val pluginId: String = Protocol.ToDevice.Device.Plugin

@@ -15,7 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Плагин — только труба для чата/прогонов Flow: разбор живёт в debugfeedback/flow. */
+/** The plugin is only a pipe for Flow chat/runs: parsing lives in debugfeedback/flow. */
 class FlowChannelTest {
 
     private class RecordingSender : SnapbugMessageSender {

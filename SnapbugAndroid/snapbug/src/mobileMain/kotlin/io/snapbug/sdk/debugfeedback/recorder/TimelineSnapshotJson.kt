@@ -12,7 +12,7 @@ internal object TimelineSnapshotJson {
         explicitNulls = false
     }
 
-    /** `null`, если таймлайн выключен или снапшот не сериализовался. */
+    /** `null` if the timeline is off or the snapshot failed to serialize. */
     fun build(taskId: String): String? {
         val snapshot = TimelineStore.snapshot() ?: return null
         return try {

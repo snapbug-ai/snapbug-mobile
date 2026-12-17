@@ -18,9 +18,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Ответ или событие чата/прогонов Flow от демона — как пришло (`method` из
- * `Protocol.ToDevice.DebugFeedback`, `body` — JSON); разбирает его debug-feedback (`mobileMain`).
- * [CONNECTED] — синтетическое: SDK (пере)подключился к демону, состояние стоит запросить заново.
+ * A chat/run response or event from the desktop, as received (`method` from
+ * `Protocol.ToDevice.DebugFeedback`, `body` as JSON); debug-feedback parses it.
+ * [CONNECTED] is synthetic: the SDK (re)connected, so state should be requested again.
  */
 data class FlowEvent(
     val method: String,
@@ -52,7 +52,7 @@ data class BuildDetailData(
     val duration: String? = null,
 )
 
-/** Двойник `PackageResponse` из `:snapbug` — ответ десктопа на передачу пакета `.snapbug`. */
+/** Twin of `PackageResponse` from `:snapbug`: the desktop's reply to a `.snapbug` package transfer. */
 sealed interface PackageResponse {
     val reportId: String
     val transferId: String
@@ -76,9 +76,9 @@ sealed interface PackageResponse {
 
 interface SnapbugDebugFeedbackPlugin : SnapbugPlugin {
     fun sendFile(localFilePath: String, remotePath: String, taskId: String)
-    /** Чат и прогоны Flow: запрос к демону (методы чата, прогонов и менеджера из `Protocol.FromDevice.DebugFeedback`). */
+    /** Chat and run requests to the desktop (methods from `Protocol.FromDevice.DebugFeedback`). */
     fun sendFlow(method: String, bodyJson: String)
-    /** Ответы и события Flow от демона; после каждого подключения — [FlowEvent.CONNECTED]. */
+    /** Responses and events from the desktop; [FlowEvent.CONNECTED] after every connect. */
     val flowEvents: Flow<FlowEvent>
     fun requestPolicy()
     val policyUpdates: Flow<String>
@@ -94,10 +94,10 @@ interface SnapbugDebugFeedbackPlugin : SnapbugPlugin {
     suspend fun sendPackageOffer(reportId: String, transferId: String, size: Long, sha256: String)
     @SnapbugMarker
     suspend fun sendPackageEnd(reportId: String, transferId: String)
-    /** [frame] уже с меткой SBP1. false — канал не принял кадр (нет соединения/переполнен). */
+    /** [frame] is already tagged SBP1. false: the channel didn't take it (no connection/full). */
     @SnapbugMarker
     suspend fun sendPackageFrame(frame: ByteArray): Boolean
-    /** Поколение активного транспорта; в no-op транспорта нет — всегда 0. */
+    /** Generation of the active transport; the no-op has no transport, so always 0. */
     @SnapbugMarker
     fun packageTransportEpoch(): Long
 }

@@ -32,8 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The live voice meter (SNA-272), the landing's voice-note sheet in Compose: «● Recording» with
- * the timer in monospace on the right, and under it [VOICE_METER_BARS] thin rounded bars in the
+ * The live voice meter: «● Recording» with the timer in monospace on the right, and under it [VOICE_METER_BARS] thin rounded bars in the
  * host accent whose heights follow the real microphone ([levels], oldest → newest, 0..1 — see
  * [VoiceLevelHistory]; new bars enter on the right). Shared by the report sheet's mic and the
  * annotation editor's voice clips.
@@ -86,7 +85,7 @@ fun VoiceMeter(
 }
 
 /**
- * The bars alone, spread edge to edge (`justify-between` on the landing), each centered vertically.
+ * The bars alone, spread edge to edge, each centered vertically.
  * Drawn on one Canvas: 26 Boxes re-laid out ~16 times a second is needless work.
  */
 @Composable

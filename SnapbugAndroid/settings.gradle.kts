@@ -11,24 +11,19 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-    // PREFER_SETTINGS, not FAIL_ON_PROJECT_REPOS: settings still wins — a repository
-    // declared by a project is ignored — but a plugin declaring one is no longer a hard
-    // build failure. The Kotlin plugin registers two of its own this way, and under
-    // FAIL_ON_PROJECT_REPOS each was fatal: Binaryen from `kotlinWasmBinaryenSetup` (the
-    // wasm *production* optimiser) made `:sample-web:wasmJsBrowserDistribution`
-    // unbuildable, and Node.js from `kotlinWasmNodeJsSetup` broke `allTests` along with
-    // every wasmJs *test* task — "repository 'Distributions at ...' was added by unknown
-    // code". Pre-declaring them below does not help, because the mode rejects the plugin's
-    // declaration rather than deduplicating it.
+    // PREFER_SETTINGS, not FAIL_ON_PROJECT_REPOS: settings still wins, but a plugin that
+    // declares a repository is not a hard failure. The Kotlin plugin declares its own for
+    // Binaryen (`kotlinWasmBinaryenSetup`) and Node.js (`kotlinWasmNodeJsSetup`); under
+    // FAIL_ON_PROJECT_REPOS that breaks wasm distribution and test tasks, even with the
+    // repositories pre-declared below.
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
         mavenCentral()
         mavenLocal()
 
-        // Kotlin/Wasm toolchain distributions (Node.js, Yarn, Binaryen, D8) —
-        // the Kotlin plugin normally adds these per-project, which
-        // FAIL_ON_PROJECT_REPOS rejects; declare them here instead.
+        // Kotlin/Wasm toolchain distributions (Node.js, Yarn, Binaryen, D8), which the
+        // Kotlin plugin otherwise adds per project.
         exclusiveContent {
             forRepository {
                 ivy("https://nodejs.org/dist/") {
@@ -105,6 +100,9 @@ include(":transport-webrtc-no-op")
 include(":snapbug-all")
 include(":snapbug-all-no-op")
 include(":snapbug-lite")
+include(":artboard-renderer")
+include(":artboard-renderer-android")
+include(":artboard-gradle-plugin")
 
 includeBuild("build-logic")
 

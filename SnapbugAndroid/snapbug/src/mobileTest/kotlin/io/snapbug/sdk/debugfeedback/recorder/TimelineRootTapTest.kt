@@ -8,14 +8,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * Tests [recordComposeTap] — the body of [SnapbugTimelineRoot]'s pointer handler pulled
- * out so it can be exercised without `compose-ui-test` in the common test source set.
- *
- * `root` here stands in for what the wrapper would pass as
- * `coordinates.findRootCoordinates()`: an opaque identity token distinguishing the main
- * window from a `Dialog`/`Popup` (see [TapTargetRegistry] doc). Two fake tokens created
- * with plain `Any()` are never `===`-equal to each other, exactly like coordinates from
- * two different composition roots.
+ * Tests [recordComposeTap], [SnapbugTimelineRoot]'s pointer handler body, without
+ * `compose-ui-test`. `root` stands in for `coordinates.findRootCoordinates()`: an identity
+ * token distinguishing the main window from a `Dialog`/`Popup`; two `Any()` tokens are never
+ * `===`, like two different composition roots.
  */
 class TimelineRootTapTest {
 
@@ -59,10 +55,8 @@ class TimelineRootTapTest {
 
     @Test
     fun `a tap with no root token yet is still recorded with coordinates and a null label`() {
-        // Coordinates haven't been delivered by onGloballyPositioned yet (first frame).
-        // The wrapper would pass root = null in this window; the target below is
-        // registered against a real root, so even a numeric coordinate match must not
-        // produce a label without a matching token.
+        // First frame: onGloballyPositioned has not delivered coordinates, so root = null.
+        // A coordinate match alone must not produce a label.
         val key = TapTargetRegistry.nextKey()
         TapTargetRegistry.update(key, id = "booking_save", role = "Button", bounds = Rect(0f, 0f, 100f, 50f), root = fakeRoot)
 

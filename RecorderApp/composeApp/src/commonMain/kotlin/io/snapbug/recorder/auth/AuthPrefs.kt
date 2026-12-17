@@ -1,12 +1,11 @@
 package io.snapbug.recorder.auth
 
 /**
- * Локальное хранилище auth-состояния. Сейчас вход только через Google (сессию хранит supabase-kt),
- * так что здесь остаётся одна обязанность — вычистить данные упразднённого входа по ключу,
- * которые могли остаться на устройстве от старых версий приложения.
+ * Local auth storage. Sign-in is Google-only (supabase-kt keeps the session), so the only job
+ * left here is wiping data of the removed key-based sign-in that older app versions left behind.
  */
 interface AuthPrefs {
-    /** Удаляет сохранённую сессию и machine-id старого входа по ключу. Идемпотентно, не бросает. */
+    /** Removes the saved session and machine-id of the old key-based sign-in. Idempotent, never throws. */
     fun clearLegacySession()
 }
 

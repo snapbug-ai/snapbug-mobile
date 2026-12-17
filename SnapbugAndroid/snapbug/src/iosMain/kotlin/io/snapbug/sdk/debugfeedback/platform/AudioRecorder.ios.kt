@@ -86,7 +86,7 @@ internal class IosAudioRecorder : AudioRecorder {
         return path
     }
 
-    /** Громкость 0..1 для индикатора записи: средняя мощность, -50 dB и тише — ноль. */
+    /** Level 0..1 for the recording indicator: average power, -50 dB and quieter is zero. */
     fun level(): Float {
         if (!isRecording) return 0f
         val r = recorder ?: return 0f

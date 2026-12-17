@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'Snapbug'
-  s.version          = '1.0.10'
+  s.version          = '1.0.17'
   s.summary          = 'Snapbug SDK for iOS — debug inspection tool for mobile apps.'
   s.description      = <<-DESC
 Snapbug SDK for iOS. Connect your app to the Snapbug Desktop app to inspect
@@ -13,7 +13,7 @@ network requests, analytics events, crashes, database queries and more in real t
   # nothing but the framework, so `source_files` and the license below would resolve to
   # nothing and the pod would ship without the Swift wrapper — `import Snapbug` would
   # not give you `Snapbug.start()`. Snapbug-pod.zip carries the framework, the wrapper
-  # sources and LICENSE together. Built by .github/workflows/publish_ios.yml.
+  # sources and LICENSE together.
   s.source           = {
     :http => "https://github.com/snapbug-ai/releases/releases/download/ios-#{s.version}/Snapbug-pod.zip"
   }

@@ -87,8 +87,8 @@ class SnapbugClientWebRtcTransportTest {
     fun `viaWebRtc oversized message is split into chunk frames that reassemble exactly`() = runTest {
         val transport = FakeWebRtcTransport(isConnected = true)
         val webSocketClient = RecordingWebSocketClient()
-        // 400K символов с кириллицей, кавычками и суррогатными парами — как
-        // SharedPreferences-снимок Globex, на котором канал закрывался (SNA-168).
+        // 400K chars with Cyrillic, quotes and surrogate pairs, like a large SharedPreferences
+        // snapshot that used to close the channel.
         val body = buildString { while (length < 400_000) append("ключ\"😀value\\") }
         val message = """{"plugin":"sharedPreferences","method":"x","body":"$body"}"""
 
@@ -113,8 +113,8 @@ class SnapbugClientWebRtcTransportTest {
 
     @Test
     fun `viaWebRtc message frames wait until the data channel buffer drains`() = runTest {
-        // Буфер забит (2 МиБ) на первых двух опросах каждого кадра — libwebrtc закрыл бы канал,
-        // если писать дальше; кадр уходит только когда буфер опустился до порога.
+        // The buffer is full (2 MiB) on the first two polls of each frame — libwebrtc would close the
+        // channel if we kept writing; a frame goes out only once the buffer drops to the threshold.
         val readings = ArrayDeque<Long>()
         val transport = FakeWebRtcTransport(isConnected = true)
         transport.buffered = { readings.removeFirstOrNull() ?: 0L }
@@ -267,6 +267,49 @@ class SnapbugClientWebRtcTransportTest {
     }
 
     @Test
+    fun `failed data channel send falls back to the relay queue instead of throwing`() = runTest {
+        val transport = FakeWebRtcTransport(
+            awaitConnectedResults = ArrayDeque(listOf(true)),
+            incomingMessages = MutableSharedFlow(),
+        )
+        val webSocketClient = RecordingWebSocketClient()
+        val client = createClient(
+            webRtcTransport = transport,
+            relayHost = "relay.snapbug.dev:443",
+            roomCode = "room-123",
+            webSocketClient = webSocketClient,
+        )
+        client.connect(onClosed = {}, onMessageReceived = {})
+        assertTrue(client.viaWebRtc)
+        transport.failSend = true
+
+        client.send(plugin = "network", method = "request", body = """{"id":"r1"}""")
+
+        assertFalse(client.viaWebRtc)
+        assertEquals(1, webSocketClient.textMessages.size)
+    }
+
+    @Test
+    fun `failed data channel sendImmediate still reports the failure to its caller`() = runTest {
+        val transport = FakeWebRtcTransport(
+            awaitConnectedResults = ArrayDeque(listOf(true)),
+            incomingMessages = MutableSharedFlow(),
+        )
+        val client = createClient(
+            webRtcTransport = transport,
+            relayHost = "relay.snapbug.dev:443",
+            roomCode = "room-123",
+            webSocketClient = RecordingWebSocketClient(),
+        )
+        client.connect(onClosed = {}, onMessageReceived = {})
+        transport.failSend = true
+
+        assertFailsWith<IllegalStateException> {
+            client.sendImmediate(plugin = "debugFeedback", method = "create", body = "{}")
+        }
+    }
+
+    @Test
     fun `sendPendingMessages skips websocket flush while viaWebRtc and resumes after websocket reconnect`() = runTest {
         val transport = FakeWebRtcTransport(
             awaitConnectedResults = ArrayDeque(listOf(true)),
@@ -317,8 +360,8 @@ class SnapbugClientWebRtcTransportTest {
 
     @Test
     fun `a send that finds the data channel down reports the close once so the SDK reconnects`() = runTest {
-        // SNA-79: the send cleared the WebRTC state and cancelled the liveness poll with it, so the
-        // close was never reported and the SDK stayed "connected" after a daemon restart.
+        // The send cleared the WebRTC state and cancelled the liveness poll with it, so the close
+        // was never reported and the SDK stayed "connected" after a desktop restart.
         val transport = SwitchableWebRtcTransport(connected = true)
         val client = createClient(
             webRtcTransport = transport,
@@ -357,7 +400,7 @@ class SnapbugClientWebRtcTransportTest {
         val overDataChannel = client.transportEpoch()
         assertNotEquals(initial, overDataChannel)
 
-        // WebRTC не поднялся — переход на relay WS: это другое соединение.
+        // WebRTC didn't come up, so fall back to the relay WS: a different connection.
         client.connect(onClosed = {}, onMessageReceived = {})
         assertFalse(client.viaWebRtc)
         assertNotEquals(overDataChannel, client.transportEpoch())
@@ -421,10 +464,12 @@ private class FakeWebRtcTransport(
     var buffered: () -> Long = { 0L }
     var lastBuffered: Long = 0L
     var onSend: () -> Unit = {}
+    var failSend: Boolean = false
 
     override fun connect(relayHost: String, roomCode: String, token: String?, identity: String) = Unit
 
     override fun send(message: String): Boolean {
+        if (failSend) return false
         onSend()
         textFrames += message
         return true
@@ -519,7 +564,7 @@ private class RecordingWebSocketClient : SnapbugWebSocketClient {
         onMessageReceived: (String) -> Unit,
         onClosed: () -> Unit,
     ) {
-        // The installation the SDK names to the relay (SNA-197) is covered by RelayUrlTest.
+        // The installation the SDK names to the relay is covered by RelayUrlTest.
         connectUrls += url.replace(Regex("&(device|app|name)=[^&]*"), "")
         lastOnClosed = onClosed
     }

@@ -4,9 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapbug_flutter/snapbug_flutter.dart';
 
-/// The Desktop stores analytics keyed by `id` and inserts with REPLACE, so items sharing
-/// an id overwrite each other. Sending events without an id used to leave a Flutter app
-/// with exactly one analytics row, dated 1970 — these tests pin the fields that prevent it.
+/// The inspector stores analytics keyed by `id` and inserts with REPLACE, so items sharing
+/// an id overwrite each other. Without an id a Flutter app would end up with one analytics
+/// row, dated 1970; these tests pin the fields that prevent it.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

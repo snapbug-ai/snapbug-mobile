@@ -33,19 +33,13 @@ internal data class LiteMeta(
     val orientation: String,
 )
 
-/**
- * Turns a screenshot, an optional annotated copy, free-text annotations and a description
- * into a single `<reportId>.snapbug` package — the only package shape `snapbug-lite` writes
- * (one screenshot, no video/audio/timeline/thumbnail; those belong to the full
- * `debug-feedback` module, not the release-only lite path).
- *
- * `source` is the platform's SDK ([LiteMeta.source]) — the daemon/License-Server inbox decides
- * "this came from a release build" itself (constraints.md), lite does not flag that in the
- * manifest.
- */
 /** The screenshot and its annotated copy (`null` without marks), encoded for one write attempt. */
 internal class EncodedScreenshots(val screenshot: ByteArray, val annotated: ByteArray?)
 
+/**
+ * Turns a screenshot, an optional annotated copy, annotations and a description into one
+ * `<reportId>.snapbug` package: a single screenshot, no video/audio/timeline.
+ */
 internal class LiteReportWriter(private val fs: FileSystem = SystemFileSystem) {
 
     /** Writes `<dir>/<reportId>.snapbug` and returns the [WrittenPackage]. */
@@ -78,11 +72,8 @@ internal class LiteReportWriter(private val fs: FileSystem = SystemFileSystem) {
             screen = meta.screen,
             description = description,
             annotations = annotations,
-            // snapbug-lite's only data category — matches the other SDKs' convention of
-            // consentCategories = [SCREENSHOT] whenever a screenshot is attached
-            // (SnapbugReports.kt's commonMain report builder), rather than leaving it empty.
-            // `ReportDataCategory.SCREENSHOT.name` from :annotation — spelled out because the iOS
-            // framework must not link :annotation (Compose) just for this one name.
+            // `ReportDataCategory.SCREENSHOT.name`, spelled out so the iOS framework does not
+            // have to link :annotation (Compose) for one name.
             consentCategories = listOf("SCREENSHOT"),
         )
         val target = Path(dir, reportId + EXTENSION)
@@ -90,11 +81,9 @@ internal class LiteReportWriter(private val fs: FileSystem = SystemFileSystem) {
     }
 
     /**
-     * Writes the package within the License Server inbox limit ([LiteRuntime.MAX_PACKAGE_BYTES],
-     * a guaranteed 413 otherwise): first with [encode]`(false)` (lossless PNG), and if that is
-     * too big once more with [encode]`(true)` (the platform's JPEG). Still too big — the file is
-     * deleted and `null` comes back, so the caller tells the user instead of queueing a package
-     * the server would only reject.
+     * Writes the package within the server limit ([LiteRuntime.MAX_PACKAGE_BYTES]): first as
+     * lossless PNG, then, if too big, as JPEG. Still too big → the file is deleted and `null`
+     * returned, so the caller can tell the user instead of queueing a package the server rejects.
      */
     fun writeWithinLimit(
         dir: Path,
@@ -124,15 +113,9 @@ internal class LiteReportWriter(private val fs: FileSystem = SystemFileSystem) {
     }
 
     /**
-     * `context/device.json` keys match `:snapbug`'s
-     * `PlatformUtils.android.kt#buildDeviceContext` (`platform`, `manufacturer`, `model`,
-     * `os_version`, `sdk`) plus three lite-only additions: `locale`, `orientation` and
-     * `channel` (always `"release"` — see [LiteMeta] kdoc; this is the ONLY place `channel`
-     * is recorded, the manifest's `source` is unaffected). Built by hand rather than with
-     * `kotlinx.serialization.json.JsonObject`: that type is only an `implementation`
-     * dependency of `report` (not `api`), so it is not on
-     * `snapbug-lite`'s compile classpath, and this module has no serialization plugin of
-     * its own — not worth adding for seven fixed string/int fields.
+     * Same keys as the full SDK's device context plus lite-only `locale`, `orientation` and
+     * `channel` (always `"release"`). Built by hand: kotlinx.serialization is not on this
+     * module's compile classpath, and a few fixed fields do not justify adding it.
      */
     private fun deviceContextJson(meta: LiteMeta): ByteArray = buildString {
         append('{')

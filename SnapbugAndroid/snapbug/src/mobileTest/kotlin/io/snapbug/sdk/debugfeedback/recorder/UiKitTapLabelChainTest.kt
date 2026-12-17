@@ -8,11 +8,8 @@ class UiKitTapLabelChainTest {
 
     @Test
     fun `the documented depth cap is exactly twelve`() {
-        // Пин на буквальное значение: тесты ниже параметризованы через
-        // MAX_DEPTH и потому продолжали бы зеленеть, если бы кто-то тихо
-        // поменял константу — сдвинулась бы только точка отсечения, а не сам
-        // факт наличия отсечения. Это выяснилось на teeth-check: смена 12→13
-        // не завалила ни один из относительных тестов ниже.
+        // Pins the literal value: the tests below are parameterized by MAX_DEPTH and would stay
+        // green if the constant changed silently (12→13 broke none of them).
         assertEquals(12, UiKitTapLabelChain.MAX_DEPTH)
     }
 

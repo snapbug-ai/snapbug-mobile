@@ -9,8 +9,8 @@ private object IosShakePreference : ShakePreference {
     private val KEY = "snapbug_$SHAKE_PREFERENCE_KEY"
 
     override fun isEnabled(): Boolean {
-        // objectForKey отличает «не записано» от записанного false:
-        // boolForKey вернул бы false в обоих случаях и сломал дефолт true.
+        // objectForKey distinguishes "not written" from a written false:
+        // boolForKey would return false in both cases and break the default of true.
         if (defaults.objectForKey(KEY) == null) return true
         return defaults.boolForKey(KEY)
     }

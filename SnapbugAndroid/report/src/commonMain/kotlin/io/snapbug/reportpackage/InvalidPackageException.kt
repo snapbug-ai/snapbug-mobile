@@ -1,26 +1,25 @@
 package io.snapbug.reportpackage
 
-/** Почему пакет отклонён. Получатель показывает причину пользователю и шлёт её отправителю. */
+/** Why a package was rejected. The receiver shows it to the user and sends it back to the sender. */
 enum class InvalidPackageReason {
-    /** Нарушен один из [PackageLimits]: файл больше maxPackageBytes, манифест больше
-     *  maxManifestBytes, превью больше maxThumbnailBytes или записей больше maxEntries.
-     *  Читатель отклоняет уже собранный пакет; писатель — до того, как что-то попало на диск. */
+    /** One of the [PackageLimits] is exceeded. The reader rejects a finished package; the
+     *  writer fails before anything reaches the disk. */
     TOO_LARGE,
-    /** Структура zip нарушена: обрыв, неизвестная сигнатура, центральный каталог не совпал, хвост после конца архива. */
+    /** Broken zip structure: truncation, unknown signature, central directory mismatch, trailing data. */
     CORRUPT_STRUCTURE,
-    /** Сжатие, флаги, extra-поля, атрибуты — всё, чего наш писатель не пишет. */
+    /** Compression, flags, extra fields, attributes: anything our writer never produces. */
     UNSUPPORTED_ENTRY,
-    /** Путь вне белого списка или повтор имени. */
+    /** Path outside the allowlist, or a duplicate name. */
     BAD_PATH,
-    /** Первой записью идёт не `manifest.json`, либо `thumb.jpg` не второй. */
+    /** `manifest.json` is not the first entry, or `thumb.jpg` is not the second. */
     BAD_ORDER,
-    /** Манифест не разбирается или нарушает правила. */
+    /** The manifest doesn't parse or breaks the rules. */
     BAD_MANIFEST,
-    /** `formatVersion` не та, что знает читатель. */
+    /** `formatVersion` is not one the reader knows. */
     UNSUPPORTED_VERSION,
-    /** Записи архива и список `files` манифеста расходятся (лишний, недостающий файл, другой размер). */
+    /** Archive entries and the manifest `files` list differ (extra or missing file, different size). */
     MANIFEST_MISMATCH,
-    /** CRC32 или sha256 содержимого не совпали. */
+    /** Content CRC32 or sha256 mismatch. */
     CHECKSUM_MISMATCH,
 }
 
@@ -29,7 +28,7 @@ class InvalidPackageException(
     message: String,
 ) : Exception("$reason: $message")
 
-/** Пределы читателя. Значения по умолчанию — из спеки. */
+/** Reader limits. */
 data class PackageLimits(
     val maxPackageBytes: Long = 1L shl 30,
     val maxManifestBytes: Int = 1 shl 20,

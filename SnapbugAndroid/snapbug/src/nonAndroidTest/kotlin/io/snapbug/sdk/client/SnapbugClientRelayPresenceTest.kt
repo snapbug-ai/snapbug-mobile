@@ -12,9 +12,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * Relay пускает mobile и в комнату без десктопа (комната-сирота после рестарта демона),
- * поэтому открытый relay-WS — ещё не «подключено». Присутствие десктопа SDK узнаёт из
- * control-кадров relay, а плагинам эти кадры не адресованы.
+ * The relay admits a mobile into a room with no desktop (an orphaned room after a desktop restart),
+ * so an open relay WS doesn't mean "connected". The SDK learns about the desktop's presence from
+ * relay control frames, which aren't addressed to plugins.
  */
 class SnapbugClientRelayPresenceTest {
 

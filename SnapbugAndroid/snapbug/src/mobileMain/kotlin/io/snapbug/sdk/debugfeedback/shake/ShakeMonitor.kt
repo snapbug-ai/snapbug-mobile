@@ -3,23 +3,19 @@ package io.snapbug.sdk.debugfeedback.shake
 import io.snapbug.reportcore.ShakeAlgorithm
 
 /**
- * Платформенная подписка на акселерометр. Скармливает сэмплы в [ShakeAlgorithm]
- * и дёргает `onShake`, когда тот распознал встряхивание.
+ * Platform accelerometer subscription. Feeds samples to [ShakeAlgorithm] and calls `onShake` when
+ * it detects a shake. No thresholds or windows here; all the logic is in [ShakeAlgorithm].
+ * Actuals must feed samples from a single thread: [ShakeAlgorithm] isn't thread-safe.
  *
- * Здесь нет ни порогов, ни окон — вся логика в [ShakeAlgorithm]. Actual-реализации
- * обязаны подавать сэмплы с одного потока: [ShakeAlgorithm] не потокобезопасен.
- *
- * [start] и [stop] идемпотентны: повторный [start] при уже активной подписке
- * ничего не делает, [stop] на остановленной — тоже.
+ * [start] and [stop] are idempotent.
  */
 internal expect class ShakeMonitor(
     algorithm: ShakeAlgorithm,
     onShake: () -> Unit,
 ) : ShakeMonitorHandle {
     /**
-     * `false`, если на устройстве нет акселерометра — тогда фичу не предлагаем.
-     * На Android `false` возвращается и когда контекст SDK ещё не инициализирован;
-     * различить эти два случая с этой стороны нельзя.
+     * `false` if the device has no accelerometer; then the feature isn't offered. On Android it's
+     * also `false` while the SDK context isn't initialized; the two cases can't be told apart here.
      */
     override fun isSupported(): Boolean
 
@@ -29,9 +25,8 @@ internal expect class ShakeMonitor(
 }
 
 /**
- * То, что [ShakeController] требует от монитора. Нужен потому, что [ShakeMonitor] —
- * `expect class` и подменить его в тесте нельзя: контроллер принимает фабрику,
- * возвращающую этот интерфейс.
+ * What [ShakeController] needs from a monitor. [ShakeMonitor] is an `expect class` and can't be
+ * replaced in tests, so the controller takes a factory returning this interface.
  */
 internal interface ShakeMonitorHandle {
     fun isSupported(): Boolean

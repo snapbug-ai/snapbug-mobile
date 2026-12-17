@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 /**
  * Characterization tests for the BadQualityConfig <-> JSON mappers.
- * The mappers are the only public/serialized contract with SnapbugDesktop, so we
+ * The mappers are the only serialized contract with the inspector, so we
  * assert the serialized shape and a full round-trip preserves domain values.
  */
 class BadQualityToJsonTest {

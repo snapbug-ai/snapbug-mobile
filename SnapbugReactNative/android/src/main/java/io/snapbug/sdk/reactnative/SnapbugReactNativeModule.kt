@@ -44,10 +44,6 @@ class SnapbugReactNativeModule(
      * Boots the native SDK with every plugin installed, so a React Native app needs no Kotlin
      * of its own: `Snapbug.start()` in JS is the whole integration.
      *
-     * Previously the module only bridged an SDK someone else had already started, and every
-     * host app had to paste `Snapbug.start(this) { ... }` into its MainActivity. Getting it
-     * wrong left the module silently inert, since every method here no-ops on a null instance.
-     *
      * Resolves `false` when there is no Activity yet or the SDK is already running (a host
      * that still starts it itself keeps working, and a repeated call is harmless).
      */

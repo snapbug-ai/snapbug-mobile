@@ -3,7 +3,7 @@ package io.snapbug.reportpackage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Содержимое `manifest.json`. Схема — спека, часть 1. */
+/** Contents of `manifest.json`. */
 @Serializable
 data class ReportManifest(
     val formatVersion: Int = FORMAT_VERSION,
@@ -18,12 +18,25 @@ data class ReportManifest(
     val consentCategories: List<String> = emptyList(),
     val web: WebInfo? = null,
     /**
-     * Галочка «Автопилот» репортера в полном SDK: прогон «Починить» по этому репорту принимает план сам;
-     * `false` — решения (вопросы, план, приёмка) приходят репортеру в приложение. `null` — не спрашивали
-     * (lite, рекордер, расширение). Учитывается, только если в проекте включён автозапуск «Починить».
+     * The reporter's "Autopilot" choice in the full SDK: `true` lets an automatic fix run for this
+     * report accept its plan on its own; `false` sends decisions (questions, plan, acceptance) to
+     * the reporter in the app. `null` means not asked (lite, recorder, extension).
      */
     val autopilot: Boolean? = null,
-    /** Заполняет [ReportPackageWriter]; значение, переданное писателю, игнорируется. */
+    /**
+     * [ReportType.wire] chosen by the reporter, `null` = "Auto". A string, not the enum, so an unknown
+     * value from a newer SDK doesn't break parsing. Omitted from JSON when null: older desktops reject
+     * unknown keys, and "Auto" must keep working with them.
+     */
+    val reportType: String? = null,
+    /**
+     * Id of the desktop project the reporter picked for this report (from the list that desktop
+     * sent), `null` = not chosen, the desktop decides. Omitted from JSON when null: older desktops
+     * reject unknown keys, so a report without a choice keeps working with them; a non-null value
+     * only ever comes from a list a newer desktop sent.
+     */
+    val projectId: String? = null,
+    /** Filled in by [ReportPackageWriter]; any value passed to the writer is ignored. */
     val files: List<ManifestFile> = emptyList(),
 ) {
     companion object {
@@ -46,7 +59,7 @@ data class AppInfo(
     val versionCode: String? = null,
 )
 
-/** Аннотация привязана к скриншоту по индексу: `screenshots/<screenshot>.jpg`. */
+/** An annotation is bound to a screenshot by index: `screenshots/<screenshot>.jpg`. */
 @Serializable
 data class ManifestAnnotation(
     val screenshot: Int,
@@ -57,9 +70,8 @@ data class ManifestAnnotation(
     val color: String? = null,
     val geometry: ManifestGeometry? = null,
     /**
-     * Индекс клипа голоса этой отметки — `voice/<voiceClip>.m4a` в пакете; `null` — отметка
-     * без голоса. Вся речь клипа — голос отметки. Клипы, на которые не ссылается ни одна
-     * отметка, — общий комментарий.
+     * Index of this mark's voice clip, `voice/<voiceClip>.m4a` in the package; `null` means no
+     * voice. Clips that no mark refers to are a general comment.
      */
     val voiceClip: Int? = null,
 )
@@ -73,7 +85,7 @@ data class ManifestGeometry(
     val toY: Float,
 )
 
-/** Только у `chrome_extension`. Поля — те же, что десктоп принимает в теле сообщения `startTask` старого протокола. */
+/** Only for `chrome_extension`. */
 @Serializable
 data class WebInfo(
     val pageUrl: String? = null,
@@ -90,6 +102,6 @@ data class WebInfo(
 data class ManifestFile(
     val path: String,
     val size: Long,
-    /** sha256 содержимого, 64 символа в нижнем регистре. */
+    /** Content sha256, 64 lowercase hex characters. */
     val sha256: String,
 )

@@ -6,6 +6,7 @@ import io.snapbug.sdk.Snapbug
 import io.snapbug.sdk.network.core.networkPlugin
 import io.snapbug.sdk.network.core.mapper.encodeImageOrNull
 import io.snapbug.sdk.network.core.model.SnapbugNetworkCallRequest
+import io.snapbug.sdk.network.core.SnapbugNetworkPlugin
 import io.snapbug.sdk.network.core.model.SnapbugNetworkCallResponse
 import io.snapbug.sdk.network.core.model.SnapbugNetworkRequest
 import io.snapbug.sdk.network.core.model.SnapbugNetworkResponse
@@ -23,16 +24,25 @@ data class SnapbugNetworkIsImageParams(
     val responseContentType: String?,
 )
 
-class SnapbugOkhttpInterceptor(
-    private val isImage: ((SnapbugNetworkIsImageParams) -> Boolean)? = null,
-    private val shouldLog: (chain: Interceptor.Chain) -> Boolean = { true },
+/** The plugin is missing until Snapbug.start() has run. */
+private fun startedNetworkPlugin(): SnapbugNetworkPlugin? = runCatching { Snapbug.networkPlugin }.getOrNull()
+
+class SnapbugOkhttpInterceptor internal constructor(
+    private val isImage: ((SnapbugNetworkIsImageParams) -> Boolean)?,
+    private val shouldLog: (chain: Interceptor.Chain) -> Boolean,
+    private val networkPlugin: () -> SnapbugNetworkPlugin?,
 ) : Interceptor {
+
+    constructor(
+        isImage: ((SnapbugNetworkIsImageParams) -> Boolean)? = null,
+        shouldLog: (chain: Interceptor.Chain) -> Boolean = { true },
+    ) : this(isImage, shouldLog, ::startedNetworkPlugin)
 
     @Throws(IOException::class)
     override fun intercept(chain: Interceptor.Chain): Response {
         // The plugin is missing until Snapbug.start() has run — a request fired before that
         // (from Application.onCreate, say) must still go through, just unlogged.
-        val snapbugNetworkPlugin = runCatching { Snapbug.networkPlugin }.getOrNull()
+        val snapbugNetworkPlugin = networkPlugin()
 
         if (snapbugNetworkPlugin == null || !shouldLog(chain)) {
             // on no op, do not intercept the call, just execute it
@@ -110,9 +120,7 @@ class SnapbugOkhttpInterceptor(
             val endTime = System.nanoTime()
             val durationMs: Double = (endTime - startTime) / 1e6
 
-            // To get the response body, be careful
-            // because the body can only be read once.
-            // It must be duplicated so that the chain can continue normally.
+            // The body can only be read once, so it is duplicated for the chain to continue.
             val responseBody = response.body
             var responseBodyString: String? = null
             var responseSize: Long? = null
@@ -139,18 +147,17 @@ class SnapbugOkhttpInterceptor(
                     )
                 ) == true)
 
-            val requestHeadersMapUpToDate =
-                response.request.headers.toMultimap().mapValues { it.value.joinToString(",") }
-
             val snapbugCallResponse = SnapbugNetworkResponse(
                 httpCode = response.code,
                 contentType = responseContentType?.toString(),
-                body = responseBodyString.takeUnless { isImage }, // dont send images responses bytes
+                body = responseBodyString.takeUnless { isImage }, // don't send image response bytes
                 headers = responseHeadersMap,
                 size = responseSize,
                 grpcStatus = null,
                 error = null,
-                requestHeaders = requestHeadersMapUpToDate,
+                // The headers this interceptor was handed, not `response.request`: an interceptor wrapping this one
+                // to hide secrets only controls the former, the latter carries whatever went over the wire.
+                requestHeaders = requestHeadersMap,
                 isImage = isImage,
                 imageBase64 = if (isImage) {
                     encodeImageOrNull(

@@ -82,7 +82,6 @@ internal fun BuildsScreen(onBack: () -> Unit) {
     val builds by plugin.builds.collectAsState()
     val selectedBuild by plugin.selectedBuild.collectAsState()
 
-    // Request builds on first open
     LaunchedEffect(Unit) { plugin.requestBuilds() }
 
     BuildsContent(
@@ -327,7 +326,6 @@ private fun BuildDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Status + metadata
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusBadge(status = detail.status)
                 Spacer(Modifier.width(12.dp))
@@ -338,12 +336,10 @@ private fun BuildDetailScreen(
                 )
             }
 
-            // Info rows
             InfoRow(label = Strings.buildBranch, value = detail.branch)
             detail.commitHash?.let { InfoRow(label = Strings.buildCommit, value = it) }
             detail.duration?.let { InfoRow(label = Strings.buildDuration, value = it) }
 
-            // Download / Build button
             val url = detail.artifactUrl
             if (url != null && detail.status.uppercase() == "SUCCESS") {
                 DownloadInstallButton(
@@ -374,7 +370,6 @@ private fun BuildDetailScreen(
                 }
             }
 
-            // Changelog
             detail.changelog?.let { changelog ->
                 Spacer(Modifier.height(4.dp))
                 Text(

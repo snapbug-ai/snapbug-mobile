@@ -2,7 +2,7 @@ package io.snapbug.sdk.debugfeedback.consent
 
 /**
  * Device-local persistence for the "report data consent" feature: the cached
- * central policy (fetched from the license server / config) and the user's
+ * central policy (fetched from the server / config) and the user's
  * explicit local override. Platform actuals back this with SharedPreferences
  * (Android) or NSUserDefaults (iOS).
  */

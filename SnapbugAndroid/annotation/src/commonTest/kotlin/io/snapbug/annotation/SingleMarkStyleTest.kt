@@ -10,8 +10,8 @@ import kotlin.test.assertTrue
 
 /**
  * The annotation screen has one tool (arrow) and one mark color: every new arrow is drawn in
- * the design-token red, and the color no longer "advances" through the palette from arrow to
- * arrow. The palette itself stays public API.
+ * the design-token red rather than advancing through the palette. The palette itself stays
+ * public API.
  */
 class SingleMarkStyleTest {
 
@@ -36,8 +36,7 @@ class SingleMarkStyleTest {
 
     /**
      * Drawing an arrow adds it straight away, uncommented: the creation path the screen calls on
-     * drag end is [newArrow], which has no label — there is no dialog step in between (the
-     * screen's label/text/edit dialog state was deleted).
+     * drag end is [newArrow], which has no label — there is no dialog step in between.
      */
     @Test
     fun `drawn arrow is added without a comment step`() {

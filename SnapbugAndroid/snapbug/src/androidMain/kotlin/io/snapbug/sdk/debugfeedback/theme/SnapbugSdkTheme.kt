@@ -9,7 +9,7 @@ import io.snapbug.tokens.SnapbugColors
 /**
  * Material3 ColorScheme on Snapbug graphite tokens ([SnapbugColors], theme `dark`).
  * The SDK overlay is always dark, even inside a light host app — see
- * docs/superpowers/specs/2026-11-20-graphite-design-system-design.md «Решения» #2.
+ * docs/superpowers/specs/2026-11-20-graphite-design-system-design.md "Decisions" #2.
  * primary maps to accent (#8A74EE), not [SnapbugColors.primary] (a neutral surface tone).
  * Video canvases pin their own dark background locally (see package `video`).
  *
@@ -46,7 +46,7 @@ fun snapbugSdkColorScheme(): ColorScheme = darkColorScheme(
     onError = SnapbugColors.onError,
 )
 
-/** Единый враппер темы для всех экранов SDK. */
+/** The single theme wrapper for all SDK screens. */
 @Composable
 fun SnapbugSdkTheme(content: @Composable () -> Unit) {
     MaterialTheme(

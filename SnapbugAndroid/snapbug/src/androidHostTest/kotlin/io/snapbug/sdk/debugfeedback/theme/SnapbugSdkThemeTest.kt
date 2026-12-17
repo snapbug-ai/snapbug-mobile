@@ -7,8 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Snapbug graphite: SDK color scheme is dark, not the old product-light navy-green.
- * See docs/superpowers/specs/2026-11-20-graphite-design-system-design.md.
+ * The SDK color scheme is the dark graphite palette, not the light navy-green one.
  */
 class SnapbugSdkThemeTest {
 

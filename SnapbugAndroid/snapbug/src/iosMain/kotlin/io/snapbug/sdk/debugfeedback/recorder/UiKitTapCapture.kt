@@ -17,42 +17,26 @@ import platform.UIKit.UIWindowDidBecomeKeyNotification
 import platform.darwin.NSObject
 
 /**
- * Тапы у хостов на UIKit. У Compose-хостов эти же тапы ловит
- * `SnapbugTimelineRoot`; чтобы событие не записалось дважды, при активной
- * обёртке перехват не ставится через общий [shouldRecordPlatformTap] —
- * решение принимает вызывающая сторона.
+ * Taps in UIKit hosts. In Compose hosts `SnapbugTimelineRoot` catches the same taps; to avoid
+ * recording an event twice the caller skips capture via the shared [shouldRecordPlatformTap].
  *
- * `cancelsTouchesInView = false` обязателен: иначе распознаватель съедает
- * нажатия и приложение перестаёт реагировать на кнопки.
+ * `cancelsTouchesInView = false` is mandatory: otherwise the recognizer eats touches and the app
+ * stops reacting to buttons.
  *
- * **Ключевого окна может не быть в момент [start].** Канонический путь
- * интеграции — `Snapbug.start()` внутри SwiftUI `App.init()` (см.
- * `SnapbugDebugFeedbackSwift/Sources/Snapbug/SnapbugDebugFeedback.swift`) —
- * выполняется ДО того, как `UIWindowScene` подключена, то есть до появления
- * хоть одного ключевого окна. `OverlayWindow.awaitWindowScene()` уже наступала
- * на эти грабли: тихий `return`, когда сцены ещё нет, означал, что пузырь не
- * появлялся вообще никогда за весь процесс. Здесь тот же приём: подписка на
- * `UIWindowDidBecomeKeyNotification`, которая переживает [start] до [stop] —
- * не одноразовая, потому что покрывает и появление ПЕРВОГО ключевого окна, и
- * ЛЮБУЮ последующую его смену (хост подменяет `UIWindow`, `UIAlertController`
- * показывается на своём окне, подключается вторая сцена) — каждая такая смена
- * иначе оставила бы распознаватель висеть на уже неактуальном окне и тапы
- * молча терялись бы до конца процесса.
+ * **There may be no key window at [start] time.** The canonical integration calls
+ * `Snapbug.start()` inside SwiftUI `App.init()`, before any `UIWindowScene` is connected. So we
+ * subscribe to `UIWindowDidBecomeKeyNotification` for the whole [start]..[stop] span: it covers
+ * the FIRST key window and ANY later change (the host swaps its `UIWindow`, a `UIAlertController`
+ * shows on its own window, a second scene connects). Otherwise the recognizer would stay on a
+ * stale window and taps would be silently lost for the rest of the process.
  *
- * **Окна самого Snapbug исключены.** Оверлей создаёт собственные полноэкранные
- * окна для своего UI (пузырь, меню, аннотация, видео, QR, код комнаты, Ask AI,
- * Issues) и делает часть из них ключевыми (`makeKeyAndVisible()`). Без
- * исключения ключевое окно аннотации перехватило бы распознаватель у окна
- * хоста на всё время аннотирования — сессия набора описания и нажатия Send
- * попала бы в баг-репорт как тапы пользователя, причём в хвост таймлайна,
- * который читают первым. Хуже: ни один из экранов Snapbug не восстанавливает
- * `keyWindow` хосту при закрытии, так что без исключения отвязка от окна
- * хоста была бы необратимой до конца процесса — тот же симптом, что и
- * отсутствие ключевого окна при [start], но достижимый после первого же
- * баг-репорта. [SnapbugOwnedWindows] и [shouldCaptureWindow] закрывают оба
- * случая одним инвариантом: окно из реестра не получает распознаватель И не
- * вызывает отвязку от текущего — [attachToKeyWindow] выходит раньше любых
- * побочных эффектов.
+ * **Snapbug's own windows are excluded.** The overlay makes some of its full-screen windows key
+ * (`makeKeyAndVisible()`). Without the exclusion the annotation window would steal the recognizer,
+ * and typing the description and tapping Send would land in the bug report as user taps. Worse,
+ * no Snapbug screen restores `keyWindow` to the host on close, so the detach would be permanent.
+ * [SnapbugOwnedWindows] and [shouldCaptureWindow] enforce one invariant: a registered window
+ * neither gets the recognizer NOR triggers a detach — [attachToKeyWindow] returns before any side
+ * effects.
  */
 internal object UiKitTapCapture {
 
@@ -61,7 +45,7 @@ internal object UiKitTapCapture {
     private var handler: Handler? = null
     private var windowObserver: Any? = null
 
-    /** Идемпотентен: повторный [start] до [stop] не должен задваивать подписку. */
+    /** Idempotent: a repeated [start] before [stop] must not duplicate the subscription. */
     fun start() {
         if (windowObserver != null) return
         attachToKeyWindow(initialCandidateWindow())
@@ -70,17 +54,13 @@ internal object UiKitTapCapture {
             `object` = null,
             queue = NSOperationQueue.mainQueue,
         ) { notification ->
-            // Блок мог быть уже поставлен в очередь `mainQueue` ДО того, как stop()
-            // снял подписку — removeObserver останавливает будущие доставки, но не
-            // то, что уже ждёт своей очереди. Без этой проверки такой блок всё
-            // равно переприкрепил бы распознаватель после stop(), оставляя висеть
-            // и его, и удержанное им окно хоста.
+            // The block may have been queued on `mainQueue` BEFORE stop() removed the
+            // subscription: removeObserver stops future deliveries, not queued ones. Without this
+            // check it would re-attach the recognizer after stop() and retain the host window.
             if (windowObserver == null) return@addObserverForName
-            // `notification.object` — то окно, которое ИМЕННО СЕЙЧАС стало ключевым;
-            // устаревший `UIApplication.sharedApplication.keyWindow` на iOS 13+ при
-            // нескольких сценах (iPad, split view) возвращает ПЕРВОЕ ключевое окно
-            // среди всех сцен, что не обязательно то же самое окно, о котором это
-            // уведомление и пришло.
+            // `notification.object` is the window that became key right now; the deprecated
+            // `UIApplication.sharedApplication.keyWindow` on iOS 13+ with several scenes (iPad,
+            // split view) returns the first key window across all scenes, which may be another one.
             attachToKeyWindow(notification?.`object` as? UIWindow)
         }
     }
@@ -92,26 +72,17 @@ internal object UiKitTapCapture {
     }
 
     /**
-     * Окно-кандидат для самой первой попытки в [start], ДО того, как придёт
-     * хоть одно [UIWindowDidBecomeKeyNotification].
+     * Candidate window for the first attempt in [start], before any
+     * [UIWindowDidBecomeKeyNotification] has arrived.
      *
-     * Обычно это просто текущее ключевое окно. Но если [start] вызван, пока
-     * ключевым оказалось окно самого Snapbug (хост включает `collectTimeline`
-     * в рантайме, пока открыт какой-то экран оверлея — обычная
-     * последовательность запуска этого не касается: `start()` внутри
-     * SwiftUI `App.init()` отрабатывает до подключения хоть одной сцены, то
-     * есть до появления вообще какого-либо ключевого окна), брать это окно
-     * бессмысленно — [attachToKeyWindow] его всё равно молча отбросит, а
-     * поскольку ни один экран Snapbug не возвращает `keyWindow` хосту при
-     * закрытии, следующего уведомления, которое могло бы это исправить,
-     * никогда не будет. Резервный вариант — первое ВИДИМОЕ окно ТОЙ ЖЕ СЦЕНЫ,
-     * которое Snapbug не создавал.
+     * Usually the current key window. But if a Snapbug window is key at that moment (the host enables
+     * `collectTimeline` at runtime while an overlay screen is open), [attachToKeyWindow] would drop
+     * it, and since Snapbug never returns `keyWindow` to the host, no later notification would fix
+     * it. The fallback is the first VISIBLE window of the SAME SCENE that Snapbug didn't create.
      *
-     * Фильтры здесь не косметические. `UIApplication.windows` отдаёт все окна
-     * всех подключённых сцен, включая скрытые: скрытое окно не получает касаний
-     * вообще, а окно чужой сцены (iPad, split view, внешний дисплей) получает
-     * касания другого экрана. В обоих случаях распознаватель молча висел бы там,
-     * куда пользователь не тапает, и перехват был бы выключен без единого следа.
+     * The filters matter: `UIApplication.windows` returns windows of all connected scenes, hidden
+     * ones included. A hidden window gets no touches, and another scene's window (iPad, split view,
+     * external display) gets another screen's touches — capture would silently be dead.
      */
     private fun initialCandidateWindow(): UIWindow? {
         // Inside SwiftUI `App.init()` UIApplicationMain has not run yet, so there is no
@@ -122,10 +93,10 @@ internal object UiKitTapCapture {
         val ownedWindows = SnapbugOwnedWindows.snapshot()
         val keyWindow = application.keyWindow
         if (keyWindow != null && shouldCaptureWindow(keyWindow, ownedWindows)) return keyWindow
-        // Сцену берём у ключевого окна, даже если оно принадлежит Snapbug: окна
-        // Snapbug живут в той же сцене, что и хост, так что это ровно та сцена, с
-        // которой сейчас работает пользователь. Ключевого окна нет — скоупить не по
-        // чему, тогда ограничиваемся видимостью.
+        // Take the scene from the key window even if it belongs to Snapbug: Snapbug
+        // windows live in the same scene as the host, so it's exactly the scene
+        // the user is working with right now. No key window — nothing to scope
+        // by, so we fall back to visibility only.
         val scene = keyWindow?.windowScene
         return (application.windows as List<*>?).orEmpty()
             .filterIsInstance<UIWindow>()
@@ -137,23 +108,19 @@ internal object UiKitTapCapture {
     }
 
     /**
-     * Переставляет распознаватель на [keyWindow], если это окно вообще годится
-     * и оно ещё не то, к которому мы уже прикреплены. Безопасно вызывать
-     * сколько угодно раз, в том числе когда окна ещё нет — тогда просто ничего
-     * не происходит до следующего срабатывания [UIWindowDidBecomeKeyNotification].
+     * Moves the recognizer to [keyWindow] if it's eligible and not already the attached one. Safe to
+     * call any number of times, including with no window yet.
      *
-     * Окно из [SnapbugOwnedWindows] отбрасывается ДО [detach] — это не только
-     * "не прикрепляться туда", но и "не отвязываться от текущего окна хоста",
-     * что и закрывает случай, когда экран Snapbug становится ключевым поверх
-     * уже работающего перехвата.
+     * A [SnapbugOwnedWindows] window is dropped BEFORE [detach]: we neither attach there nor detach
+     * from the current host window when a Snapbug screen becomes key over running capture.
      */
     private fun attachToKeyWindow(keyWindow: UIWindow?) {
         if (keyWindow == null) return
         if (!shouldCaptureWindow(keyWindow, SnapbugOwnedWindows.snapshot())) return
-        // `===`-идентичность здесь опирается на то, что Kotlin/Native кеширует один
-        // и тот же Kotlin-wrapper на объект Objective-C: один и тот же `UIWindow`
-        // с разных сторон (уведомление, свойство `keyWindow`, поле `window`)
-        // сравнивается корректно именно поэтому, а не по совпадению.
+        // `===` identity here relies on Kotlin/Native caching a single
+        // Kotlin wrapper per Objective-C object: the same `UIWindow`
+        // from different sources (notification, `keyWindow` property, `window` field)
+        // compares correctly precisely because of that, not by coincidence.
         if (window === keyWindow && recognizer != null) return
         detach()
         val target = Handler()
@@ -177,8 +144,8 @@ internal object UiKitTapCapture {
 
     private class Handler : NSObject(), UIGestureRecognizerDelegateProtocol {
 
-        // Распознаватель обязан пропускать нажатия дальше, иначе он
-        // конкурирует с кнопками приложения.
+        // The recognizer must pass touches through, otherwise it
+        // competes with the app's buttons.
         override fun gestureRecognizer(
             gestureRecognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWithGestureRecognizer: UIGestureRecognizer,
@@ -189,12 +156,12 @@ internal object UiKitTapCapture {
         fun handleTap(sender: UITapGestureRecognizer) {
             if (sender.state != UIGestureRecognizerStateEnded) return
             if (!TimelineStore.isActive()) return
-            // У Compose-хоста тот же тап уже записала обёртка SnapbugTimelineRoot —
-            // решение теперь общее с Android, см. shouldRecordPlatformTap.
+            // In a Compose host the SnapbugTimelineRoot wrapper already recorded this tap —
+            // the decision is now shared with Android, see shouldRecordPlatformTap.
             if (!shouldRecordPlatformTap(TapTargetRegistry.isComposeRootActive())) return
             val view = sender.view ?: return
-            // Каждое поле читаем внутри useContents: блок кладёт структуру в
-            // memScoped-арену, которая освобождается на выходе.
+            // Read every field inside useContents: the block puts the struct into
+            // a memScoped arena that is freed on exit.
             val point = sender.locationInView(view)
             val x = point.useContents { this.x }
             val y = point.useContents { this.y }

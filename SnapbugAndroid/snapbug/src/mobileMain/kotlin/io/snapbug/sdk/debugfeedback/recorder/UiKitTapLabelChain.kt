@@ -1,29 +1,24 @@
 package io.snapbug.sdk.debugfeedback.recorder
 
 /**
- * Один узел цепочки view→superview: то немногое, что резолверу нужно знать о
- * каждом узле — идентификатор (кандидат в подпись) и имя класса (кандидат в
- * роль через [UiKitRoleNames]). Никакого текста с экрана здесь нет и быть не
- * может — [UiKitTapLabelChain] других полей не читает.
+ * One node of the view→superview chain: all the resolver needs — the identifier (label candidate)
+ * and the class name (role candidate via [UiKitRoleNames]). No on-screen text here; [UiKitTapLabelChain]
+ * reads no other fields.
  */
 internal data class UiKitViewNode(val accessibilityIdentifier: String?, val className: String?)
 
 /**
- * Чистая часть [UiKitTapLabelResolver]: порядок «идентификатор → роль по
- * классу → null», пропуск пустого/бланкового идентификатора и ограничение
- * глубины обхода — вся эта логика не завязана на `UIView` и раньше жила
- * прямо внутри iOS-резолвера, из-за чего была недостижима для теста без
- * симулятора. `UIView`-обход остался в [UiKitTapLabelResolver] тонким слоем,
- * который лишь строит последовательность узлов и передаёт её сюда.
+ * The pure part of [UiKitTapLabelResolver]: the "identifier → role by class → null" order,
+ * skipping blank identifiers, and the depth limit. None of it depends on `UIView`, so it's testable
+ * without a simulator; the `UIView` traversal stays a thin layer in [UiKitTapLabelResolver].
  *
- * @param nodes узлы от точки тапа вверх к корню окна, ближайший — первым.
- * Может быть бесконечной ленивой последовательностью (как обход `superview`
- * у реального дерева) — [take] режет её до [MAX_DEPTH] ДО чтения полей
- * следующих узлов.
+ * @param nodes nodes from the tap point up to the window root, nearest first. May be an infinite
+ * lazy sequence (like walking `superview` on a real tree); [take] cuts it to [MAX_DEPTH] BEFORE the
+ * next nodes' fields are read.
  */
 internal object UiKitTapLabelChain {
 
-    /** Совпадает с прежним `MAX_DEPTH` резолвера; `internal`, чтобы тест мог закрепить границу. */
+    /** `internal` so a test can pin the bound. */
     const val MAX_DEPTH = 12
 
     fun resolve(nodes: Sequence<UiKitViewNode>): String? {

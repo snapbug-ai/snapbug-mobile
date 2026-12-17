@@ -35,10 +35,10 @@ abstract class SnapbugApp {
         fun pinRelayHostCandidate() {}
 
         /**
-         * Есть ли десктоп на том конце текущего соединения; читается после [connect].
-         * `null` — транспорт доказывает пира сам (прямой WS, WebRTC DataChannel), и успешный
-         * [connect] уже означает «подключено». Relay-WS открывается и в пустую комнату — там
-         * присутствие десктопа видно только по control-кадрам relay или по первому сообщению.
+         * Whether there is a desktop at the other end of the current connection; read after [connect].
+         * `null` means the transport proves the peer itself (direct WS, WebRTC DataChannel), and a successful
+         * [connect] already means "connected". A relay WS also opens into an empty room, where
+         * desktop presence is visible only through relay control frames or the first message.
          */
         val desktopPeerPresent: StateFlow<Boolean>? get() = null
 

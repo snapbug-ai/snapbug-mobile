@@ -77,7 +77,6 @@ class SnapbugPerformancePlugin internal constructor(
             Choreographer.getInstance().postFrameCallback(frameCallback)
         }
 
-        // Start periodic metric sending
         scope.launch {
             // Give FPS counter a moment to initialize
             delay(1500)

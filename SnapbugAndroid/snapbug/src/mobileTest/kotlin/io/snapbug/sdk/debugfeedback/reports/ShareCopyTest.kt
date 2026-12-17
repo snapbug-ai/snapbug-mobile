@@ -16,7 +16,7 @@ class ShareCopyTest {
 
     @AfterTest fun cleanup() = dir.deleteRecursively()
 
-    /** Больше буфера копирования и не кратно ему: проверяются и полные, и хвостовой куски. */
+    /** Larger than the copy buffer and not a multiple of it: covers full and tail chunks. */
     private val payload = ByteArray(SHARE_COPY_BUFFER * 3 + 123) { (it * 31 + 7).toByte() }
 
     private fun source(bytes: ByteArray = payload): Path = Path(dir, "r1.snapbug").apply { writeBytes(bytes) }

@@ -30,8 +30,8 @@ import io.snapbug.tokens.SnapbugColors
  * elapsed-time counter instead of the glyph.
  *
  * @param idleColor Bright end of the idle gradient (ARGB int). Defaults to the
- *   Flow `primaryContainer` tone.
- * @param idleEmoji Retained for API/config compatibility; the idle glyph is now
+ *   accent `primaryContainer` tone.
+ * @param idleEmoji Retained for API/config compatibility; the idle glyph is
  *   drawn on Canvas, so this value is no longer rendered.
  */
 class BubbleView @JvmOverloads constructor(
@@ -57,14 +57,14 @@ class BubbleView @JvmOverloads constructor(
             }
         }
 
-    /** Live connection status to the desktop daemon, shown as a corner dot. */
+    /** Live connection status to the desktop, shown as a corner dot. */
     var connectionDot: ConnectionDot = ConnectionDot.OFFLINE
         set(value) {
             field = value
             updateDot()
         }
 
-    /** Сколько прогонов по своим отчётам ждут решения — красный бейдж слева внизу; 0 — скрыт. */
+    /** How many runs on the user's reports await a decision: red badge bottom left; 0 hides it. */
     var badgeCount: Int = 0
         set(value) {
             field = value
@@ -82,7 +82,7 @@ class BubbleView @JvmOverloads constructor(
     private var pulseAnimator: ValueAnimator? = null
 
     init {
-        // Flow accent gradient (135° ≈ top-left → bottom-right).
+        // Accent gradient (135° ≈ top-left → bottom-right).
         idleBackground = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(ACCENT_GRADIENT_DARK, idleColor),
@@ -250,7 +250,7 @@ class BubbleView @JvmOverloads constructor(
                 "1.79 2.97,3 5.19,3s4.15,-1.21 5.19,-3H20v-2h-2.09c0.05,-0.33 0.09,-0.66 0.09,-1v-1h2v-2h-2v-1c0," +
                 "-0.34 -0.04,-0.67 -0.09,-1H20V8zM14,16h-4v-2h4v2zM14,12h-4v-2h4v2z"
 
-        // Flow accent gradient endpoints (design tokens: accent dark →
+        // Accent gradient endpoints (design tokens: accent dark →
         // primaryContainer bright, 135°).
         private val ACCENT_GRADIENT_DARK = SnapbugColors.accent.toArgb()
         private val COLOR_IDLE_DEFAULT = SnapbugColors.primaryContainer.toArgb()

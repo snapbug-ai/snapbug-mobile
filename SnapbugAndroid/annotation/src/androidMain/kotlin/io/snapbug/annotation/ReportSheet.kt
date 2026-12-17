@@ -118,19 +118,20 @@ class ReportSheetExtras(
     val mic: ReportSheetMic? = null,
     val shake: ReportSheetShake? = null,
     val links: List<ReportSheetLink> = emptyList(),
-    /** «Видео добавлено» — the sheet carries a recorded video: a plaque under the description. */
+    /** "Video added": the sheet carries a recorded video, shown as a plaque under the description. */
     val videoAttached: String? = null,
 )
 
 /**
  * The ChatGPT-style report sheet shared by `snapbug-lite` and the full SDK: it slides up over the
  * (still visible) app with a thumbnail of the screenshot, a description field and Send. A tap on
- * the thumbnail opens the host's annotation editor ([onMarkUp]); a tap on the dim area, a swipe
+ * the thumbnail opens the host's annotation editor ([onMarkUp]; `null` = a static thumbnail with no
+ * caption, as for a video, which the desktop cuts into frames); a tap on the dim area, a swipe
  * down or Back closes it ([onDismiss]) — after the slide-out animation, so the activity never
  * vanishes mid-sheet. [previewIsVideo] draws a play glyph over the thumbnail (a video frame).
  *
  * Marks live with the host (the editor is composed only while open); [markCount] badges the
- * thumbnail with how many there are. [theme] — the host app's colors (SNA-272), graphite by default.
+  * thumbnail with how many there are. [theme] is the host app's colors, graphite by default.
  */
 @Composable
 fun ReportSheet(
@@ -140,7 +141,7 @@ fun ReportSheet(
     onDescriptionChange: (String) -> Unit,
     sending: Boolean,
     strings: ReportSheetStrings,
-    onMarkUp: () -> Unit,
+    onMarkUp: (() -> Unit)?,
     onSend: () -> Unit,
     onDismiss: () -> Unit,
     extras: ReportSheetExtras? = null,
@@ -279,7 +280,7 @@ private fun SheetBody(
     onDescriptionChange: (String) -> Unit,
     sending: Boolean,
     strings: ReportSheetStrings,
-    onMarkUp: () -> Unit,
+    onMarkUp: (() -> Unit)?,
     onSend: () -> Unit,
     close: () -> Unit,
     extras: ReportSheetExtras?,
@@ -370,8 +371,8 @@ private fun SheetBody(
         ShakeRow(shake, colors)
     }
     Spacer(Modifier.height(12.dp))
-    // Send row as on the landing: a small round «record video» button left of Send. While a voice
-    // note records it steps aside — one recording at a time.
+    // Send row: a small round "record video" button left of Send. While a voice note records it
+    // steps aside: one recording at a time.
     Row(verticalAlignment = Alignment.CenterVertically) {
         val record = extras?.recordVideo?.takeIf { extras.mic?.recording != true }
         if (record != null) {
@@ -415,7 +416,7 @@ private val CONTROL_SHAPE = RoundedCornerShape(12.dp)
 
 /**
  * [ReportSheetColors] as Compose colors, plus the derived tones the sheet draws with: the neutral
- * tonal fill of the secondary buttons and the accent tint of «Connect».
+  * tonal fill of the secondary buttons and the accent tint of "Connect".
  */
 internal class SheetPalette(c: ReportSheetColors) {
     val isDark = c.isDark
@@ -434,10 +435,10 @@ internal class SheetPalette(c: ReportSheetColors) {
     /** Secondary buttons and neutral pills: the text color at a low alpha over the surface. */
     val tonal = onSurface.copy(alpha = if (isDark) 0.07f else 0.05f)
 
-    /** «Connect» while there is no desktop: the accent at a low alpha. */
+    /** "Connect" while there is no desktop: the accent at a low alpha. */
     val accentTonal = accent.copy(alpha = if (isDark) 0.16f else 0.10f)
 
-    /** «Connected» dot on the Ask AI pill. */
+    /** "Connected" dot on the Ask AI pill. */
     val ok = if (isDark) Color(0xFF74C4A0) else Color(0xFF1E8A5A)
 }
 
@@ -460,7 +461,7 @@ private fun NavigationBarAppearance(lightBackground: Boolean) {
     }
 }
 
-/** The screenshot (with its marks once there are any) and a «Mark up» caption — opens the editor. */
+/** The screenshot (with its marks once there are any) and a "Mark up" caption; opens the editor. */
 @Composable
 private fun Thumbnail(
     preview: Bitmap,
@@ -468,13 +469,14 @@ private fun Thumbnail(
     markUp: String,
     isVideo: Boolean,
     colors: SheetPalette,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     val image = remember(preview) { preview.asImageBitmap() }
     val shape = RoundedCornerShape(12.dp)
-    // As wide as the thumbnail or its one-line caption («Ключевые моменты» is wider than 76 dp).
+    // As wide as the thumbnail or its one-line caption ("Key moments" in Russian is wider than 76 dp).
     Column(
-        modifier = Modifier.widthIn(min = THUMB_WIDTH).clip(shape).clickable(onClick = onClick),
+        modifier = Modifier.widthIn(min = THUMB_WIDTH).clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
@@ -504,7 +506,7 @@ private fun Thumbnail(
                 )
             }
         }
-        Text(
+        if (onClick != null) Text(
             markUp,
             color = colors.accentText,
             fontSize = 13.sp,
@@ -532,10 +534,7 @@ private fun PlayGlyph(modifier: Modifier) {
     }
 }
 
-/**
- * «● Записать видео» — a round 48 dp secondary button left of Send (as on the landing); the label
- * is its content description.
- */
+/** "● Record video": a round 48 dp secondary button left of Send; the label is its content description. */
 @Composable
 private fun RecordVideoButton(record: ReportSheetRecordVideo, icon: Painter, colors: SheetPalette, enabled: Boolean) {
     Box(
@@ -551,7 +550,7 @@ private fun RecordVideoButton(record: ReportSheetRecordVideo, icon: Painter, col
     }
 }
 
-/** «Видео добавлено» — a neutral plaque under the description of a video report. */
+/** "Video added": a neutral plaque under the description of a video report. */
 @Composable
 private fun VideoAttachedPlaque(label: String, icon: Painter, colors: SheetPalette) {
     Row(
@@ -616,8 +615,8 @@ private fun ShakeRow(shake: ReportSheetShake, colors: SheetPalette) {
 }
 
 /**
- * The bottom row: two equal pills with icons (SNA-272) — «Задачи» with its unread counter, and
- * «Подключить» (accent-tinted, no desktop yet) or «Спросить AI» (connected — a green dot).
+ * The bottom row: two equal pills with icons. "Tasks" with its unread counter, and "Connect"
+ * (accent-tinted, no desktop yet) or "Ask AI" (connected, with a green dot).
  */
 @Composable
 private fun LinksRow(links: List<ReportSheetLink>, icons: ReportSheetIcons, colors: SheetPalette, enabled: Boolean) {

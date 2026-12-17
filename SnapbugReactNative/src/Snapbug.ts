@@ -13,9 +13,9 @@ interface SnapbugConfig {
   /** Host of the Snapbug Desktop app. Leave unset for a simulator or for relay pairing;
    *  pass your Mac's LAN IP for a physical device over Wi-Fi. */
   serverHost?: string;
-  /** Project key (`sb_pub_…`, from the desktop's project settings — the same key as the
-   *  release inbox). With it the phone joins its project's lobby and connects to whichever
-   *  desktop claimed it, without QR or code. Leave unset for pairing as before. */
+  /** Project key (`sb_pub_…`, from the desktop's project settings). With it the phone joins
+   *  its project's lobby and connects to whichever desktop claimed it, without QR or code.
+   *  Leave unset to pair by QR or room code. */
   projectKey?: string;
   enabled?: boolean;
   appVersion?: string;

@@ -9,11 +9,10 @@ import androidx.compose.ui.text.font.FontWeight
 import io.snapbug.sdk.R
 
 /**
- * Snapbug brand font for the on-device SDK UI (bubble menu + Issues screens),
- * following the design-tokens typography (`design-tokens/tokens/`).
+ * Snapbug brand font for the on-device SDK UI.
  *
  * - One family (Geist) for all text roles — its `cyrillic`/`cyrillic-ext` subsets cover
- *   Russian labels natively, no Inter fallback needed (see `fonts-LICENSE-Geist.txt`).
+ *   Russian labels (see `fonts-LICENSE-Geist.txt`).
  * - Mono → Geist Mono.
  *
  * Fonts are bundled Android resources (res/font, addressed via R.font.*); minSdk 23 → static

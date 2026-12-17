@@ -6,9 +6,9 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Сторож против возврата в исходное состояние: на iOS все четыре пути отправки
- * отчёта передавали `timelineSnapshotJson = null`, из-за чего таймлайна на iOS
- * не было вовсе. Приём тот же, что у `OverlayWindowNativeScopeTest`.
+ * Guard: every iOS report submission path must pass a timeline snapshot rather than
+ * `timelineSnapshotJson = null`, otherwise iOS reports have no timeline.
+ * Same technique as `OverlayWindowNativeScopeTest`.
  */
 class IosTimelineWiringTest {
 

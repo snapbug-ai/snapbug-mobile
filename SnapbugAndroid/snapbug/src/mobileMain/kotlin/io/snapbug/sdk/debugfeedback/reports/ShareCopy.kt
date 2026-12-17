@@ -7,18 +7,18 @@ import kotlinx.io.files.Path
 import kotlin.random.Random
 
 /**
- * Копия [source] в [shareDir]/[fileName] для системного «Поделиться». Каталог создаётся;
- * прежние копии в нём удаляются — каталог держит только последнюю отданную наружу копию, и
- * место, занятое пакетами до 1 ГиБ, не копится. Копирование потоковое, буфером
- * [SHARE_COPY_BUFFER]: файл целиком в память не читается. Недописанная копия (нет места,
- * исходник исчез) удаляется, ошибка уходит вызывающему. [expectedSize] — размер пакета по
- * `state.json`: расхождение значит, что скопировано не то, и копия тоже удаляется.
+ * Copies [source] to [shareDir]/[fileName] for the system "Share". The directory is created and
+ * previous copies in it are deleted: it holds only the last handed-out copy, so space taken by
+ * packages up to 1 GiB doesn't pile up. The copy is streamed with a [SHARE_COPY_BUFFER] buffer;
+ * the file is never read into memory whole. A partial copy (no space, source gone) is deleted and
+ * the error goes to the caller. [expectedSize] is the package size from `state.json`: a mismatch
+ * means the wrong thing was copied, and the copy is deleted too.
  *
- * Пишется во временный `*.part` и только целиком переименовывается в [fileName]: под именем,
- * которое уходит наружу, недописанного файла не бывает, даже если параллельный share чистит
- * каталог (он `*.part` не трогает).
+ * Written to a temp `*.part` and renamed to [fileName] only when complete, so the name handed out
+ * never points to a partial file, even if a concurrent share cleans the directory (it leaves
+ * `*.part` alone).
  *
- * Блокирующий вызов: только вне UI-потока.
+ * Blocking: call off the UI thread only.
  */
 internal fun copyForShare(
     fs: FileSystem,
@@ -53,9 +53,8 @@ internal fun copyForShare(
 }
 
 /**
- * [bytes] в [shareDir]/[fileName] для «Поделиться» (скриншот). Прежние копии в каталоге
- * удаляются, как в [copyForShare]; запись идёт через `*.part`, недописанный файл удаляется.
- * Блокирующий вызов.
+ * Writes [bytes] to [shareDir]/[fileName] for "Share" (screenshot). Previous copies are deleted as
+ * in [copyForShare]; written via `*.part`, a partial file is deleted. Blocking.
  */
 internal fun writeForShare(fs: FileSystem, bytes: ByteArray, shareDir: Path, fileName: String): Path {
     val (part, target) = freshShareTarget(fs, shareDir, fileName)
@@ -70,14 +69,14 @@ internal fun writeForShare(fs: FileSystem, bytes: ByteArray, shareDir: Path, fil
 }
 
 /**
- * Создаёт [shareDir], удаляет из него прежние копии и возвращает пару «временный файл — итоговый
- * путь». Чужие `*.part` не трогаются: их прямо сейчас пишет параллельный share; брошенные
- * (процесс убит посреди копии) лежат в кэше/`tmp`, который система чистит сама. Имя временного
- * файла уникально, чтобы два share одного отчёта не писали в один файл.
+ * Creates [shareDir], deletes previous copies from it and returns the "temp file — final path"
+ * pair. Other `*.part` files are left alone: a concurrent share is writing them right now; abandoned
+ * ones (process killed mid-copy) sit in cache/`tmp`, which the system cleans itself. The temp name
+ * is unique so two shares of one report don't write the same file.
  */
 internal fun freshShareTarget(fs: FileSystem, shareDir: Path, fileName: String): Pair<Path, Path> {
     fs.createDirectories(shareDir)
-    // Подкаталогов здесь не бывает; неудаляемое (занятое другим процессом) не мешает новой копии.
+    // There are no subdirectories here; something undeletable (held by another process) doesn't block the new copy.
     for (old in fs.list(shareDir)) {
         if (!old.name.endsWith(PART_SUFFIX)) runCatching { fs.delete(old, mustExist = false) }
     }
@@ -87,7 +86,7 @@ internal fun freshShareTarget(fs: FileSystem, shareDir: Path, fileName: String):
 
 private const val PART_SUFFIX = ".part"
 
-/** Подкаталог кэша (Android) или `NSTemporaryDirectory()` (iOS), куда кладутся копии для «Поделиться». */
+/** Cache subdirectory (Android) or `NSTemporaryDirectory()` subdirectory (iOS) for "Share" copies. */
 internal const val SHARE_DIR_NAME = "snapbug_share"
 
 internal const val SHARE_COPY_BUFFER = 64 * 1024

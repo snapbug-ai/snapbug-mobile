@@ -5,15 +5,15 @@ import android.view.View
 import android.view.ViewGroup
 
 /**
- * Подпись самого глубокого видимого View под точкой.
+ * Label of the deepest visible View under the point.
  *
- * Порядок: `contentDescription` → имя ресурса по id → имя класса.
+ * Order: `contentDescription` → resource name by id → class name.
  *
- * Текст View НЕ читается намеренно: подпись уезжает в багрепорт, а в списках
- * стоят имена клиентов, телефоны и суммы. Тот же контракт держат остальные два
- * пути — Compose-обёртка и UIKit-перехват; сторож — `TapLabelPrivacyTest`.
+ * The View's text is deliberately NOT read: the label goes into the bug report, and lists
+ * contain client names, phone numbers and amounts. The other two paths (the Compose wrapper
+ * and the UIKit interception) keep the same contract; the guard is `TapLabelPrivacyTest`.
  *
- * Это путь для хостов на View. У Compose-хостов приоритет за
+ * This is the path for View-based hosts. For Compose hosts the priority goes to
  * `SnapbugTimelineRoot`.
  */
 internal object TapLabelResolver {

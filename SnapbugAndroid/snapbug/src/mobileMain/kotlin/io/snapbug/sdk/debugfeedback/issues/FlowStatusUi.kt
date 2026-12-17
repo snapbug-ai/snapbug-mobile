@@ -4,19 +4,19 @@ import io.snapbug.reportcore.ReportStatus
 import io.snapbug.reportcore.StoredReport
 import io.snapbug.sdk.debugfeedback.internal.Strings
 
-/** Этап Flow для отчёта, доставленного в инспектор ([TaskSummary.flowStatus]/[TaskDetail.flowStatus]). */
+/** Flow stage of a report delivered to the inspector ([TaskSummary.flowStatus]/[TaskDetail.flowStatus]). */
 internal enum class FlowStage { INBOX, IN_PROGRESS, WAITING, DONE, STOPPED, CANCELLED, DISMISSED, SENT }
 
 /**
- * Значения `flowStatus` ровно такие, какие шлёт демон (см. Task 2): `new`, `started`, `waiting`, `done`,
- * `failed`, `cancelled`, `dismissed`. `null` (демон не ответил или поле не поддерживает) и
- * любое незнакомое значение (протокол совместим в обе стороны — старый клиент не должен падать
- * на новом значении) трактуются как «отправлено, этап неизвестен».
+ * `flowStatus` values exactly as the desktop sends them: `new`, `started`, `waiting`, `done`,
+ * `failed`, `cancelled`, `dismissed`. `null` (no answer, or the field isn't supported) and any
+ * unknown value (the protocol is compatible both ways — an old client must not break on a new
+ * value) mean "sent, stage unknown".
  */
 internal fun flowStage(flowStatus: String?): FlowStage = when (flowStatus) {
     "new" -> FlowStage.INBOX
     "started" -> FlowStage.IN_PROGRESS
-    // Прогон ждёт человека (вопросы, план, приёмка) — демон отличает его от started по статусу прогона.
+    // The run waits for a human (questions, plan, acceptance); told apart from started by the run status.
     "waiting" -> FlowStage.WAITING
     "done" -> FlowStage.DONE
     "failed" -> FlowStage.STOPPED
@@ -36,6 +36,6 @@ internal fun flowStageLabel(stage: FlowStage): String = when (stage) {
     FlowStage.SENT -> Strings.issuesSent
 }
 
-/** Доставленный отчёт показывает этап Flow, недоставленный — доставку ([reportBadge]). */
+/** A delivered report shows its Flow stage, an undelivered one its delivery ([reportBadge]). */
 internal fun showsFlowStage(report: StoredReport): Boolean =
     !report.isDamaged && report.state.status == ReportStatus.SENT

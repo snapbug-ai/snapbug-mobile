@@ -6,10 +6,7 @@ data class SupabaseProject(val url: String, val anonKey: String)
 
 fun SupabaseProject.isConfigured(): Boolean = url.isNotBlank() && anonKey.isNotBlank()
 
-/**
- * Ключи Supabase-проектов. Значения вписывает владелец после создания проектов
- * (см. Prerequisites). Пустые строки = Google Sign-In скрыт; приложение работает и без входа.
- */
+/** Supabase project keys. Empty strings hide Google Sign-In; the app works without sign-in. */
 object SupabaseEnvConfig {
     private val prod = SupabaseProject(
         url = "https://sfubuecvcajbqoctfwrz.supabase.co",
@@ -20,7 +17,7 @@ object SupabaseEnvConfig {
         anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB1YWdrdHRqd2dxbGl2dmdpbWR3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0NTE5NTEsImV4cCI6MjEwNjAyNzk1MX0.vb2G46UaDG2U2CIcPnkwjc_IRfT_wYuSiw-ey2eLqcA", // gitleaks:allow — public anon key, ships in every app build
     )
 
-    /** Web OAuth Client ID из Google Cloud Console — для нативного Android-логина. */
+    /** Web OAuth Client ID from Google Cloud Console, for native Android sign-in. */
     const val googleServerClientId: String = ""
 
     fun forEnvironment(env: PairingEnvironment): SupabaseProject = when (env) {

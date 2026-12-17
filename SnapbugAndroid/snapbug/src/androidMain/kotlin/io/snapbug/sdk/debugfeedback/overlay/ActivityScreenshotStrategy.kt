@@ -21,7 +21,7 @@ import kotlinx.coroutines.delay
 internal class ActivityScreenshotStrategy : ScreenshotStrategy {
 
     override suspend fun capture(service: Service): ScreenshotResult? {
-        // Экран хоста, не наш: последним мог резюмиться экран Snapbug (см. captureTarget).
+        // The host's screen, not ours: a Snapbug screen may have been the last to resume (see captureTarget).
         val activity = SnapbugDebugFeedbackSdk.captureTarget() ?: return null
         if (!SnapbugDebugFeedbackSdk.isHostForeground() || SnapbugDebugFeedbackSdk.currentActivity() !== activity) {
             bringToFront(activity)

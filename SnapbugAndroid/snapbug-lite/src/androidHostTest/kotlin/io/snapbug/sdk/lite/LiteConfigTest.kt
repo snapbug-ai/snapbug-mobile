@@ -67,8 +67,6 @@ class LiteConfigTest {
         assertEquals(true, config.screenshotPrompt)
     }
 
-    // --- isInsecureServerUrl (warn-only, never rejects) --------------------------------------
-
     @Test
     fun isInsecureServerUrl_trueForPlainHttp() {
         assertEquals(true, LiteConfig.isInsecureServerUrl("http://license.snapbug.ai"))

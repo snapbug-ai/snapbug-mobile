@@ -5,10 +5,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * `SnapbugColors` is the dark (graphite) palette Android/the inspector moved to in the graphite redesign.
- * `SnapbugLightColors` is the previous light navy-green palette, pinned for iOS per the owner's
- * 2026-11-20 decision not to redesign iOS yet — see `SnapbugAndroid/snapbug/src/iosMain/
- * .../internal/Palette.ios.kt`. This guards against either palette silently flipping theme.
+ * `SnapbugColors` is the dark (graphite) palette used on Android; `SnapbugLightColors` is the
+ * light navy-green palette used on iOS. Guards against either palette silently flipping theme.
  */
 class SnapbugColorTokensTest {
 

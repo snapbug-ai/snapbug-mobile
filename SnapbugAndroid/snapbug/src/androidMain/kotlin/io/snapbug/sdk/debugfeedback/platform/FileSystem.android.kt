@@ -8,7 +8,7 @@ import java.io.File
 
 private lateinit var appContext: Context
 
-/** Контекст из [initFileSystem] или `null`, если его ещё не вызывали. */
+/** The context from [initFileSystem], or `null` if it hasn't been called yet. */
 internal fun appContextOrNull(): Context? = if (::appContext.isInitialized) appContext else null
 
 /** Call once from Application/Activity to initialise file-system helpers. */

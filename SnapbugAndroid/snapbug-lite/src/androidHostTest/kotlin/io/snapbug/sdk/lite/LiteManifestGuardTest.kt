@@ -10,11 +10,8 @@ import kotlin.test.fail
  * `snapbug-lite` is a release-build SDK: screenshot + annotation + text → HTTPS upload,
  * nothing else. It must ask for INTERNET only — no microphone, camera, system-overlay,
  * APK-install, foreground-service or notification permission, and it must never pull in
- * the full `debug-feedback` module (which drags in all of those). This guards both ends
- * so a future dependency or manifest edit cannot silently widen the permission footprint.
- *
- * Pattern of `debug-feedback`'s `RecordingManifestContractTest` — a plain source-text
- * check, since Robolectric is not available in this host-test source set.
+ * the full SDK (which needs all of those). A plain source-text check, since Robolectric is
+ * not available in host tests.
  */
 class LiteManifestGuardTest {
 
@@ -48,9 +45,8 @@ class LiteManifestGuardTest {
 
     @Test
     fun manifest_reportActivityHandlesConfigChangesItself() {
-        // Without this, rotating the device destroys/recreates LiteReportActivity and loses
-        // every annotation drawn so far (AnnotationScreen, in :annotation, keeps them in a plain
-        // `remember`, not `rememberSaveable` — that module is shared and out of scope to change).
+        // Without this, rotation recreates LiteReportActivity and loses every annotation:
+        // AnnotationScreen keeps them in `remember`, not `rememberSaveable`.
         val match = Regex("""android:configChanges\s*=\s*"([^"]*)"""").find(manifest)
         assertTrue(match != null, "LiteReportActivity must declare android:configChanges")
         val value = match.groupValues[1]

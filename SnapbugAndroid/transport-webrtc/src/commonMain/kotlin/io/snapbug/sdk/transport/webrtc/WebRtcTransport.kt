@@ -57,7 +57,7 @@ class WebRtcTransport(
     private val _state = MutableStateFlow(TransportState.IDLE)
     val state: StateFlow<TransportState> = _state.asStateFlow()
 
-    /** Сообщения DataChannel и relay WS ([WebRtcSignaling.relayMessages]) одним потоком. */
+    /** DataChannel and relay WS ([WebRtcSignaling.relayMessages]) messages in one stream. */
     private val _incomingMessages = MutableSharedFlow<String>(
         extraBufferCapacity = 256,
     )
@@ -103,7 +103,6 @@ class WebRtcTransport(
             // close.
             if (!isActive) return@launch
 
-            // 1. Create PeerConnection with STUN + (optional) TURN ICE servers
             val pc = PeerConnection(
                 rtcConfiguration = RtcConfiguration(
                     iceServers = listOf(
@@ -121,7 +120,6 @@ class WebRtcTransport(
             }
             peerConnection = pc
 
-            // 2. Create DataChannel (mobile is offerer)
             val dc = pc.createDataChannel(label = "snapbug", ordered = true) ?: run {
                 WebRtcLog.e(TAG, "Failed to create DataChannel")
                 _state.value = TransportState.FAILED
@@ -129,15 +127,14 @@ class WebRtcTransport(
             }
             dataChannel = dc
 
-            // 3. Observe DataChannel open/close/message events
             newScope.launch {
                 dc.onOpen.collect {
                     WebRtcLog.d(TAG, "DataChannel OPEN")
                     _state.value = TransportState.CONNECTED
                 }
             }
-            // CLOSING наступает раньше CLOSED: писать в канал уже нельзя (см. openDataChannel),
-            // переподключение начинаем сразу, не дожидаясь конца SCTP-закрытия.
+            // CLOSING comes before CLOSED and the channel is already unwritable (see openDataChannel),
+            // so reconnect right away without waiting for the SCTP close to finish.
             newScope.launch {
                 dc.onClosing.collect {
                     WebRtcLog.d(TAG, "DataChannel CLOSING")
@@ -161,7 +158,6 @@ class WebRtcTransport(
                 }
             }
 
-            // 4. Observe ICE connection state changes
             newScope.launch {
                 pc.onIceConnectionStateChange.collect { iceState ->
                     WebRtcLog.d(TAG, "ICE connection state: $iceState")
@@ -179,7 +175,6 @@ class WebRtcTransport(
                 }
             }
 
-            // 5. Observe local ICE candidates and send via signaling
             newScope.launch {
                 pc.onIceCandidate.collect { candidate ->
                     WebRtcLog.d(TAG, "Local ICE candidate: ${candidate.sdpMid}")
@@ -195,7 +190,6 @@ class WebRtcTransport(
                 }
             }
 
-            // 6. Connect signaling
             val sig = WebRtcSignaling(json)
             signaling = sig
 
@@ -205,10 +199,9 @@ class WebRtcTransport(
                 }
             }
 
-            // The desktop on the other end of the channel went away or was replaced (daemon
-            // restart). Its answerer died with it, but a DataChannel whose far end vanished
-            // without an SCTP close keeps reporting OPEN for minutes — the SDK showed
-            // "connected" into nothing and never offered again to the new answerer (SNA-79).
+            // The desktop on the other end went away or was replaced. A DataChannel whose far end
+            // vanished without an SCTP close keeps reporting OPEN for minutes, so the SDK would show
+            // "connected" into nothing and never offer again to the new answerer.
             newScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 sig.peerEvents.collect { event ->
                     val next = transportStateAfterPeerEvent(_state.value, event)
@@ -219,9 +212,9 @@ class WebRtcTransport(
                 }
             }
 
-            // Ответы десктопа по relay WS (например, `packageAck`, когда у десктопа нет своего
-            // DataChannel) идут в тот же incomingMessages, что и сообщения DataChannel.
-            // UNDISPATCHED: подписка оформлена до connect, первое сообщение не проскочит мимо.
+            // Desktop replies over relay WS (e.g. `packageAck` when the desktop has no DataChannel of its
+            // own) go into the same incomingMessages as DataChannel messages. UNDISPATCHED: the
+            // subscription is in place before connect, so the first message can't slip past.
             newScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 sig.relayMessages.collect { text ->
                     if (!_incomingMessages.tryEmit(text)) {
@@ -244,7 +237,6 @@ class WebRtcTransport(
                 }
             }
 
-            // 7. Create SDP offer and set local description
             newScope.launch {
                 try {
                     sig.peerConnected
@@ -252,8 +244,8 @@ class WebRtcTransport(
                         .first()
 
                     // The relay advertises whether this room's peer can do WebRTC.
-                    // A WS-only peer (e.g. the daemon) never answers the offer, so bail
-                    // immediately instead of blocking the caller's connect timeout.
+                    // A WS-only peer never answers the offer, so bail immediately instead of
+                    // blocking the caller's connect timeout.
                     if (sig.peerWebrtcCapable.value == false) {
                         WebRtcLog.d(TAG, "Peer is not WebRTC-capable, aborting WebRTC negotiation")
                         _state.value = TransportState.FAILED
@@ -301,7 +293,6 @@ class WebRtcTransport(
                     )
                     remoteDescriptionSet = true
 
-                    // Flush any pending ICE candidates
                     val pending = pendingIceCandidates.toList()
                     pendingIceCandidates.clear()
                     pending.forEach { candidate ->
@@ -368,8 +359,8 @@ class WebRtcTransport(
     }
 
     /**
-     * Байты, поставленные в DataChannel, но ещё не отправленные (`bufferedAmount`).
-     * 0 — канала нет. Нужен для backpressure при отправке пакета чанками.
+     * Bytes queued in the DataChannel but not yet sent (`bufferedAmount`); 0 when there is no
+     * channel. Used for backpressure when sending a package in chunks.
      */
     fun bufferedAmount(): Long {
         val dc = openDataChannel() ?: return 0L
@@ -382,11 +373,11 @@ class WebRtcTransport(
     }
 
     /**
-     * Канал, в который ещё можно писать. На Android webrtc-kmp сам делает `dispose()`
-     * нативного канала, как только тот перешёл в CLOSED (поток сигналинга), — `send` в
-     * такой канал падает SIGSEGV в `DataChannel.nativeSend`, а не исключением. CLOSING
-     * всегда наступает раньше CLOSED, поэтому пишем только в OPEN. На уже освобождённом
-     * канале `readyState` бросает IllegalStateException — это тоже «писать нельзя».
+     * The channel if it is still writable. On Android webrtc-kmp itself calls `dispose()` on the
+     * native channel as soon as it reaches CLOSED (on the signaling thread), and `send` on such a
+     * channel crashes with SIGSEGV in `DataChannel.nativeSend` instead of throwing. CLOSING always
+     * comes before CLOSED, so only OPEN is written to. On an already disposed channel `readyState`
+     * throws IllegalStateException, which also means "not writable".
      */
     private fun openDataChannel(): DataChannel? {
         val dc = dataChannel ?: return null

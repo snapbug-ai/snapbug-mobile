@@ -8,7 +8,7 @@ import io.snapbug.sdk.SnapbugConnectionState
  *
  * Collapses [SnapbugConnectionState] into the four visual buckets the bubble
  * dot distinguishes. A `null` SDK state (Snapbug not initialised) reads as
- * [OFFLINE] — the desktop daemon is unreachable.
+ * [OFFLINE].
  */
 enum class ConnectionDot {
     CONNECTED,
@@ -25,11 +25,8 @@ fun SnapbugConnectionState?.toConnectionDot(): ConnectionDot = when (this) {
 }
 
 /**
- * Whether the SDK currently has a live link to the desktop inspector.
- *
- * Null-safe on purpose: the overlay is built by consumer apps that may not have called
- * `Snapbug.start()` yet, and every screen used to re-probe the state with its own
- * `runCatching` copy.
+ * Whether the SDK currently has a live link to the desktop inspector. Null-safe: the overlay
+ * may be built before `Snapbug.start()` was called.
  */
 internal fun isConnectedToDesktop(): Boolean =
     runCatching { Snapbug.instance?.connectionState?.value }.getOrNull()

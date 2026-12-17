@@ -44,46 +44,40 @@ import platform.UIKit.UILabel
 import platform.UIKit.UIView
 import platform.darwin.NSObject
 
-/** Итог записи при «Отправить»: файлы клипов по порядку и отметки со ссылками на них. */
+/** Recording result on "Send": clip files in order and the marks referencing them. */
 internal data class FinishedVoice(val clipPaths: List<String>, val annotations: List<Annotation>)
 
 /**
- * Голос на экране аннотации iOS — паритет с Android `AnnotationActivity`.
- *
- * Запись делится на клипы ([VoiceClipSession]): экран открывается с уже идущим клипом
- * ([startAuto]); «Следующая отметка» закрывает клип и сразу начинает новый; «Стоп» закрывает
- * клип; 🎤 после «Стоп» — новый клип. Каждый клип — свой файл и не больше одной стрелки/рамки:
- * вторую в том же клипе [claim] отклоняет, а кнопка «Следующая отметка» мигает.
+ * Voice recording on the iOS annotation screen, split into clips ([VoiceClipSession]): the
+ * screen opens with a clip already running ([startAuto]); "Next mark" closes the clip and starts
+ * a new one right away; "Stop" closes the clip; 🎤 after "Stop" starts a new clip. Each clip is its own file with at most one arrow/frame:
+ * [claim] rejects a second one in the same clip, and the "Next mark" button blinks.
  */
 internal class AnnotationVoice : NSObject() {
 
     private val recorder = IosAudioRecorder()
     private val session = VoiceClipSession(
-        // Монотонные часы: перевод системного времени не исказит длину клипа и лимит 5 минут.
+        // Monotonic clock: a system time change won't distort the clip length or the 5-minute limit.
         now = { (NSProcessInfo.processInfo.systemUptime * 1000).toLong() },
         maxTotalMs = ANNOTATION_VOICE_MAX_SECONDS * 1000L,
         minMarklessClipMs = ANNOTATION_VOICE_MIN_MARKLESS_CLIP_MS,
         maxClips = PackagePaths.MAX_VOICE_CLIPS,
     )
-    /** Файлы сохранённых клипов по индексу клипа. */
     private val clipPaths = mutableMapOf<Int, String>()
     private var ticker: NSTimer? = null
 
     var isRecording = false
         private set
 
-    /** Хозяин гасит «Отправить», пока идёт запись: сначала «Стоп», потом отправка. */
     var onRecordingChanged: ((Boolean) -> Unit)? = null
 
-    /** Текущие отметки экрана — хозяин задаёт при создании; по ним «Стоп» решает судьбу клипа. */
+    /** The screen's current marks; "Stop" uses them to decide whether to keep the clip. */
     var currentAnnotations: () -> List<Annotation> = { emptyList() }
 
-    // ── Views ───────────────────────────────────────────────────────────
-
     /**
-     * Плашка записи поверх холста ([layoutOverlay]): сверху живая волна [VoiceMeterView]
-     * («● Запись 0:07» + 26 столбиков акцента от громкости микрофона), под ней адресат
-     * «→ отметка N», «Следующая отметка» и «■ Стоп».
+     * Recording pill over the canvas ([layoutOverlay]): a live wave [VoiceMeterView] on top
+     * ("● Recording 0:07" + 26 accent bars driven by mic loudness), below it the target
+     * "→ mark N", "Next mark" and "■ Stop".
      */
     val overlay: UIView = UIView().apply {
         backgroundColor = SnapbugColors.surfaceContainerHigh.ui().colorWithAlphaComponent(0.96)
@@ -101,12 +95,11 @@ internal class AnnotationVoice : NSObject() {
         dotColor = RecordingRed,
     )
 
-    /** Акцент темы/хоста — цвет столбиков волны. */
     var accent: UIColor
         get() = meter.accent
         set(value) { meter.accent = value }
 
-    /** «→ отметка N», с ✓ — отметка в клипе уже нарисована. */
+    /** "→ mark N"; a ✓ means the clip's mark is already drawn. */
     private val targetLabel = UILabel().apply {
         textColor = SnapbugColors.onSurface.ui()
         font = UIFont.systemFontOfSize(13.0, weight = UIFontWeightSemibold)
@@ -127,13 +120,13 @@ internal class AnnotationVoice : NSObject() {
         titleLabel?.font = UIFont.systemFontOfSize(13.0, weight = UIFontWeightSemibold)
         backgroundColor = SnapbugColors.onSurface.ui().colorWithAlphaComponent(0.1)
         layer.cornerRadius = 16.0
-        // «Следующая отметка» длиннее «Next mark»: на узком экране ужимаем шрифт, а не обрезаем.
+        // Localized labels can be long: shrink the font on narrow screens rather than truncate.
         titleLabel?.adjustsFontSizeToFitWidth = true
         titleLabel?.minimumScaleFactor = 0.7
         addTarget(this@AnnotationVoice, NSSelectorFromString("nextTapped"), UIControlEventTouchUpInside)
     }
 
-    /** Сколько секунд голоса уже записано во всех клипах — «Аудио 0:12» у микрофона редактора. */
+    /** Seconds of voice recorded across all clips. */
     val totalSeconds: Int get() = (session.totalMs() / 1000).toInt()
 
     init {
@@ -144,7 +137,7 @@ internal class AnnotationVoice : NSObject() {
     }
 
     fun layoutOverlay(canvasFrame: CValue<CGRect>) {
-        // Компактная плашка по центру сверху: на планшете полоса во всю ширину выглядит растянутой.
+        // Compact and centered: on a tablet a full-width strip looks stretched.
         canvasFrame.useContents {
             val w = (size.width - 24.0).coerceIn(0.0, OVERLAY_MAX_WIDTH)
             overlay.setFrame(CGRectMake(origin.x + (size.width - w) / 2.0, origin.y + 12.0, w, OVERLAY_HEIGHT))
@@ -157,9 +150,7 @@ internal class AnnotationVoice : NSObject() {
         targetLabel.setFrame(CGRectMake(14.0, rowY, (w - 28.0 - STOP_WIDTH - NEXT_WIDTH - 16.0).coerceAtLeast(0.0), 32.0))
     }
 
-    // ── Recording ───────────────────────────────────────────────────────
-
-    /** Автостарт при открытии экрана и 🎤. Нет разрешения — спросим; отказали — молча без звука. */
+    /** Auto-start on screen open and on 🎤. Asks for mic permission; if denied, continues silently without audio. */
     fun startAuto() {
         val audioSession = AVAudioSession.sharedInstance()
         when (audioSession.recordPermission()) {
@@ -171,11 +162,11 @@ internal class AnnotationVoice : NSObject() {
         }
     }
 
-    /** Кому достанется новая стрелка/рамка; отказ — кнопка «Следующая отметка» мигает. */
+    /** Who gets the new arrow/frame; on rejection the "Next mark" button blinks. */
     fun claim(annotations: List<Annotation>): VoiceClaim =
         session.claim(annotations).also { if (it == VoiceClaim.Rejected) pulseNext() }
 
-    /** Адресат на плашке — хозяин зовёт после каждой перерисовки отметок. */
+    /** Call after every redraw of the marks. */
     fun updateTarget(annotations: List<Annotation>) {
         targetLabel.text = voiceTarget(annotations, session.currentClip)
             ?.let { Strings.annotationVoiceTarget(it.number, it.claimed) }
@@ -189,7 +180,6 @@ internal class AnnotationVoice : NSObject() {
         isRecording = true
         overlay.setHidden(false)
         meter.start()
-        // ~16 Гц: волна едет плавно, а не рывками.
         ticker = NSTimer.scheduledTimerWithTimeInterval(METER_INTERVAL, repeats = true) { _ -> tick() }
         tick()
         updateTarget(currentAnnotations())
@@ -202,7 +192,7 @@ internal class AnnotationVoice : NSObject() {
         if (session.limitReached()) stop()
     }
 
-    /** «Стоп» и лимит: клип закрыт; короткий клип без отметки выбрасывается вместе с файлом. */
+    /** "Stop" or the limit: closes the clip; a short clip without a mark is discarded with its file. */
     fun stop() {
         if (!isRecording) return
         ticker?.invalidate()
@@ -218,27 +208,27 @@ internal class AnnotationVoice : NSObject() {
         onRecordingChanged?.invoke(false)
     }
 
-    /** «Отправить»: закрыть клип, клипы с файлами — подряд, ссылки отметок — на новые индексы. */
+    /** "Send": closes the clip and renumbers clips with files consecutively, remapping mark references. */
     fun finish(annotations: List<Annotation>): FinishedVoice {
         stop()
         val packed = session.pack(
-            // Пустой или пропавший файл (рекордер не успел записать) в пакет не идёт.
+            // Skip empty or missing files (the recorder may not have written them).
             hasFile = { clip -> clipPaths[clip]?.let(::isNonEmptyFile) == true },
             annotations = annotations,
         )
         val used = packed.clips.toSet()
         clipPaths.filterKeys { it !in used }.values.forEach(::deleteFile)
         val paths = packed.clips.map { clipPaths.getValue(it) }
-        // Файлы теперь принадлежат отправке: release() после отправки их не тронет.
+        // The files now belong to the send, so release() won't delete them.
         clipPaths.clear()
         session.reset()
         return FinishedVoice(paths, packed.annotations)
     }
 
-    /** Снимок перед правкой в редакторе поверх шторки — к нему откатывает [rollback]. */
+    /** Snapshot taken before an edit in the editor over the sheet; [rollback] reverts to it. */
     fun checkpoint(): VoiceCheckpoint = session.checkpoint()
 
-    /** «✕» редактора: клипы этой правки (и идущий) выбрасываются вместе с файлами, прежние остаются. */
+    /** The editor's "✕": clips from this edit (and the running one) are discarded with their files; earlier ones stay. */
     fun rollback(to: VoiceCheckpoint) {
         ticker?.invalidate()
         ticker = null
@@ -252,7 +242,7 @@ internal class AnnotationVoice : NSObject() {
         onRecordingChanged?.invoke(false)
     }
 
-    /** Экран закрыт без отправки: все клипы выбрасываются. */
+    /** Screen closed without sending: discards all clips. */
     fun release() {
         ticker?.invalidate()
         ticker = null
@@ -287,8 +277,6 @@ internal class AnnotationVoice : NSObject() {
         start()
     }
 
-    // ── Rendering ───────────────────────────────────────────────────────
-
     private fun pulseNext() {
         val bump = CABasicAnimation.animationWithKeyPath("transform.scale").apply {
             setFromValue(1.0)
@@ -301,7 +289,7 @@ internal class AnnotationVoice : NSObject() {
     }
 }
 
-/** На уровне файла: Kotlin/Native не даёт полей в companion у ObjC-подкласса. */
+/** At file level: Kotlin/Native does not allow fields in the companion of an ObjC subclass. */
 internal const val OVERLAY_HEIGHT = 12.0 + VOICE_METER_HEIGHT + 10.0 + 32.0 + 12.0
 private const val OVERLAY_MAX_WIDTH = 360.0
 private const val NEXT_WIDTH = 132.0

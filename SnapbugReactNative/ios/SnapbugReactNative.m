@@ -55,10 +55,6 @@ RCT_EXPORT_MODULE()
  * Boots the native SDK with every plugin installed, so a React Native app needs no Swift of
  * its own: `Snapbug.start()` in JS is the whole integration.
  *
- * Previously the module only bridged an SDK someone else had already started, and every host
- * app had to paste ~35 lines of `startSnapbug(...)` into its AppDelegate. Getting it wrong
- * left the module silently inert, since every method here no-ops on a nil instance.
- *
  * Resolves NO when the SDK was already running (a host that still starts it itself keeps
  * working, and a repeated call is harmless).
  */
@@ -82,7 +78,7 @@ RCT_EXPORT_METHOD(start:(NSDictionary *)options
     // registerHomeScreenShortcut is deliberately not read here. Registering the icon is only
     // half of it — the tap arrives at the app delegate's performActionForShortcutItem, which a
     // module cannot claim without the host wiring it up. Registering alone would add a menu
-    // entry that does nothing. Android-only, and documented as such.
+    // entry that does nothing. Android-only.
 
     [SSDKSnapbugConfigurationKt startSnapbugContext:[[SSDKSnapbugContext alloc] init]
                                               block:^(SSDKSnapbugConfiguration *config) {
@@ -105,8 +101,7 @@ RCT_EXPORT_METHOD(start:(NSDictionary *)options
         [config installFactory:SSDKSnapbugDashboard.shared configure:^(id<SSDKSnapbugPluginConfig> c) {}];
     }];
 
-    // shakeToOpen / shakeSensitivity are deliberately not read from options — flag
-    // plumbing to React Native is out of scope for shake-to-open. SDK defaults apply.
+    // shakeToOpen / shakeSensitivity are not exposed to React Native; SDK defaults apply.
     SSDKDebugFeedbackConfig *overlayConfig =
         [[SSDKDebugFeedbackConfig alloc] initWithEnabled:enabled
                                      screenNameProvider:nil

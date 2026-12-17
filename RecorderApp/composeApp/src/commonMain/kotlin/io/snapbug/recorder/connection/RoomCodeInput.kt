@@ -1,5 +1,6 @@
 package io.snapbug.recorder.connection
 
+import io.snapbug.recorder.platform.isDebugBuild
 import io.snapbug.sdk.debugfeedback.qr.ConnectionInfo
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
@@ -16,11 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,26 +34,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.snapbug.recorder.designsystem.RecorderButton
+import io.snapbug.recorder.designsystem.RecorderButtonStyle
+import io.snapbug.recorder.designsystem.RecorderTextField
+import io.snapbug.recorder.platform.rememberQrScanner
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCodeScanner
 import io.snapbug.recorder.theme.RecorderColors
 import org.jetbrains.compose.resources.stringResource
 import recorderapp.composeapp.generated.resources.Res
-import recorderapp.composeapp.generated.resources.room_code_connected
+import recorderapp.composeapp.generated.resources.connection_error_friendly
 import recorderapp.composeapp.generated.resources.room_code_connected_p2p
 import recorderapp.composeapp.generated.resources.room_code_connected_relay
 import recorderapp.composeapp.generated.resources.room_code_connecting
-import recorderapp.composeapp.generated.resources.room_code_disconnect
 import recorderapp.composeapp.generated.resources.room_code_not_found
+import recorderapp.composeapp.generated.resources.room_code_scan_qr
 import recorderapp.composeapp.generated.resources.room_code_title
 
 /**
  * Which Snapbug backend the app authenticates against (Supabase project for Google sign-in).
- * Pairing no longer reads it — a typed room code is matched against the known relays by
- * the SDK itself — so this only follows the login screen's environment picker.
+ * Pairing doesn't use it: the SDK matches a typed room code against the known relays itself.
  */
 object RelayEnvironment {
     var current by mutableStateOf(PairingEnvironment.Prod)
@@ -66,16 +70,17 @@ fun RoomCodeInput(
     onConnect: (ConnectionInfo) -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 32.dp,
 ) {
     var code by remember { mutableStateOf("") }
     val isConnecting = connectionState is DesktopConnectionState.Connecting
     val isConnected = connectionState is DesktopConnectionState.Connected
     val errorState = connectionState as? DesktopConnectionState.Error
-    // Only the rejected-code case has a phrasing of our own; the rest is the SDK's text.
+    // Never echo the SDK's transport text; it is English and technical.
     val error = when {
         errorState == null -> null
         errorState.roomNotFound -> stringResource(Res.string.room_code_not_found)
-        else -> errorState.message
+        else -> stringResource(Res.string.connection_error_friendly)
     }
 
     Column(
@@ -95,11 +100,11 @@ fun RoomCodeInput(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = horizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
+            RecorderTextField(
                 value = code,
                 onValueChange = { new ->
                     val digits = new.filter { it.isDigit() }.take(CODE_LENGTH)
@@ -108,28 +113,15 @@ fun RoomCodeInput(
                     // button that could not do anything else anyway.
                     if (digits.length == CODE_LENGTH && !isConnected) connect(digits, onConnect)
                 },
-                placeholder = {
-                    Text(
-                        text = "000000",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            textAlign = TextAlign.Center,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 4.sp,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
+                placeholder = "000000",
+                mono = true,
+                textStyle = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                letterSpacing = 2.sp,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
                 // Editable while Connecting too: a stuck attempt on the wrong env/code
                 // must be fixable without disconnecting first. Locked only when Connected.
                 enabled = !isConnected,
-                shape = RoundedCornerShape(12.dp),
-                textStyle = MaterialTheme.typography.headlineMedium.copy(
-                    textAlign = TextAlign.Center,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 4.sp,
-                ),
                 modifier = Modifier.weight(1f),
             )
 
@@ -151,9 +143,21 @@ fun RoomCodeInput(
                 ArrowCircleButton(
                     onClick = { connect(code, onConnect) },
                     enabled = code.length == CODE_LENGTH,
-                    backgroundColor = MaterialTheme.colorScheme.primary,
+                    backgroundColor = RecorderColors.accent,
                 )
             }
+        }
+
+        if (!isConnected) {
+            // The desktop shows a QR next to the code; scanning it also carries the relay host.
+            val scanQr = rememberQrScanner(onScanned = onConnect)
+            Spacer(modifier = Modifier.height(8.dp))
+            RecorderButton(
+                text = stringResource(Res.string.room_code_scan_qr),
+                onClick = scanQr,
+                style = RecorderButtonStyle.Text,
+                icon = Icons.Default.QrCodeScanner,
+            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -161,7 +165,7 @@ fun RoomCodeInput(
         if (isConnected) {
             val connectedState = connectionState as? DesktopConnectionState.Connected
             val isP2p = connectedState?.viaWebRtc == true
-            // Единый статус-цвет "connected" из design-tokens; p2p/relay различаем текстом.
+            // Shared "connected" status color from design-tokens; p2p vs relay is shown as text.
             val statusColor by animateColorAsState(RecorderColors.statusConnected)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -197,13 +201,14 @@ fun RoomCodeInput(
 }
 
 /**
- * Hands the code to the SDK without a relay host: six digits say nothing about which relay
- * minted them, so the SDK tries the known ones instead of making the user pick an
- * environment it can work out itself.
+ * Release builds pin a typed code to production, so users never wait on the dev relay.
+ * Debug builds hand the code over without a host and the SDK tries every known relay.
+ * A QR or link that names its relay (including dev) is not affected.
  */
 private fun connect(code: String, onConnect: (ConnectionInfo) -> Unit) {
     if (code.length != CODE_LENGTH) return
-    onConnect(ConnectionInfo(relayHost = null, roomCode = code))
+    val relayHost = if (isDebugBuild) null else PairingEnvironment.Prod.relayHost
+    onConnect(ConnectionInfo(relayHost = relayHost, roomCode = code))
 }
 
 private const val CODE_LENGTH = 6
@@ -217,7 +222,7 @@ private fun ArrowCircleButton(
 ) {
     val bgColor = if (enabled) backgroundColor
                   else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    val arrowColor = if (enabled) Color.White
+    val arrowColor = if (enabled) RecorderColors.surface
                      else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
 
     Box(
@@ -235,7 +240,6 @@ private fun ArrowCircleButton(
             val right = size.width * 0.85f
             val headSize = size.width * 0.3f
 
-            // Arrow line
             drawLine(
                 color = arrowColor,
                 start = Offset(left, midY),
@@ -243,7 +247,6 @@ private fun ArrowCircleButton(
                 strokeWidth = strokeWidth,
                 cap = StrokeCap.Round,
             )
-            // Arrow head
             val path = Path().apply {
                 moveTo(right - headSize, midY - headSize)
                 lineTo(right, midY)

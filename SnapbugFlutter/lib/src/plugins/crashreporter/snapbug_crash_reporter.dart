@@ -45,7 +45,6 @@ class SnapbugCrashReporter extends SnapbugFlutterPlugin {
   }
 
   void _setupErrorHandlers() {
-    // Capture Flutter framework errors
     _previousFlutterErrorHandler = FlutterError.onError;
     FlutterError.onError = (details) {
       reportError(
@@ -55,13 +54,11 @@ class SnapbugCrashReporter extends SnapbugFlutterPlugin {
       _previousFlutterErrorHandler?.call(details);
     };
 
-    // Capture uncaught platform errors
     PlatformDispatcher.instance.onError = (error, stack) {
       reportError(error, stack);
       return false; // Let the framework handle it too
     };
 
-    // Capture isolate errors
     Isolate.current.addErrorListener(RawReceivePort((pair) {
       final errorAndStack = pair as List<dynamic>;
       reportError(

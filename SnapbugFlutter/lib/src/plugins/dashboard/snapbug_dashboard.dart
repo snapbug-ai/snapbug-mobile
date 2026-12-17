@@ -52,8 +52,8 @@ class SnapbugDashboard extends SnapbugFlutterPlugin {
   }
 }
 
-/// Builder for a single dashboard section. Element JSON shapes mirror the
-/// KMP SDK's JsonMapper.kt so the desktop DashboardMessageParser accepts them.
+/// Builder for a single dashboard section. Element JSON shapes must match the
+/// native SDK's dashboard wire format.
 class DashboardSectionBuilder {
   DashboardSectionBuilder._(this._plugin, this.dashboardId, this.name);
 

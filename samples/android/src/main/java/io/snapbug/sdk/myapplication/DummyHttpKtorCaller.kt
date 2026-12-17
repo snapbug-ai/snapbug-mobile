@@ -20,7 +20,7 @@ object DummyHttpKtorCaller {
 
         engine {
             https {
-                // for CIO we need to disable the trust manager for jsonplaceholder
+                // Sample only: CIO needs a permissive trust manager to reach jsonplaceholder
                 trustManager = object : X509TrustManager {
                     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
                     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
@@ -32,9 +32,6 @@ object DummyHttpKtorCaller {
 
     val okHttpClient = HttpClient(OkHttp) {
         install(SnapbugKtorPlugin) {
-            //isImage = {
-            //    it.responseContentType?.startsWith("image/") == true
-            //}
         }
     }
 

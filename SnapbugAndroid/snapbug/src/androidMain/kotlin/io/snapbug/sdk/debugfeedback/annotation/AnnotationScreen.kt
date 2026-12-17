@@ -28,6 +28,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -60,14 +63,16 @@ import io.snapbug.annotation.report.ReportDataCategory
 import io.snapbug.annotation.VoiceClaim
 import io.snapbug.annotation.voiceTarget
 import io.snapbug.sdk.debugfeedback.internal.Strings
+import io.snapbug.reportpackage.ReportType
 import io.snapbug.sdk.debugfeedback.reports.reportAutopilot
+import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
+import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
 import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkRadii
 import io.snapbug.tokens.SnapbugColors
 
 /**
- * Description field border lekala (`docs/superpowers/specs/.../design.md` §field): the
- * idle/focus border alphas are literal Flow values with no matching semantic token
- * (mirrors how `SnapbugDesktop`'s `SnapbugButton.kt` keeps its own literal hover tones).
+ * Description field border: the idle/focus border alphas are literal values with no matching
+ * semantic token.
  */
 private val FieldIdleBorder: Color = Color.White.copy(alpha = 0.045f)
 private val FieldFocusBorder: Color = SnapbugColors.accent.copy(alpha = 0.42f)
@@ -102,42 +107,42 @@ internal fun AnnotationScreen(
     onDismiss: () -> Unit,
     showConsentSection: Boolean = true,
     showAskAi: Boolean = true,
-    /** Пока [isRecording]: таймер и уровни для плашки записи поверх скриншота. */
+    /** While [isRecording]: timer and levels for the recording pill over the screenshot. */
     recordingSeconds: Int = 0,
     recordingLevels: List<Float> = emptyList(),
-    /** «Аудио 0:12» рядом с микрофоном, когда запись уже приложена. */
+    /** "Audio 0:12" next to the mic once a recording is attached. */
     attachedAudioLabel: String? = null,
-    /** Идущий клип голоса (`null` — запись остановлена): плашка считает по нему адресата. */
+    /** The current voice clip (`null` means recording stopped): the pill derives the target from it. */
     currentVoiceClip: Int? = null,
-    /** Растёт на каждую отклонённую вторую отметку в клипе — «Следующая отметка» мигает. */
+    /** Bumped on every rejected second mark in a clip, so "Next mark" blinks. */
     nextPulse: Int = 0,
-    /** «Следующая отметка»: закрыть клип и сразу начать новый. */
+    /** "Next mark": close the clip and start a new one right away. */
     onNextClip: () -> Unit = {},
-    /** Решение записи по новой стрелке/рамке — передаётся общему экрану. */
+    /** Recording decision for a new arrow/box, passed to the shared screen. */
     claimVoiceClip: (List<Annotation>) -> VoiceClaim = { VoiceClaim.NotRecording },
-    /** Отдаёт хозяину живой список отметок: «Стоп» по лимиту решает по нему судьбу клипа. */
+    /** Hands the owner the live list of marks: a limit "Stop" decides the clip's fate from it. */
     bindAnnotations: (List<Annotation>) -> Unit = {},
-    /** Скриншот-фикстуры: открыть лист «Данные к отчёту» сразу. */
+    /** Screenshot fixtures: open the "Report data" sheet right away. */
     initialReportDataSheetOpen: Boolean = false,
-    /** Галочка «Автопилот» ([reportAutopilot]): только у полного SDK — у лайта «Починить» с телефона нет. */
+    /** "Autopilot" checkbox ([reportAutopilot]): full SDK only, lite has no "Fix" from the phone. */
     showAutopilot: Boolean = true,
     /**
-     * Отметки экрана, когда ими владеет хозяин: шторка отчёта (SNA-268) открывает редактор
-     * вторым шагом и закрывает его, а отметки должны остаться. `null` — живут с экраном.
+     * Screen marks when the owner holds them: the report sheet opens the editor
+     * as a second step and closes it, and the marks must survive. `null` means they live with the screen.
      */
     annotations: SnapshotStateList<Annotation>? = null,
     /**
-     * Не `null` — редактор открыт из шторки: главная кнопка вместо «Отправить» — эта
-     * («Готово», [onDone]), отправка идёт из шторки.
+     * Non-`null` means the editor was opened from the sheet: the main button is this one instead of
+     * "Send" ("Done", [onDone]), and sending happens from the sheet.
      */
     doneLabel: String? = null,
     onDone: () -> Unit = {},
     /**
-     * Поле описания в нижней панели. Из шторки (SNA-272) его нет: описание пишут в шторке, а здесь
-     * только отметки, их комментарии («#N: …») и голос. Остаётся у пути без шторки (FAB-оверлей).
+     * Description field in the bottom panel. Absent when opened from the sheet: the description is written there, and here
+     * only marks, their comments ("#N: …") and voice. Kept for the no-sheet path (FAB overlay).
      */
     showDescription: Boolean = true,
-    /** Цвета редактора: акцент темы шторки хоста ([io.snapbug.annotation.editorColors]). */
+    /** Editor colors: the accent of the host sheet theme ([io.snapbug.annotation.editorColors]). */
     colors: AnnotationColorScheme = AnnotationColorScheme.dark(),
 ) {
     val imageBitmap = remember(screenshotBitmap) { screenshotBitmap.asImageBitmap() }
@@ -205,7 +210,7 @@ internal fun AnnotationScreen(
                             )
                         }
                         if (!showDescription) {
-                            // Без поля: «Аудио 0:12» — рядом с микрофоном, видео — справа.
+                            // No field: "Audio 0:12" next to the mic, video on the right.
                             Text(
                                 text = if (!isTranscribing && !isRecording) attachedAudioLabel.orEmpty() else "",
                                 color = colors.onSurfaceVariant,
@@ -221,8 +226,8 @@ internal fun AnnotationScreen(
                             onClick = onRecordVideo,
                         )
                     }
-                    // «Аудио 0:12» — подписью под микрофоном, а не в ряду: в ряду она отнимала
-                    // ширину у поля описания (SNA-112).
+                    // "Audio 0:12" as a caption under the mic, not in the row: in the row it took
+                    // width away from the description field.
                     if (showDescription && !isTranscribing && !isRecording && attachedAudioLabel != null) {
                         Text(
                             text = attachedAudioLabel,
@@ -234,6 +239,7 @@ internal fun AnnotationScreen(
                                 .padding(end = 16.dp, bottom = 4.dp),
                         )
                     }
+                    if (showAutopilot) ReportTypeRow()
                     if (showAutopilot) AutopilotRow()
                     Row(
                         modifier = Modifier
@@ -250,8 +256,8 @@ internal fun AnnotationScreen(
                                 onClick = { onAskAi(annotations.toList()) },
                             )
                         }
-                        // Пока идёт запись голоса, «Отправить» неактивна — сначала «Стоп».
-                        // «Готово» (из шторки) активна всегда: хозяин сам закроет клип.
+                        // While voice is recording, "Send" is disabled: "Stop" first.
+                        // "Done" (from the sheet) is always enabled: the owner closes the clip itself.
                         if (doneLabel != null) {
                             GradientPillButton(text = doneLabel, modifier = Modifier.weight(1f), onClick = onDone)
                         } else {
@@ -294,8 +300,8 @@ internal fun AnnotationScreen(
 }
 
 /**
- * «Автопилот»: прогон «Починить» по этому отчёту принимает вопросы и план сам. Выбор запоминается
- * ([reportAutopilot]) и читается при сборке отчёта — экрану не нужно передавать его в отправку.
+ * "Autopilot": the "Fix" run for this report accepts questions and the plan on its own. The choice is remembered
+ * ([reportAutopilot]) and read when the report is built, so the screen doesn't need to pass it to sending.
  */
 @Composable
 private fun AutopilotRow() {
@@ -321,6 +327,55 @@ private fun AutopilotRow() {
             },
             colors = SwitchDefaults.colors(checkedTrackColor = colors.accent),
         )
+    }
+}
+
+/**
+ * "Auto · Bug · Idea" for this report only: every screen starts from "Auto" and the send takes the
+ * choice ([reportTypeChoice]). "Auto" lets the desktop decide from the text and voice.
+ */
+@Composable
+private fun ReportTypeRow() {
+    val colors = AnnotationTheme.colors
+    var selected by remember {
+        reportTypeChoice.reset()
+        // No project picker here: drop one left by another send screen so it can't ride along.
+        reportProjectChoice.reset()
+        mutableStateOf<ReportType?>(null)
+    }
+    val options = listOf<Pair<ReportType?, String>>(
+        null to Strings.reportTypeAuto,
+        ReportType.BUG to Strings.reportTypeBug,
+        ReportType.IDEA to Strings.reportTypeIdea,
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(text = Strings.reportType, color = colors.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        SingleChoiceSegmentedButtonRow {
+            options.forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    selected = selected == value,
+                    onClick = {
+                        selected = value
+                        reportTypeChoice.set(value)
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = colors.accent.copy(alpha = 0.18f),
+                        activeContentColor = colors.onSurface,
+                        inactiveContainerColor = Color.Transparent,
+                        inactiveContentColor = colors.onSurfaceVariant,
+                    ),
+                    icon = {},
+                ) { Text(label, fontSize = 12.sp) }
+            }
+        }
     }
 }
 
@@ -356,7 +411,7 @@ private fun IconToolChip(
     }
 }
 
-/** «⋮» in the top bar: one item, «Данные к отчёту · N», which opens [ReportDataSheet]. */
+/** "⋮" in the top bar: one item, "Report data · N", which opens [ReportDataSheet]. */
 @Composable
 private fun ReportDataMenu(enabledCount: Int, onOpenReportData: () -> Unit) {
     val colors = AnnotationTheme.colors

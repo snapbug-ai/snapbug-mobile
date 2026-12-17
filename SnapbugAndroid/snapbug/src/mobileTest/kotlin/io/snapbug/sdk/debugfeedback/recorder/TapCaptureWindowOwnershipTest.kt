@@ -27,9 +27,8 @@ class TapCaptureWindowOwnershipTest {
 
     @Test
     fun `ownership is by identity — not by a structurally-equal separate instance`() {
-        // OpaqueWindow не переопределяет equals/hashCode — как реальный UIWindow,
-        // сравнение только по ссылке. Два разных объекта с одинаковым полем не
-        // становятся одним и тем же окном.
+        // Like a real UIWindow, OpaqueWindow doesn't override equals/hashCode: identity only.
+        // Two objects with the same field are not the same window.
         class OpaqueWindow(val id: Int)
         val registered = OpaqueWindow(1)
         val lookalike = OpaqueWindow(1)

@@ -31,9 +31,9 @@ internal class SnapbugDatabasePluginImpl(
     override val key: String = Protocol.FromDevice.Database.Plugin
 
     // Registered by the app (snapbugRegisterDatabase) and found by the providers' file scan are
-    // kept apart: the scan is redone on every getDatabases, and merging it into the registry made
-    // the list grow by a full copy per request. The inspector keys its list by id, so a duplicate
-    // id took the whole screen down.
+    // kept apart: the scan is redone on every getDatabases, and merging it into the registry would
+    // grow the list by a full copy per request. The inspector keys its list by id, so a duplicate
+    // id breaks the whole screen.
     private val registeredDatabases = MutableStateFlow<List<SnapbugDatabaseModel>>(emptyList())
     private val scannedDatabases = MutableStateFlow<List<SnapbugDatabaseModel>>(emptyList())
 

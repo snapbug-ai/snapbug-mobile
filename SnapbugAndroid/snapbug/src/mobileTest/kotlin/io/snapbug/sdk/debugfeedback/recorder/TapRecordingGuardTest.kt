@@ -5,19 +5,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Пока `SnapbugTimelineRoot` смонтирован ([TapTargetRegistry.isComposeRootActive]
- * поднят), Compose-обёртка сама пишет тап с точной подписью из
- * [TapTargetRegistry] — платформенный путь (Android [TimelineRecorder], iOS
- * `UiKitTapCapture`) обязан промолчать, иначе один тап на Compose-хосте
- * задваивается: раз с полезной подписью из реестра, раз с бесполезной.
- * Флаг снимает `DisposableEffect` в `SnapbugTimelineRoot` при выходе из
- * композиции — на хостах без обёртки он всегда опущен, и платформенный путь
- * работает как раньше.
+ * While `SnapbugTimelineRoot` is mounted ([TapTargetRegistry.isComposeRootActive] set), the Compose
+ * wrapper records the tap with a precise label from [TapTargetRegistry], so the platform path
+ * (Android [TimelineRecorder], iOS `UiKitTapCapture`) must stay silent; otherwise one tap in a
+ * Compose host is recorded twice. `SnapbugTimelineRoot` clears the flag when it leaves composition;
+ * hosts without the wrapper always have it cleared.
  *
- * Общий тест на общей функции: раньше эта же булева логика была продублирована
- * в двух местах — Android её закреплял тестом, iOS держал ту же проверку
- * инлайном без единого теста, и будущий рефакторинг мог тихо уронить её
- * именно на непроверенной платформе.
+ * One test on the shared function, so a refactor can't silently drop the check on one platform.
  */
 class TapRecordingGuardTest {
 

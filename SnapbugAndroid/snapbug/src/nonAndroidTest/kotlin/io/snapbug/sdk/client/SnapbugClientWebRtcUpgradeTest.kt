@@ -15,7 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** SNA-181: a phone that fell back to the relay WS moves back onto WebRTC by itself. */
+/** A phone that fell back to the relay WS moves back onto WebRTC by itself. */
 class SnapbugClientWebRtcUpgradeTest {
 
     @Test

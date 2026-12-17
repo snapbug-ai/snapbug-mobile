@@ -18,7 +18,7 @@ Snapbug Recorder is the bug reporting tool built for QA engineers, testers, and 
 
 CAPTURE & ANNOTATE
 
-Take screenshots, pick one from your gallery, or record video of any bug you encounter — mark key moments in the video and attach a voice note. Then mark up your captures with a full annotation toolkit:
+Take screenshots, pick one from your gallery, or record video of any bug you encounter and narrate it — your desktop cuts the key frames from what you say. Then mark up your captures with a full annotation toolkit:
 
 - Arrows to point out the exact issue
 - Rectangles to highlight problem areas

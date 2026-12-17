@@ -9,9 +9,9 @@ import android.view.View
 import android.widget.TextView
 
 /**
- * Красный счётчик как в мессенджерах — сколько прогонов по своим отчётам ждут решения
- * ([io.snapbug.sdk.debugfeedback.flow.FlowDecisions.pending]). Для View-окон оверлея (пузырь, меню);
- * экраны на Compose рисуют свой. 0 — скрыт, больше [MAX_SHOWN] — «9+».
+ * Messenger-style red counter: how many runs on the user's own reports are waiting for a decision
+ * ([io.snapbug.sdk.debugfeedback.flow.FlowDecisions.pending]). For the overlay's View windows (bubble, menu);
+ * Compose screens draw their own. 0 means hidden, above [MAX_SHOWN] shows "9+".
  */
 internal class CountBadge(context: Context) : TextView(context) {
     init {
@@ -46,7 +46,7 @@ internal class CountBadge(context: Context) : TextView(context) {
         const val SIZE_DP = 18
         private const val MAX_SHOWN = 9
 
-        /** Тот же семантический красный, что у записи: один сигнал «нужно внимание». */
+        /** The same semantic red as recording: one "needs attention" signal. */
         const val COLOR_BADGE = 0xFFD32F2F.toInt()
     }
 }

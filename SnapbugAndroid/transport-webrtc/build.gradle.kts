@@ -77,9 +77,9 @@ kotlin {
 }
 
 // WebRTC.framework reaches consumers through the app-level CocoaPods/SPM integration, so the
-// standalone iOS unit-test binary cannot link ("ld: framework 'WebRTC' not found") and used to
-// fail any repo-wide `./gradlew iosSimulatorArm64Test`. commonTest for this module is covered by
-// testAndroidHostTest instead; keep the unlinkable iOS test tasks disabled rather than red.
+// standalone iOS unit-test binary cannot link ("ld: framework 'WebRTC' not found").
+// commonTest for this module is covered by testAndroidHostTest instead; keep the unlinkable iOS
+// test tasks disabled rather than red.
 listOf(
     "linkDebugTestIosArm64",
     "linkDebugTestIosSimulatorArm64",

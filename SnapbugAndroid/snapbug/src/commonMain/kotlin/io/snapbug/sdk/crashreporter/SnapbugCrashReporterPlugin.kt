@@ -13,9 +13,6 @@ class SnapbugCrashReporterConfig : SnapbugPluginConfig {
     var catchFatalErrors: Boolean = true
 }
 
-/**
- * Snapbug Crash Reporter Plugin.
- */
 object SnapbugCrashReporter : SnapbugPluginFactory<SnapbugCrashReporterConfig, SnapbugCrashReporterPlugin> {
     override val name: String = "CrashReporter"
     override val pluginId: String = "CrashReporter"

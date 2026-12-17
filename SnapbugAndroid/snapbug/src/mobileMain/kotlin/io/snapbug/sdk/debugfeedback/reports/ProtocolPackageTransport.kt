@@ -1,5 +1,5 @@
-// Методы передачи пакета у плагина закрыты `SnapbugMarker`: это внутренний протокол SDK,
-// и этот файл — его единственный потребитель в модуле.
+// The plugin's package transfer methods are gated by `SnapbugMarker`: it's an internal SDK protocol,
+// and this file is its only consumer in the module.
 @file:OptIn(SnapbugMarker::class)
 
 package io.snapbug.sdk.debugfeedback.reports
@@ -24,14 +24,14 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlin.random.Random
 
-/** Канал к десктопу для одного протокола передачи пакета. */
+/** Channel to the desktop for one package transfer protocol. */
 internal interface PackageChannel {
     val responses: Flow<PackageResponse>
     suspend fun offer(reportId: String, transferId: String, size: Long, sha256: String)
-    /** [frame] уже с меткой `SBP1`. false — канал кадр не принял. */
+    /** [frame] already carries the `SBP1` tag. false means the channel didn't accept the frame. */
     suspend fun sendFrame(frame: ByteArray): Boolean
     suspend fun end(reportId: String, transferId: String)
-    /** Поколение транспорта: изменилось — кадры идут уже по другому соединению. */
+    /** Transport generation: when it changes, frames go over a different connection. */
     fun epoch(): Long
 }
 
@@ -45,27 +45,25 @@ internal fun SnapbugDebugFeedbackPlugin.asPackageChannel(): PackageChannel = obj
 }
 
 /**
- * `packageOffer` → `packageAccept{offset}` → чанки `SBP1` по 64 КБ → `packageEnd` → `packageAck`.
- * `packageReject{restart=true}` (overflow, checksum_mismatch, no_transfer) — один повтор с нуля;
- * исчерпанные повторы — [DeliveryOutcome.Failed]. `packageReject{restart=false}` — окончательный
- * отказ десктопа, [DeliveryOutcome.Rejected]: повторять этот пакет в том же проходе бессмысленно.
+ * `packageOffer` → `packageAccept{offset}` → 64 KB `SBP1` chunks → `packageEnd` → `packageAck`.
+ * `packageReject{restart=true}` (overflow, checksum_mismatch, no_transfer) gets one retry from
+ * scratch; exhausted retries are [DeliveryOutcome.Failed]. `packageReject{restart=false}` is a final
+ * desktop refusal, [DeliveryOutcome.Rejected]: retrying the package in the same pass is pointless.
  *
- * Каждая попытка получает свой `transferId`, и ответы принимаются только с парой
- * (`reportId`, `transferId`) этой попытки: поздний ответ прошлой попытки (например,
- * `Reject(no_transfer)` на её `packageEnd`) новую не собьёт. На одну попытку десктоп шлёт
- * не больше одного терминального ответа (`Ack` или `Reject`), поэтому терминальный ответ,
- * пришедший посреди стрима (десктоп прервал приём — переполнение, ошибка записи), завершает
- * попытку сразу, без досылки кадров и `packageEnd`.
+ * Each attempt gets its own `transferId`, and replies are accepted only for the attempt's
+ * (`reportId`, `transferId`) pair, so a late reply to a previous attempt (e.g. `Reject(no_transfer)`
+ * to its `packageEnd`) can't derail a new one. The desktop sends at most one terminal reply (`Ack`
+ * or `Reject`) per attempt, so a terminal reply mid-stream (the desktop aborted: overflow, write
+ * error) ends the attempt at once, without sending the remaining frames or `packageEnd`.
  *
- * Ответ на offer ждётся [replyTimeoutMs] плюс время, за которое десктоп хэширует уже принятый
- * префикс `.part` (до `size` байт) при [offerBytesPerSecond]; ответ на end — [replyTimeoutMs]
- * плюс время, за которое десктоп проверит и распакует пакет размера `size` при
- * [endBytesPerSecond]. Канал,
- * не принимающий кадр дольше [stallTimeoutMs] (включая зависание самого вызова
- * [PackageChannel.sendFrame], что на iOS-транспорте Ktor не гарантированно измеряется
- * очередью отправки), — неудача. Смена транспорта ([PackageChannel.epoch]) посреди попытки —
- * тоже неудача без повтора: следующий проход очереди продолжит передачу с offset, который
- * назовёт десктоп. Во всех случаях неудачи отчёт остаётся `pending`.
+ * The offer reply is awaited for [replyTimeoutMs] plus the time the desktop needs to hash the
+ * already received `.part` prefix (up to `size` bytes) at [offerBytesPerSecond]; the end reply for
+ * [replyTimeoutMs] plus the time to verify and unpack a `size` package at [endBytesPerSecond]. A
+ * channel that doesn't accept a frame for longer than [stallTimeoutMs] (including a hung
+ * [PackageChannel.sendFrame] call, which the Ktor iOS transport doesn't reliably reflect in its send
+ * queue) is a failure. A transport change ([PackageChannel.epoch]) mid-attempt is also a failure
+ * without retry: the next queue pass resumes from the offset the desktop names. On any failure the
+ * report stays `pending`.
  */
 internal class ProtocolPackageTransport(
     private val channel: PackageChannel,
@@ -101,19 +99,19 @@ internal class ProtocolPackageTransport(
     private suspend fun attemptOnce(reportId: String, pkg: Path, size: Long, sha256: String): Attempt = coroutineScope {
         val transferId = newTransferId()
         val replies = Channel<PackageResponse>(Channel.UNLIMITED)
-        // UNDISPATCHED: подписка оформлена до отправки offer, ответ не проскочит мимо.
+        // UNDISPATCHED: subscribed before the offer is sent, so the reply can't slip by.
         val listener = launch(start = CoroutineStart.UNDISPATCHED) {
             channel.responses
                 .filter { it.reportId == reportId && it.transferId == transferId }
                 .collect { replies.send(it) }
         }
         try {
-            // Поколение транспорта до offer: offer и все кадры этой попытки обязаны уйти по
-            // одному соединению — иначе десктоп увидит чанки с чужого источника и отбросит их.
+            // Transport generation before the offer: the offer and all frames of this attempt must
+            // go over one connection, or the desktop sees chunks from another source and drops them.
             val epoch = channel.epoch()
-            // channel.offer/end может бросить (нет соединения) — исключение уходит наружу
-            // (ReportQueue.flush уже переводит его в DeliveryOutcome.Failed), но listener
-            // всё равно должен быть снят: он в finally этого блока.
+            // channel.offer/end may throw (no connection); the exception propagates
+            // (ReportQueue.flush turns it into DeliveryOutcome.Failed), but the listener must still
+            // be cancelled — it's in this block's finally.
             channel.offer(reportId, transferId, size, sha256)
             when (val first = withTimeoutOrNull(offerReplyTimeoutMs(size)) { replies.receive() }) {
                 null -> Attempt.Done(DeliveryOutcome.Failed("no reply to packageOffer"))
@@ -124,8 +122,8 @@ internal class ProtocolPackageTransport(
                         return@coroutineScope Attempt.Done(DeliveryOutcome.Failed("bad offset ${first.offset}"))
                     }
                     stream(pkg, first.offset, epoch, replies)?.let { return@coroutineScope it }
-                    // Последняя проверка перед end: ответ, пришедший после последнего кадра,
-                    // и смена транспорта, случившаяся на нём.
+                    // Last check before end: a reply that came after the last frame, and a transport
+                    // change that happened during it.
                     replies.tryReceive().getOrNull()?.let { return@coroutineScope midStream(it) }
                     if (channel.epoch() != epoch) return@coroutineScope transportChanged()
                     channel.end(reportId, transferId)
@@ -143,23 +141,23 @@ internal class ProtocolPackageTransport(
     }
 
     /**
-     * Ответ на `packageEnd` приходит после проверки и распаковки пакета на десктопе, а это время
-     * растёт с размером: к базовому [replyTimeoutMs] добавляется `size / endBytesPerSecond` секунд.
+     * The `packageEnd` reply comes after the desktop verifies and unpacks the package, which grows
+     * with size: `size / endBytesPerSecond` seconds are added to the base [replyTimeoutMs].
      */
     private fun endReplyTimeoutMs(size: Long): Long = replyTimeoutMs + size * 1000 / endBytesPerSecond
 
     /**
-     * Перед `packageAccept` десктоп хэширует уже принятый префикс `.part`, чтобы назвать offset
-     * докачки; префикс может быть почти всем пакетом, поэтому к [replyTimeoutMs] добавляется
-     * `size / offerBytesPerSecond` секунд.
+     * Before `packageAccept` the desktop hashes the already received `.part` prefix to name the
+     * resume offset; the prefix can be almost the whole package, so `size / offerBytesPerSecond`
+     * seconds are added to [replyTimeoutMs].
      */
     private fun offerReplyTimeoutMs(size: Long): Long = replyTimeoutMs + size * 1000 / offerBytesPerSecond
 
-    /** restart=true — повтор с нуля; restart=false — окончательный отказ, [DeliveryOutcome.Rejected]. */
+    /** restart=true: retry from scratch; restart=false: final refusal, [DeliveryOutcome.Rejected]. */
     private fun reject(response: PackageResponse.Reject): Attempt =
         if (response.restart) Attempt.Restart(response.reason) else Attempt.Done(DeliveryOutcome.Rejected(response.reason))
 
-    /** Ответ, пришедший до `packageEnd`: десктоп прервал приём или ответил не по протоколу. */
+    /** A reply before `packageEnd`: the desktop aborted, or replied out of protocol. */
     private fun midStream(response: PackageResponse): Attempt = when (response) {
         is PackageResponse.Reject -> reject(response)
         is PackageResponse.Ack -> Attempt.Done(DeliveryOutcome.Delivered(response.taskId))
@@ -169,8 +167,8 @@ internal class ProtocolPackageTransport(
     private fun transportChanged(): Attempt = Attempt.Done(DeliveryOutcome.Failed(TRANSPORT_CHANGED))
 
     /**
-     * Шлёт пакет с [offset]. null — все кадры приняты каналом; иначе — итог попытки, прервавшей
-     * стрим: терминальный ответ десктопа, смена транспорта или зависший канал.
+     * Sends the package from [offset]. null means the channel accepted all frames; otherwise the
+     * outcome that cut the stream: a terminal desktop reply, a transport change or a stalled channel.
      */
     private suspend fun stream(
         pkg: Path,
@@ -182,9 +180,9 @@ internal class ProtocolPackageTransport(
             src.skip(offset)
             val buffer = ByteArray(CHUNK_BYTES)
             while (true) {
-                // Даём слушателю ответов переслать то, что уже пришло: без этой точки
-                // приостановки канал, принимающий кадры без ожидания, не пустил бы его до
-                // конца стрима, и отказ десктопа был бы замечен только после packageEnd.
+                // Let the reply listener deliver what has already arrived: without this suspension
+                // point a channel that accepts frames without waiting would starve it until the end
+                // of the stream, and a desktop refusal would only be noticed after packageEnd.
                 yield()
                 replies.tryReceive().getOrNull()?.let { return midStream(it) }
                 if (channel.epoch() != epoch) return transportChanged()
@@ -205,19 +203,17 @@ internal class ProtocolPackageTransport(
     }
 
     /**
-     * Отказ (`sendFrame` вернул false) — повтор через [RETRY_DELAY_MS], пока транспорт тот же
-     * (при смене поколения повторять бессмысленно: кадр ушёл бы по другому соединению). Зависший
-     * вызов (на iOS очередь отправки Ktor не измеряется, кадр может не вернуться никогда) — весь
-     * цикл повторов целиком ограничен одним [withTimeoutOrNull] на [stallTimeoutMs]; `null`
-     * (обрыв по таймауту) считается тем же отказом «канал завис».
+     * A refusal (`sendFrame` returned false) is retried after [RETRY_DELAY_MS] while the transport
+     * is the same (after a generation change retrying is pointless: the frame would go over another
+     * connection). A hung call (on iOS the Ktor send queue isn't measured; the frame may never
+     * return) is covered by bounding the whole retry loop with one [withTimeoutOrNull] of
+     * [stallTimeoutMs]; `null` (timed out) counts as the same "channel stalled" refusal.
      *
-     * Один общий таймаут на весь цикл, а не счётчик реального времени вокруг него: сравнение
-     * `TimeSource.Monotonic.markNow().elapsedNow()` идёт настенными часами, а `delay` между
-     * повторами в `runTest` — виртуальным временем того же теста; настенное время внутри теста
-     * почти не движется, и такое сравнение никогда не сработало бы — тест завис бы. У
-     * `withTimeoutOrNull` этой гонки нет: он планирует отмену через тот же диспетчер/виртуальные
-     * часы, что и `delay`, поэтому и повторные отказы, и зависший вызов укладываются в один и тот
-     * же бюджет ожидания одного кадра — не больше [stallTimeoutMs] суммарно.
+     * One timeout for the whole loop rather than a wall-clock check around it: `TimeSource.Monotonic`
+     * measures real time, while `delay` in `runTest` uses virtual time, so such a check would never
+     * fire and the test would hang. `withTimeoutOrNull` schedules cancellation on the same
+     * dispatcher/virtual clock as `delay`, so repeated refusals and a hung call share one budget per
+     * frame: at most [stallTimeoutMs] in total.
      */
     private suspend fun sendWithRetry(frame: ByteArray, epoch: Long): Boolean =
         withTimeoutOrNull(stallTimeoutMs) {
@@ -232,17 +228,17 @@ internal class ProtocolPackageTransport(
         const val MAX_ATTEMPTS = 2
         const val CHUNK_BYTES = 64 * 1024
         const val RETRY_DELAY_MS = 20L
-        /** Скорость, с которой десктоп проверяет и распаковывает пакет, для таймаута ответа на end: 20 МиБ/с. */
+        /** Rate at which the desktop verifies and unpacks a package, for the end reply timeout: 20 MiB/s. */
         const val END_BYTES_PER_SECOND: Long = 20L * 1024 * 1024
-        /** Скорость, с которой десктоп хэширует префикс `.part` до `packageAccept`, для таймаута ответа на offer: 100 МиБ/с. */
+        /** Rate at which the desktop hashes the `.part` prefix before `packageAccept`, for the offer reply timeout: 100 MiB/s. */
         const val OFFER_BYTES_PER_SECOND: Long = 100L * 1024 * 1024
         const val TRANSPORT_CHANGED = "transport changed"
         val MAGIC = "SBP1".encodeToByteArray()
         private val TRANSFER_ID_ALPHABET = "0123456789abcdef".toCharArray()
 
         /**
-         * Идентификатор попытки передачи: 16 случайных байт в hex (32 символа, укладывается в
-         * `[A-Za-z0-9_-]{8,64}`). Нужна только уникальность между попытками, не секретность.
+         * Transfer attempt id: 16 random bytes in hex (32 chars, fits `[A-Za-z0-9_-]{8,64}`). Only
+         * uniqueness across attempts matters, not secrecy.
          */
         fun randomTransferId(): String {
             val bytes = Random.Default.nextBytes(16)

@@ -2,12 +2,12 @@ package io.snapbug.sdk.debugfeedback.consent
 
 import io.snapbug.sdk.SnapbugLogger
 
-/** Один дополнительный файл отчёта: [remotePath] — имя внутри пакета (`extra/...`), [localPath] — файл на устройстве. */
+/** An extra report file: [remotePath] is the name inside the package (`extra/...`), [localPath] the file on the device. */
 internal data class CollectedFile(val remotePath: String, val localPath: String)
 
 /** Produces one optional extra report file for a given [ReportFileCollector] category. */
 internal fun interface ReportFileProducer {
-    /** Возвращает файл для отправки или null, если слать нечего. Может бросить — вызывающий глотает. */
+    /** Returns the file to send, or null if there's nothing. May throw — the caller swallows it. */
     suspend fun produce(taskId: String): CollectedFile?
 }
 

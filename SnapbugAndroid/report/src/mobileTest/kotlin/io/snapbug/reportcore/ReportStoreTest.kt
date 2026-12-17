@@ -60,7 +60,7 @@ class ReportStoreTest {
     @Test
     fun `package without state entry is adopted as pending with recomputed digest`() = runTest {
         val s = store().apply { open() }
-        val written = writeReport(s, "orphan")          // пакет на диске, add() не вызывали
+        val written = writeReport(s, "orphan")          // package on disk, add() never called
         val reopened = store().apply { open() }
         val state = reopened.state("orphan")!!
         assertEquals(ReportStatus.PENDING, state.status)
@@ -189,7 +189,7 @@ class ReportStoreTest {
         val claimed = s.claimForSending("r1")
         assertEquals(ReportStatus.SENDING, claimed?.status)
         assertEquals(ReportStatus.SENDING, s.state("r1")?.status)
-        // Уже sending — второй захват не проходит.
+        // Already sending: a second claim fails.
         assertNull(s.claimForSending("r1"))
         s.markSent("r1")
         assertNull(s.claimForSending("r1"))
@@ -208,7 +208,7 @@ class ReportStoreTest {
         assertTrue(state.rejected)
         assertEquals(listOf("r2"), s.pendingOldestFirst())
         assertNull(s.claimForSending("r1"))
-        // Признак переживает перезапуск: иначе отказ забывался бы с процессом.
+        // The flag survives a restart, otherwise the rejection would be forgotten with the process.
         val reopened = store().apply { open() }
         assertTrue(reopened.state("r1")!!.rejected)
         assertEquals(listOf("r2"), reopened.pendingOldestFirst())

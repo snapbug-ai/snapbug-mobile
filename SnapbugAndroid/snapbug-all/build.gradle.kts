@@ -26,10 +26,6 @@ kotlin {
             // Export all KMP modules for iOS consumers
             export(project(":snapbug"))
             export(project(":annotation"))
-//            export(project(":files"))
-//            export(project(":sharedprefs"))
-//            export(project(":datastores"))
-//            export(project(":tables"))
         }
     }
 
@@ -38,10 +34,6 @@ kotlin {
             dependencies {
                 api(project(":snapbug"))
                 api(project(":annotation"))
-//                api(project(":files"))
-//                api(project(":sharedprefs"))
-//                api(project(":datastores"))
-//                api(project(":tables"))
             }
         }
 

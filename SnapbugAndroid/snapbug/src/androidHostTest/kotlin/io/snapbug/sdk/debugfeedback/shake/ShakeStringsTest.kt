@@ -7,9 +7,9 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * Строки оверлея живут в одном объекте `Strings` с хелпером `localized(en, ru)`,
- * поэтому разъехаться локали не могут структурно — но забыть русский перевод
- * (передать одну и ту же строку дважды) вполне можно. Тест это ловит.
+ * Overlay strings live in a single `Strings` object with a `localized(en, ru)` helper,
+ * so the locales can't drift apart structurally — but forgetting the Russian translation
+ * (passing the same string twice) is quite possible. This test catches that.
  */
 class ShakeStringsTest {
 

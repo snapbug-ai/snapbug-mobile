@@ -6,25 +6,25 @@ import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.reportcore.ReportStatus
 import io.snapbug.reportcore.StoredReport
 
-/** Вид бейджа отчёта в списке и на экране отчёта. Цвет выбирает платформа по виду. */
+/** Report badge kind; the platform picks the color by kind. */
 internal enum class ReportBadgeKind { SENT, SENDING, ON_DEVICE, NOT_SENT, CORRUPT }
 
 /**
- * Бейдж отчёта: [label] — короткая надпись в бейдже, [detail] — пояснение отдельной строкой
- * (локализованная причина неудачной отправки, без повтора «не отправлено»), `null` — пояснения нет.
+ * Report badge: [label] is the short badge text, [detail] an explanation on a separate line
+ * (localized reason for a failed send, without repeating "not sent"); `null` means no explanation.
  */
 internal class ReportBadge(val kind: ReportBadgeKind, val label: String, val detail: String? = null)
 
 /**
- * Повреждён ли отчёт: пакет не читается ([StoredReport.isCorrupt]) или помечен битым при
- * открытии хранилища ([io.snapbug.reportcore.ReportState.corrupt]). Такой отчёт
- * очередь не отправляет, поэтому и кнопка отправки ему не положена.
+ * Whether the report is damaged: the package is unreadable ([StoredReport.isCorrupt]) or was marked
+ * broken when the store opened ([io.snapbug.reportcore.ReportState.corrupt]). The queue never sends
+ * such a report, so it gets no send button.
  */
 internal val StoredReport.isDamaged: Boolean get() = isCorrupt || state.corrupt
 
 /**
- * Бейдж по состоянию отправки. Повреждение важнее статуса: повреждённый `pending` не уйдёт
- * никогда, и «на устройстве» обещало бы отправку, которой не будет.
+ * Badge by send state. Damage beats status: a damaged `pending` will never go out, and "on device"
+ * would promise a send that won't happen.
  */
 internal fun reportBadge(report: StoredReport): ReportBadge {
     if (report.isDamaged) return ReportBadge(ReportBadgeKind.CORRUPT, Strings.issuesCorrupt)
@@ -42,23 +42,22 @@ internal fun reportBadge(report: StoredReport): ReportBadge {
     }
 }
 
-/** Причина неудачной отправки в том виде, в каком её можно показать пользователю. */
+/** Reason for a failed send, in a form that can be shown to the user. */
 internal enum class SendFailure { TOO_LARGE, DISK_FULL, DESKTOP_OUTDATED, REJECTED, DESKTOP_ERROR, TRANSFER }
 
 /**
- * Код отказа десктопа → причина для пользователя. Очередь пишет в `lastError` причину отказа
- * как есть: у [io.snapbug.reportcore.DeliveryOutcome.Rejected] это код из
- * `packageReject.reason` (`too_large`, `disk_full`, `id_conflict`, …), у временной неудачи —
- * текст транспорта или исключения («channel stalled», «transport changed», таймауты). Коды
- * отказа — те, что шлёт десктоп (`PackageReceiver`, приём пакета в `DebugFeedbackRepositoryImpl`,
- * включая `InvalidPackageReason` в нижнем регистре; порча записи внутри пакета —
- * `entry_checksum_mismatch`, а `checksum_mismatch` — повторяемая порча передачи). Всё незнакомое — [SendFailure.TRANSFER]:
- * сырой текст пользователю не показывается, он остаётся в `state.json`.
+ * Desktop refusal code → user-facing reason. The queue writes the refusal reason to `lastError` as
+ * is: for [io.snapbug.reportcore.DeliveryOutcome.Rejected] it's the `packageReject.reason` code
+ * (`too_large`, `disk_full`, `id_conflict`, …), for a transient failure the transport or exception
+ * text ("channel stalled", "transport changed", timeouts). Refusal codes are the ones the desktop
+ * sends, including invalid-package reasons in lowercase; a corrupted entry inside the package is
+ * `entry_checksum_mismatch`, while `checksum_mismatch` is a retryable transfer corruption. Anything
+ * unknown is [SendFailure.TRANSFER]: the raw text is never shown, it stays in `state.json`.
  */
 internal fun sendFailureOf(lastError: String): SendFailure = when (lastError.trim().lowercase()) {
     "too_large" -> SendFailure.TOO_LARGE
     "disk_full" -> SendFailure.DISK_FULL
-    // Десктоп не знает `formatVersion` пакета: таблица ошибок спеки — «обновите десктоп».
+    // The desktop doesn't know the package `formatVersion`: "update the desktop".
     "unsupported_version" -> SendFailure.DESKTOP_OUTDATED
     "id_conflict", "report_id_mismatch", "bad_report_id", "bad_offer", "bad_path",
     "corrupt_structure", "unsupported_entry", "bad_order", "bad_manifest",
@@ -78,42 +77,41 @@ internal fun sendFailureText(failure: SendFailure): String = when (failure) {
 }
 
 /**
- * Можно ли запустить отправку с этого отчёта: только неповреждённый `pending` — в том числе
- * отвергнутый десктопом ([io.snapbug.reportcore.ReportState.rejected]): сам он
- * больше не уходит, и кнопка — единственный способ его повторить. Подключение проверяет
- * вызывающий — без него «Отправить снова» ничего не делает.
+ * Whether a send can be started from this report: only an undamaged `pending`, including one the
+ * desktop rejected ([io.snapbug.reportcore.ReportState.rejected]) — it won't go out by itself, and
+ * the button is the only way to retry. The caller checks the connection; without it "Send again"
+ * does nothing.
  */
 internal fun canResend(report: StoredReport): Boolean =
     !report.isDamaged && report.state.status == ReportStatus.PENDING
 
-/** Удалять нельзя только то, что прямо сейчас отправляется. */
+/** Only a report being sent right now can't be deleted. */
 internal fun canDelete(report: StoredReport): Boolean = report.state.status != ReportStatus.SENDING
 
-/** Видео-отчёт — в пакете есть запись видео; иначе отчёт считается скриншотом. */
+/** A video report has a video recording in the package; otherwise it counts as a screenshot report. */
 internal fun isVideoReport(report: StoredReport): Boolean =
     report.manifest?.files?.any { it.path == PackagePaths.VIDEO } == true
 
-/** Есть ли в пакете первый скриншот — есть ли чем поделиться. */
 internal fun hasFirstScreenshot(report: StoredReport): Boolean =
     report.manifest?.files?.any { it.path == PackagePaths.screenshot(0) } == true
 
 /**
- * Есть ли на скриншотах отчёта размытие. Оригинал такого отчёта отдавать наружу («Поделиться»)
- * нельзя: пользователь скрыл часть экрана, а размыто это только на отрисованной копии
- * (`PackagePaths.annotatedScreenshot`). Нет копии — делиться нечем. Нечитаемый манифест
- * считается размытым: что на нём скрыто, неизвестно.
+ * Whether the report's screenshots have blur. The original of such a report must not be shared: the
+ * user hid part of the screen, and it's blurred only on the rendered copy
+ * (`PackagePaths.annotatedScreenshot`). No copy — nothing to share. An unreadable manifest counts as
+ * blurred: what it hides is unknown.
  */
 internal fun hasBlur(report: StoredReport): Boolean {
     val manifest = report.manifest ?: return true
-    // Сравнение — как при обратном разборе в `ReportDraftFactory.pixelAnnotationsOf`: пишется имя в нижнем регистре.
+    // Compared the same way as the reverse parse in `ReportDraftFactory.pixelAnnotationsOf`: the name is written in lowercase.
     return manifest.annotations.any { it.type.equals(AnnotationDataType.BLUR.name, ignoreCase = true) }
 }
 
 /**
- * Какую запись пакета отдавать в «Поделиться», или `null` — делиться нечем (кнопки нет).
- * Отрисованная копия первого скриншота приоритетнее: на ней размыто то, что пользователь скрыл.
- * Её нет — оригинал, но только если размытия в отчёте нет ([hasBlur]): иначе наружу ушло бы
- * то, что пользователь закрыл.
+ * Which package entry to share, or `null` if there's nothing to share (no button).
+ * The rendered copy of the first screenshot wins: it has the hidden parts blurred. Without it, the
+ * original, but only if the report has no blur ([hasBlur]); otherwise what the user covered would
+ * leak.
  */
 internal fun shareableScreenshotPath(report: StoredReport): String? {
     val files = report.manifest?.files ?: return null

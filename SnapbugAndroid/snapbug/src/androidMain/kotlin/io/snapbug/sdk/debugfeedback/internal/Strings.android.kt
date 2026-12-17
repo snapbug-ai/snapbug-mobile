@@ -5,7 +5,7 @@ import android.os.LocaleList
 import java.util.Locale
 
 /**
- * `Locale.getDefault()` alone is NOT the device language on Android 7+ (SNA-78).
+ * `Locale.getDefault()` alone is NOT the device language on Android 7+.
  *
  * At process start the framework narrows the user's language list down to the first entry
  * the APK has *Android resources* for — with English always counted as supported
@@ -13,8 +13,8 @@ import java.util.Locale
  * app localized outside `res/values-ru` (Compose Multiplatform resources, server-side
  * translations, hardcoded Russian) on a device whose languages are `[ru, en]` therefore gets
  * `Locale.getDefault() == en`, and the overlay — whose strings live in code, not in
- * resources — came up English on a Russian device. Same trap the iOS actual documents for
- * `NSBundle.preferredLocalizations`.
+ * resources — would come up English on a Russian device. The iOS actual has the same trap
+ * with `NSBundle.preferredLocalizations`.
  *
  * `LocaleList.getDefault()` keeps the user's own ordering (or the app's explicit choice:
  * `Locale.setDefault(x)` rebuilds it with `x` first, and an Android 13 per-app language

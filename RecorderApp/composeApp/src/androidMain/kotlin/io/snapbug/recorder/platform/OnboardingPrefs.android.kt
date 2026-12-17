@@ -12,16 +12,6 @@ private const val PREFS_NAME = "recorder_onboarding"
 private const val KEY_COMPLETED = "onboarding_completed"
 private const val KEY_FIRST_SCREENSHOT = "first_screenshot_taken"
 
-/**
- * Отмечает первый отчёт вне Compose: на Android отчёты приходят из пузыря через `MainActivity`,
- * а не из галереи на главном экране, и без этой отметки баннер десктопа не показывался бы никогда.
- * Главный экран перечитывает флаг при следующем `setContent`.
- */
-fun markFirstScreenshot(context: Context) {
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        .edit().putBoolean(KEY_FIRST_SCREENSHOT, true).apply()
-}
-
 @Composable
 actual fun rememberOnboardingCompleted(): OnboardingPrefsState {
     val context = LocalContext.current
@@ -38,7 +28,7 @@ actual fun rememberOnboardingCompleted(): OnboardingPrefsState {
             }
             override val hasFirstScreenshot: Boolean get() = firstScreenshot
             override fun markFirstScreenshot() {
-                markFirstScreenshot(context)
+                prefs.edit().putBoolean(KEY_FIRST_SCREENSHOT, true).apply()
                 firstScreenshot = true
             }
         }

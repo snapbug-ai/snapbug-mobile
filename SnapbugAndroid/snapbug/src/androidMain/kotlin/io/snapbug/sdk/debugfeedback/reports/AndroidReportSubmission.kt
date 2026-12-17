@@ -5,12 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import io.snapbug.annotation.Annotation
-import io.snapbug.annotation.AnnotationData
 import io.snapbug.annotation.drawAnnotations
-import io.snapbug.annotation.toAnnotation
 import io.snapbug.reportpackage.ManifestAnnotation
 import io.snapbug.reportpackage.PackagePaths
 import io.snapbug.reportpackage.ReportSource
+import io.snapbug.reportpackage.ReportType
 import io.snapbug.sdk.Snapbug
 import io.snapbug.sdk.SnapbugConnectionState
 import io.snapbug.sdk.debugfeedback.DebugFeedbackConfig
@@ -30,8 +29,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * Временные файлы, накопленные источником отчёта до передачи черновика в сборку.
- * Файл добавляется сюда ДО записи: недописанный файл тоже должен быть удалён.
+ * Temporary files the report source accumulated before handing the draft to the builder.
+ * A file is added here BEFORE it is written: a half-written file must be deleted too.
  */
 internal class TemporaryFiles {
     private val paths = mutableListOf<Path>()
@@ -48,57 +47,44 @@ internal class TemporaryFiles {
 }
 
 /**
- * Подготовленный кадр видео-ревью: скриншот черновика и его аннотации в пикселях кадра.
- * [thumbnail] — миниатюра для списка отчётов, только у кадра с индексом 0.
- */
-internal class PreparedFrame(
-    val screenshot: DraftScreenshot,
-    val annotations: List<Annotation>,
-    val width: Int,
-    val height: Int,
-    val thumbnail: ByteArray? = null,
-)
-
-/**
- * Общие шаги Android-источников отчёта (пузырь, экран аннотаций, запись экрана) на пути
- * «черновик → пакет `.snapbug`»: подготовка черновика с уборкой временных файлов, выбор
- * идентификатора, отрисованные копии, вызов [ReportsEngine.submit] и сообщение об итоге.
+ * Shared steps of the Android report sources (bubble, annotation screen, screen recording) on the
+ * "draft -> `.snapbug` package" path: preparing the draft with temp-file cleanup, picking the
+ * identifier, rendered copies, calling [ReportsEngine.submit] and reporting the outcome.
  *
- * Согласие на скриншоты здесь не проверяется: его применяет [ReportBuilder].
+ * Screenshot consent is not checked here: [ReportBuilder] applies it.
  */
 internal object AndroidReportSubmission {
 
     private const val TAG = "AndroidReportSubmission"
 
-    /** Каталог в `cacheDir`, куда SDK кладёт свои временные скриншоты, звук и файлы `extra`. */
     private const val SDK_TEMP_DIR = "snapbug-debug-feedback"
 
     private const val JPEG_QUALITY = 85
 
-    /** Длинная сторона миниатюры: ячейка списка 56dp, с запасом на плотность экрана. */
+    /** Long side of the thumbnail: the list cell is 56dp, with headroom for screen density. */
     private const val THUMBNAIL_MAX_SIDE = 256
 
     private const val THUMBNAIL_JPEG_QUALITY = 80
 
     /**
-     * Итог отрисованной копии: [file] — записанная копия (`null` — аннотаций нет или отрисовка/запись
-     * не удалась), [thumbnail] — миниатюра, если её просили.
+     * Result of a rendered copy: [file] is the written copy (`null` when there are no annotations or
+     * rendering/writing failed), [thumbnail] is the thumbnail, if one was requested.
      */
     private class AnnotatedCopy(val file: File?, val thumbnail: ByteArray?)
 
     /**
-     * Подготовка черновика и сборка пакета одним шагом, безопасным для процесса хоста.
+     * Prepares the draft and builds the package in one step that is safe for the host process.
      *
-     * [prepare] складывает каждый временный файл в переданный [TemporaryFiles] сразу, как тот
-     * появился, и обязан передать в черновик `temporaryFiles = temporary.toList()`.
+     * [prepare] puts each temporary file into the given [TemporaryFiles] as soon as it
+     * appears, and must pass `temporaryFiles = temporary.toList()` to the draft.
      *
-     * - Исключение в [prepare] (хостовый `screenNameProvider`, сеть, декодирование, нехватка
-     *   памяти на bitmap) не вылетает наружу: ошибка уходит в лог, накопленные файлы
-     *   удаляются, возвращается [BuildResult.Failed] — источник показывает `reportSaveFailed`.
-     * - Отмена (экран уничтожен во время подготовки) пробрасывается, но накопленные файлы
-     *   тоже удаляются.
-     * - После передачи черновика в [submit] файлами владеет сборка: при успехе их удаляет
-     *   [ReportBuilder], при неудаче — [submit].
+     * - An exception in [prepare] (host `screenNameProvider`, network, decoding, out of
+     *   memory for the bitmap) does not escape: the error is logged, accumulated files
+     *   are deleted, [BuildResult.Failed] is returned and the source shows `reportSaveFailed`.
+     * - Cancellation (screen destroyed during preparation) is rethrown, but accumulated files
+     *   are deleted as well.
+     * - Once the draft is handed to [submit], the builder owns the files: on success
+     *   [ReportBuilder] deletes them, on failure [submit] does.
      */
     suspend fun buildAndSubmit(prepare: suspend (TemporaryFiles) -> ReportDraft): BuildResult {
         val temporary = TemporaryFiles()
@@ -121,13 +107,13 @@ internal object AndroidReportSubmission {
     }
 
     /**
-     * Черновик отчёта со скриншотом — пузырь и экран аннотаций. [bitmap] — уже декодированный
-     * скриншот, который показывался на экране аннотаций: по нему нормализуются аннотации
-     * (размер холста из UI ненадёжен) и с его копии рисуется отрисованная версия, без
-     * повторного декодирования. Сам [bitmap] не освобождается — им владеет экран.
+     * Report draft with a screenshot: bubble and annotation screen. [bitmap] is the already decoded
+     * screenshot shown on the annotation screen: annotations are normalized against it
+     * (the canvas size from the UI is unreliable) and the rendered version is drawn on its copy,
+     * without decoding again. [bitmap] itself is not recycled: the screen owns it.
      *
-     * Во временные файлы попадают звук, файлы `extra`, отрисованная копия и исходный скриншот,
-     * если он лежит во временном каталоге SDK.
+     * Temporary files include audio, `extra` files, the rendered copy and the original screenshot
+     * if it lives in the SDK temp directory.
      */
     suspend fun screenshotDraft(
         context: Context,
@@ -141,6 +127,10 @@ internal object AndroidReportSubmission {
         annotations: List<Annotation>,
         audio: File?,
         voiceClips: List<File> = emptyList(),
+        // Only from screens with the type switch: reportTypeChoice.take().
+        reportType: ReportType? = null,
+        // Only from screens with the project picker: reportProjectChoice.take()?.id.
+        projectId: String? = null,
     ): ReportDraft {
         audio?.let { temporary.add(it) }
         voiceClips.forEach { temporary.add(it) }
@@ -185,13 +175,15 @@ internal object AndroidReportSubmission {
             extraFiles = extraFiles,
             temporaryFiles = temporary.toList(),
             thumbnail = thumbnail,
+            reportType = { reportType },
+            projectId = { projectId },
         )
     }
 
     /**
-     * Черновик голосовой заметки из меню пузыря: звук плюс снимок экрана, на котором её
-     * начали, без аннотаций. Снимка может не быть (стратегия не сняла, файл не декодируется) —
-     * заметка всё равно уходит, только звуком: ради звука её и записывали.
+     * Voice note draft from the bubble menu: audio plus a snapshot of the screen where it
+     * was started, without annotations. The snapshot may be missing (the strategy did not take it,
+     * the file does not decode); the note is still sent, audio-only: audio is why it was recorded.
      */
     suspend fun voiceNoteDraft(
         context: Context,
@@ -243,62 +235,22 @@ internal object AndroidReportSubmission {
     }
 
     /**
-     * Кадр видео-ревью декодируется один раз:из одного bitmap берутся размер, JPEG без разметки
-     * (`<reportId>.<index>.jpg`; в пакете кадры лежат как `screenshots/N.jpg`, а с десктопа
-     * приходят PNG) и отрисованная копия. Bitmap освобождается в любом исходе. `null` — кадр
-     * не декодируется или не записывается; источник его пропускает.
-     */
-    fun prepareFrame(
-        context: Context,
-        temporary: TemporaryFiles,
-        reportId: String,
-        index: Int,
-        frameBytes: ByteArray,
-        annotations: List<AnnotationData>,
-    ): PreparedFrame? {
-        val bitmap = BitmapFactory.decodeByteArray(frameBytes, 0, frameBytes.size) ?: return null
-        try {
-            val width = bitmap.width
-            val height = bitmap.height
-            val original = tempFile(context, "$reportId.$index.jpg")
-            temporary.add(original)
-            if (!writeJpeg(bitmap, original)) return null
-            val pixelAnnotations = annotations.map { it.toAnnotation(width.toFloat(), height.toFloat()) }
-            val target = annotatedCopyTarget(context, reportId, index)
-            temporary.add(target)
-            val annotated = writeAnnotatedCopy(bitmap, pixelAnnotations, target, withThumbnail = index == 0)
-            return PreparedFrame(
-                screenshot = DraftScreenshot(
-                    original = Path(original.absolutePath),
-                    annotated = annotated.file?.let { Path(it.absolutePath) },
-                ),
-                annotations = pixelAnnotations,
-                width = width,
-                height = height,
-                thumbnail = annotated.thumbnail,
-            )
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
-    /**
-     * Идентификатор отчёта: `taskId` источника, если он годится в имя пакета
-     * ([PackagePaths.isValidReportId]), иначе новый UUID. Сохранение `taskId` связывает пакет
-     * с временными файлами, названными по нему (скриншот, звук, файлы `extra`).
+     * Report identifier: the source's `taskId` if it is valid as a package name
+     * ([PackagePaths.isValidReportId]), otherwise a new UUID. Keeping `taskId` ties the package
+     * to the temporary files named after it (screenshot, audio, `extra` files).
      */
     fun reportIdFor(taskId: String?): String =
         taskId?.takeIf { PackagePaths.isValidReportId(it) } ?: ReportDraftFactory.newReportId()
 
     /**
-     * Отрисованная копия: [annotations] (в пиксельных координатах) рисуются на изменяемой копии
-     * [source] тем же рендерером (`drawAnnotations`), что стоит за `renderAnnotations`, «Спросить
-     * AI» и экраном задачи, и пишутся JPEG-ом в [target]. Копия освобождается сразу, [source]
-     * не трогается. Файла нет — аннотаций нет или отрисовка/запись не удалась: отчёт уходит без
-     * копии, а не проваливается.
+     * Rendered copy: [annotations] (in pixel coordinates) are drawn on a mutable copy of
+     * [source] by the same renderer (`drawAnnotations`) behind `renderAnnotations`, "Ask
+     * AI" and the task screen, and written as JPEG to [target]. The copy is recycled right away,
+     * [source] is left untouched. No file means no annotations or rendering/writing failed: the report
+     * is sent without the copy instead of failing.
      *
-     * При [withThumbnail] миниатюра снимается с отрисованной копии (разметка и размытие видны и
-     * в списке), а если копии нет — с [source].
+     * With [withThumbnail] the thumbnail is taken from the rendered copy (markup and blur show up in
+     * the list too), and from [source] if there is no copy.
      */
     private fun writeAnnotatedCopy(
         source: Bitmap,
@@ -327,10 +279,10 @@ internal object AndroidReportSubmission {
     }
 
     /**
-     * Миниатюра для списка отчётов: [source], уменьшенный до [THUMBNAIL_MAX_SIDE] по длинной
-     * стороне, в JPEG. [source] не трогается. `null` — не удалось: отчёт уходит без миниатюры,
-     * а список показывает заглушку по типу. В пакет она попадает только с согласием на скриншоты
-     * (это решает [ReportBuilder]).
+     * Thumbnail for the report list: [source] scaled down to [THUMBNAIL_MAX_SIDE] on the long
+     * side, as JPEG. [source] is left untouched. `null` means it failed: the report is sent without a
+     * thumbnail and the list shows a per-type placeholder. It goes into the package only with screenshot
+     * consent (decided by [ReportBuilder]).
      */
     private fun thumbnailOf(source: Bitmap): ByteArray? {
         val longSide = maxOf(source.width, source.height)
@@ -355,7 +307,7 @@ internal object AndroidReportSubmission {
         }
     }
 
-    /** JPEG из [bitmap] в [target]; при неудаче недописанный файл удаляется. */
+    /** JPEG from [bitmap] into [target]; on failure the half-written file is deleted. */
     private fun writeJpeg(bitmap: Bitmap, target: File): Boolean {
         val written = try {
             target.parentFile?.mkdirs()
@@ -368,16 +320,15 @@ internal object AndroidReportSubmission {
         return written
     }
 
-    /** Файл [name] во временном каталоге SDK (каталог создаётся при записи). */
+    /** File [name] in the SDK temp directory (the directory is created on write). */
     fun tempFile(context: Context, name: String): File = File(File(context.cacheDir, SDK_TEMP_DIR), name)
 
-    /** Файл для отрисованной копии скриншота [screenshot] отчёта [reportId] во временном каталоге SDK. */
     private fun annotatedCopyTarget(context: Context, reportId: String, screenshot: Int): File =
         tempFile(context, "$reportId.$screenshot.annotated.jpg")
 
     /**
-     * Лежит ли [file] во временном каталоге SDK. Только такие исходные скриншоты удаляются
-     * после сборки: стратегию снимка может подставить приложение-хозяин, и её файл не наш.
+     * Whether [file] is in the SDK temp directory. Only such original screenshots are deleted
+     * after the build: the host app can supply the snapshot strategy, and its file is not ours.
      */
     fun isSdkTempFile(context: Context, file: File): Boolean {
         val dir = File(context.cacheDir, SDK_TEMP_DIR)
@@ -385,10 +336,10 @@ internal object AndroidReportSubmission {
     }
 
     /**
-     * Согласия для источника без диалога согласий (запись экрана): центральная политика плюс
-     * сохранённый локальный выбор — тот же набор, с которым открывается диалог пузыря, и то же,
-     * что у iOS `IosConsent.resolveCategories`. Файлы `extra` и дамп потоков собираются так же,
-     * как у остальных источников.
+     * Consents for a source without a consent dialog (screen recording): the central policy plus
+     * the saved local choice, the same set the bubble dialog opens with, and the same as
+     * iOS `IosConsent.resolveCategories`. `extra` files and the thread dump are collected the same
+     * way as for other sources.
      */
     fun storedConsentCategories(): List<String> {
         val seed = ReportPolicyResolver.resolveSeed(createConsentStore())
@@ -396,14 +347,13 @@ internal object AndroidReportSubmission {
     }
 
     /**
-     * Собирает пакет. Сборка не отменяется вместе с экраном-источником ([NonCancellable]):
-     * закрытый посреди записи экран не должен оставить отчёт недописанным. SDK выключен
-     * ([ReportsRuntime.isStarted] = `false`) — [BuildResult.Failed], старым путём ничего
-     * не отправляется.
+     * Builds the package. The build is not cancelled together with the source screen ([NonCancellable]):
+     * a screen closed mid-write must not leave the report half-written. If the SDK is off
+     * ([ReportsRuntime.isStarted] = `false`), returns [BuildResult.Failed] and nothing is sent.
      *
-     * При неудаче [ReportDraft.temporaryFiles] удаляются здесь: [ReportBuilder] оставляет их
-     * вызывающему, а Android-источник повторить сборку не может — экран закрывается. Без этого
-     * запись экрана и кадры копились бы в `cacheDir` (старый путь удалял их в любом исходе).
+     * On failure [ReportDraft.temporaryFiles] are deleted here: [ReportBuilder] leaves them to the
+     * caller, and an Android source cannot retry the build since the screen closes. Without this,
+     * screen recordings and frames would pile up in `cacheDir`.
      */
     suspend fun submit(draft: ReportDraft): BuildResult {
         val result = if (!ReportsRuntime.isStarted) {
@@ -423,9 +373,9 @@ internal object AndroidReportSubmission {
     }
 
     /**
-     * Сообщение об итоге: собран — «сохранено, отправляем» или «сохранено, нет связи»
-     * (отправит очередь при подключении); не собран — локализованная строка, причина — в лог,
-     * сырым текстом исключения пользователю не показывается.
+     * Outcome message: built means "saved, sending" or "saved, no connection"
+     * (the queue sends it on connect); not built means a localized string, the cause goes to the log,
+     * the raw exception text is never shown to the user.
      */
     fun messageFor(result: BuildResult): String = when (result) {
         is BuildResult.Built -> if (isConnected()) Strings.issueSavedSending else Strings.issueSavedNotConnected
@@ -436,8 +386,8 @@ internal object AndroidReportSubmission {
     }
 
     /**
-     * Показывает [messageFor] на главном потоке через контекст приложения: экран мог уже
-     * закрыться, а его scope — отмениться. Итог уже собранного отчёта всё равно сообщается.
+     * Shows [messageFor] on the main thread via the application context: the screen may already
+     * be closed and its scope cancelled. The outcome of an already built report is reported anyway.
      */
     suspend fun showResult(context: Context, result: BuildResult) {
         val message = messageFor(result)
