@@ -11,6 +11,7 @@ import io.snapbug.sdk.debugfeedback.flow.ProjectRef
 import io.snapbug.sdk.debugfeedback.internal.SnapbugAccent
 import io.snapbug.sdk.debugfeedback.internal.SnapbugError
 import io.snapbug.sdk.debugfeedback.internal.KeyboardInsetTracker
+import io.snapbug.sdk.debugfeedback.internal.IosFieldDictation
 import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.sdk.debugfeedback.internal.wrapTitle
 import io.snapbug.sdk.debugfeedback.reports.reportAutopilot
@@ -84,6 +85,35 @@ internal class RunViewController(
     /** Element tag → action: a UIKit button has no closure. */
     private val tagged = mutableMapOf<Long, () -> Unit>()
     private val fieldKeys = mutableMapOf<Long, String>()
+    /** Voice input per draft key ("manager" = the composer); fields are rebuilt, their mic follows the key. */
+    private val dictations = mutableMapOf<String, IosFieldDictation>()
+
+    private fun dictation(key: String): IosFieldDictation = dictations.getOrPut(key) {
+        IosFieldDictation(
+            scope = scope,
+            read = { drafts[key].orEmpty() },
+            write = { text ->
+                drafts[key] = text
+                textField(key)?.text = text
+            },
+            onMessage = { message ->
+                notice = message
+                render()
+            },
+        )
+    }
+
+    private fun textField(key: String): UITextField? =
+        if (key == MANAGER_KEY) {
+            composerField
+        } else {
+            fieldKeys.entries.firstOrNull { it.value == key }?.let { scrollView.viewWithTag(it.key) as? UITextField }
+        }
+
+    /** Before an answer goes out: recordings stop, dictated text stays as shown. */
+    private fun settleDictation(vararg keys: String) {
+        keys.forEach { dictations[it]?.stopKeepingShownText() }
+    }
 
     override fun viewDidLoad() {
         super.viewDidLoad()
@@ -170,6 +200,7 @@ internal class RunViewController(
             addTarget(this@RunViewController, NSSelectorFromString("composerEdited:"), UIControlEventEditingChanged)
             addTarget(this@RunViewController, NSSelectorFromString("sendTapped"), UIControlEventEditingDidEndOnExit)
         }.also { composer.addSubview(it) }
+        dictation(MANAGER_KEY).attach(composerField)
         sendButton = (UIButton.buttonWithType(UIButtonTypeSystem) as UIButton).apply {
             setImage(UIImage.systemImageNamed("paperplane.fill"), forState = UIControlStateNormal)
             tintColor = SnapbugAccent
@@ -455,13 +486,21 @@ internal class RunViewController(
                 }
                 y = field("q$i", Strings.runAnswerHint, y, width)
             }
+            val answerKeys = Array(w.questions.size) { "q$it" }
             y = button(Strings.runSendAnswers, y + 4.0, width, filled = true) {
+                settleDictation(*answerKeys)
                 client?.answer(taskId, w.questions.mapIndexed { i, q -> q.q to drafts["q$i"].orEmpty() })
             }
-            y = button(Strings.runSkip, y, width) { client?.answer(taskId, emptyList()) }
+            y = button(Strings.runSkip, y, width) {
+                answerKeys.forEach { dictations[it]?.discard() }
+                client?.answer(taskId, emptyList())
+            }
         } else {
             y = field("comment", Strings.runCommentHint, y, width)
-            val comment = { drafts["comment"].orEmpty().trim() }
+            val comment = {
+                settleDictation("comment")
+                drafts["comment"].orEmpty().trim()
+            }
             y = if (w.gate == "limit") {
                 button(Strings.runAcceptAsIs, y + 4.0, width, filled = true) { client?.gate(taskId, "accept", null) }
             } else {
@@ -563,6 +602,7 @@ internal class RunViewController(
             addTarget(this@RunViewController, NSSelectorFromString("fieldBegan:"), UIControlEventEditingDidBegin)
             setFrame(CGRectMake(16.0, top, width, 40.0))
         }
+        dictation(key).attach(f)
         scrollView.addSubview(f)
         return top + 48.0
     }
@@ -585,15 +625,17 @@ internal class RunViewController(
 
     @ObjCAction
     fun composerEdited(sender: UITextField) {
-        drafts["manager"] = sender.text.orEmpty()
+        drafts[MANAGER_KEY] = sender.text.orEmpty()
     }
 
     @ObjCAction
     fun sendTapped() {
-        val text = drafts["manager"].orEmpty().trim()
+        settleDictation(MANAGER_KEY)
+        val text = drafts[MANAGER_KEY].orEmpty().trim()
         if (text.isEmpty() || run?.managerThinking == true) return
+        view.endEditing(true)
         client?.askManager(taskId, text)
-        drafts["manager"] = ""
+        drafts[MANAGER_KEY] = ""
         composerField.text = ""
     }
 
@@ -616,6 +658,8 @@ internal class RunViewController(
     }
 
     fun dispose() {
+        dictations.values.forEach { it.discard() }
+        dictations.clear()
         scope.cancel()
         client = null
         runCatching { Snapbug.instance?.getPlugin(SnapbugDebugFeedbackPlugin::class) }.getOrNull()?.clearTaskDetail()
@@ -623,6 +667,7 @@ internal class RunViewController(
 }
 
 private const val COMPOSER_HEIGHT = 56.0
+private const val MANAGER_KEY = "manager"
 private const val LOG_STRIP_HEIGHT = 36.0
 private const val LOG_MAX_HEIGHT = 240.0
 private const val HAIRLINE_TAG = 77_001L

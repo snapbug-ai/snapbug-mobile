@@ -83,6 +83,8 @@ class ReportSheetExtras(
     val links: List<ReportSheetLink> = emptyList(),
     /** "Video added": the sheet carries a recorded video, shown as a plaque under the description. */
     val videoAttached: String? = null,
+    /** "More options" block above Send (full SDK only); `null` hides it, as in `snapbug-lite`. */
+    val runOptions: ReportSheetRunOptions? = null,
 )
 
 /**
@@ -111,7 +113,7 @@ class ReportSheetController(
     private val previewIsVideo: Boolean = false,
     private val initialDescription: String = "",
     /** The host app's colors; graphite by default. [ReportSheetMode.SYSTEM] follows the device. */
-    theme: ReportSheetTheme = ReportSheetTheme.Dark,
+    private val theme: ReportSheetTheme = ReportSheetTheme.Dark,
 ) : UIViewController(nibName = null, bundle = null), UIAdaptivePresentationControllerDelegateProtocol {
 
     private val colors = SheetPalette(
@@ -138,6 +140,7 @@ class ReportSheetController(
     private var recordButton: UIButton? = null
     private var shakeSwitch: UISwitch? = null
     private var linksRow: UIStackView? = null
+    private var runOptionsView: RunOptionsView? = null
     private var closeButton: UIButton? = null
 
     /** What the user typed; the host reads it on Send or when it reopens the sheet. */
@@ -279,6 +282,7 @@ class ReportSheetController(
                     add(headerRow(title, currentExtras))
                     add(row)
                     currentExtras.shake?.let { add(shakeRow(it)) }
+                    if (currentExtras.runOptions != null) add(runOptionsRow())
                     add(sendRow(currentExtras))
                     if (currentExtras.links.isNotEmpty()) add(UIStackView().also { linksRow = it })
                 },
@@ -423,6 +427,8 @@ class ReportSheetController(
         // Mid-send a link would open an SDK screen over a sheet that is about to dismiss itself.
         linksRow?.userInteractionEnabled = !on
         linksRow?.alpha = if (on) 0.4 else 1.0
+        runOptionsView?.userInteractionEnabled = !on
+        runOptionsView?.alpha = if (on) 0.4 else 1.0
         sendButton.configuration = primaryButton(if (on) null else strings.send, colors).apply {
             showsActivityIndicator = on
         }
@@ -493,6 +499,7 @@ class ReportSheetController(
             }
         }
         current.shake?.let { shake -> shakeSwitch?.setOn(shake.enabled, animated = false) }
+        current.runOptions?.let { runOptions -> runOptionsView?.update(runOptions) }
         linksRow?.let { row -> fillLinks(row, current.links) }
     }
 
@@ -623,6 +630,14 @@ class ReportSheetController(
             translatesAutoresizingMaskIntoConstraints = false
             heightAnchor.constraintEqualToConstant(40.0).active = true
         }
+
+    private fun runOptionsRow(): UIView = RunOptionsView(theme).also { block ->
+        block.onHeightChanged = {
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+        }
+        runOptionsView = block
+    }
 
     private fun shakeRow(shake: ReportSheetShake): UIView {
         val label = UILabel().apply {
@@ -811,7 +826,7 @@ private class SheetPalette(c: ReportSheetColors) {
     val ok = (if (isDark) 0xFF74C4A0L else 0xFF1E8A5AL).ui()
 }
 
-private fun Long.ui(): UIColor = UIColor.colorWithRed(
+internal fun Long.ui(): UIColor = UIColor.colorWithRed(
     red = ((this shr 16) and 0xFF) / 255.0,
     green = ((this shr 8) and 0xFF) / 255.0,
     blue = (this and 0xFF) / 255.0,

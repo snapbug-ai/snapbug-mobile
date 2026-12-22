@@ -7,7 +7,9 @@ import io.snapbug.reportpackage.ManifestAnnotation
 import io.snapbug.reportpackage.PackageLimits
 import io.snapbug.reportpackage.PackagePaths
 import io.snapbug.reportpackage.ReportPackageReader
+import io.snapbug.reportpackage.ReportRunMode
 import io.snapbug.reportpackage.ReportSource
+import io.snapbug.reportpackage.ReportVerify
 import io.snapbug.sdk.debugfeedback.consent.CollectedFile
 import io.snapbug.sdk.plugins.debugfeedback.DebugFeedbackFiles
 import kotlinx.coroutines.test.runTest
@@ -43,8 +45,12 @@ class ReportBuilderTest {
         thumbnail: ByteArray? = byteArrayOf(1),
         description: String = "описание",
         projectId: String? = null,
+        runMode: ReportRunMode? = null,
+        verify: ReportVerify? = null,
     ) = ReportDraft(
         projectId = projectId,
+        runMode = runMode,
+        verify = verify,
         reportId = "r1",
         createdAtMs = 5,
         source = ReportSource.ANDROID_SDK,
@@ -59,6 +65,21 @@ class ReportBuilderTest {
         thumbnail = thumbnail,
         temporaryFiles = temporary,
     )
+
+    @Test
+    fun `run options land in the manifest only when chosen`() = runTest {
+        store.open()
+        assertIs<BuildResult.Built>(builder.build(draft(runMode = ReportRunMode.QUICK, verify = ReportVerify.NONE)))
+        val m = store.list().reports.single().manifest!!
+        assertEquals("quick", m.runMode)
+        assertEquals("none", m.verify)
+
+        val other = ReportStore(Path(dir, "reports3")).also { it.open() }
+        assertIs<BuildResult.Built>(ReportBuilder(other).build(draft()))
+        val d = other.list().reports.single().manifest!!
+        assertNull(d.runMode)
+        assertNull(d.verify)
+    }
 
     @Test
     fun `project id from the draft lands in the manifest and is absent otherwise`() = runTest {

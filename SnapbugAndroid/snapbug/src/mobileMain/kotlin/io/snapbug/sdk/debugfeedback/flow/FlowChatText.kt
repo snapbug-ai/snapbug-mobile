@@ -1,11 +1,11 @@
 package io.snapbug.sdk.debugfeedback.flow
 
 /**
- * First message of a chat from the phone: who asks and from which screen. It's context for the
+ * First message of a chat from the phone: where it came from and which screen. It's context for the
  * agent, and the history on the computer shows where the question came from. After that, plain text.
  */
-internal fun firstMessageText(question: String, persona: String, screen: String?): String {
-    val who = listOfNotNull("с телефона", persona.uppercase(), screen?.takeIf { it.isNotBlank() }?.let { "экран: $it" })
+internal fun firstMessageText(question: String, screen: String?): String {
+    val who = listOfNotNull("с телефона", screen?.takeIf { it.isNotBlank() }?.let { "экран: $it" })
     return "(${who.joinToString(" · ")})\n$question"
 }
 

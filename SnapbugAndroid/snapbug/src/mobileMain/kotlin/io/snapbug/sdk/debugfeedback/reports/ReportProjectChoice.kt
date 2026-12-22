@@ -40,4 +40,5 @@ internal val reportProjectChoice = ReportProjectChoice()
 internal fun resetReportChoices() {
     reportTypeChoice.reset()
     reportProjectChoice.reset()
+    reportRunChoice.reset()
 }

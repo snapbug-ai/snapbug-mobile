@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -53,14 +56,18 @@ import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkRadii
 import kotlin.math.roundToInt
 
 /**
- * The shake chooser: a compact sheet over the app with Screenshot / Video / Issues
- * ([shakeChoices]). Same look and dismissal as the report sheet — tap on the dim area, swipe down
- * or Back call [onDismiss] after the slide-out; a choice calls [onChoice] right away.
+ * The shake chooser: a compact sheet over the app with Screenshot / Video / Issues, plus a
+ * full-width row ([shakeChoices]): Connect while not [connected] to the desktop ([connectLabel] is
+ * the report sheet's live Connect wording), Ask AI once connected; a dot in the header's top-right
+ * corner is green while connected and red while not. Same look and dismissal as the report sheet — tap on the
+ * dim area, swipe down or Back call [onDismiss] after the slide-out; a choice calls [onChoice] right away.
  */
 @Composable
 internal fun ShakeChooserSheet(
     onChoice: (ShakeChoice) -> Unit,
     onDismiss: () -> Unit,
+    connected: Boolean,
+    connectLabel: String,
     theme: ReportSheetTheme = ReportSheetTheme.Dark,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -124,18 +131,30 @@ internal fun ShakeChooserSheet(
                     Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp)
                         .clip(RoundedCornerShape(2.dp)).background(Color(c.outline)),
                 )
-                Text(
-                    Strings.chooserTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = muted,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        Strings.chooserTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = muted,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (connected) {
+                        StatusDot(if (c.isDark) OK_ON_DARK else OK_ON_LIGHT, Strings.connected)
+                    } else {
+                        StatusDot(if (c.isDark) ERR_ON_DARK else ERR_ON_LIGHT, Strings.notConnected)
+                    }
+                }
+                val choices = shakeChoices(connected)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    shakeChoices().forEach { choice ->
+                    choices.filter { it.isTile }.forEach { choice ->
                         // One accent per screen: the screenshot is the usual path.
                         val primary = choice == ShakeChoice.SCREENSHOT
                         ChoiceTile(
                             choice = choice,
+                            label = choice.label(),
                             background = if (primary) accent else tonal,
                             content = if (primary) onAccent else onSurface,
                             iconTint = when {
@@ -149,14 +168,66 @@ internal fun ShakeChooserSheet(
                         )
                     }
                 }
+                // Secondary and full width: the lobby wording ("Waiting for desktop") does not fit a tile.
+                choices.firstOrNull { !it.isTile }?.let { choice ->
+                    WideRow(
+                        label = if (choice == ShakeChoice.CONNECT) connectLabel else choice.label(),
+                        icon = if (choice == ShakeChoice.CONNECT) R.drawable.snapbug_ic_link else R.drawable.snapbug_ic_bot,
+                        background = tonal,
+                        content = onSurface,
+                        enabled = !closing,
+                        onClick = { onChoice(choice) },
+                    )
+                }
             }
         }
+    }
+}
+
+// Same greens as the report sheet's "connected" dot on its Ask AI pill.
+private val OK_ON_DARK = Color(0xFF74C4A0)
+private val OK_ON_LIGHT = Color(0xFF1E8A5A)
+private val ERR_ON_DARK = Color(0xFFDF7E8D)
+private val ERR_ON_LIGHT = Color(0xFFB4233A)
+
+/** Bare status dot in the header's top-right corner, green or red; the words are only for screen readers. */
+@Composable
+private fun StatusDot(color: Color, description: String) {
+    Box(
+        Modifier.size(10.dp).clip(CircleShape).background(color)
+            .semantics { contentDescription = description },
+    )
+}
+
+@Composable
+private fun WideRow(
+    label: String,
+    icon: Int,
+    background: Color,
+    content: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(RoundedCornerShape(SnapbugSdkRadii.large))
+            .background(background)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = content, maxLines = 1)
     }
 }
 
 @Composable
 private fun ChoiceTile(
     choice: ShakeChoice,
+    label: String,
     background: Color,
     content: Color,
     iconTint: Color,
@@ -180,12 +251,14 @@ private fun ChoiceTile(
                     ShakeChoice.SCREENSHOT -> R.drawable.snapbug_ic_camera
                     ShakeChoice.VIDEO -> R.drawable.snapbug_ic_record
                     ShakeChoice.ISSUES -> R.drawable.snapbug_ic_clipboard
+                    ShakeChoice.CONNECT -> R.drawable.snapbug_ic_link
+                    ShakeChoice.ASK_AI -> R.drawable.snapbug_ic_bot
                 },
             ),
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier.size(24.dp),
         )
-        Text(choice.label(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = content)
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = content)
     }
 }

@@ -112,6 +112,12 @@ object Protocol {
                 // Fix APK chunk (install without adb): `{runId, offset, length ≤ 512 KB}`.
                 const val FixApkRead = "fixApkRead"
                 const val RequestPolicy = "requestPolicy"
+                // Live dictation: 16 kHz mono PCM16 LE streamed while the user speaks, recognized on
+                // the daemon. Bodies: `dictationStart{sessionId, lang?}`, `dictationAudio{sessionId,
+                // seq, pcm: base64}` (seq from 0, ~250 ms per message), `dictationStop{sessionId}`.
+                const val DictationStart = "dictationStart"
+                const val DictationAudio = "dictationAudio"
+                const val DictationStop = "dictationStop"
                 // Transfers a `.snapbug` package as one file (body is JSON, chunks are SBP1 binary frames).
                 const val PackageOffer = "packageOffer"
                 const val PackageEnd = "packageEnd"
@@ -132,6 +138,9 @@ object Protocol {
                 // move an issue `{requestId, taskId, projectId}` -> `flowResult`.
                 const val ProjectList = "projectList"
                 const val IssueSetProject = "issueSetProject"
+                // Can this report be verified on a device? `{requestId, appId, platform}`
+                // -> `verifyAvailabilityResponse`. Read-only.
+                const val VerifyAvailability = "verifyAvailability"
             }
         }
 
@@ -238,6 +247,9 @@ object Protocol {
                 // Voice-note transcription result from the desktop (never runs on-device),
                 // matched to the pending request by requestId.
                 const val TranscribeResult = "transcribeResult"
+                // Live dictation text, only to the device that started the session:
+                // `{sessionId, committed, partial, final, error?, unavailable?, percent?}`.
+                const val DictationText = "dictationText"
                 const val BuildsResponse = "buildsResponse"
                 const val BuildDetailResponse = "buildDetailResponse"
                 const val TaskStatusUpdate = "taskStatusUpdate"
@@ -262,6 +274,8 @@ object Protocol {
                 const val ManagerUpdate = "managerUpdate"
                 // Reply to `projectList`: `{requestId, projects:[{id, name}]}` (never repository paths).
                 const val ProjectListResponse = "projectListResponse"
+                // Reply to `verifyAvailability`: `{requestId, available, reason?}`; reason is a code, the SDK localizes it.
+                const val VerifyAvailabilityResponse = "verifyAvailabilityResponse"
             }
         }
     }

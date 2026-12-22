@@ -9,20 +9,33 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import io.snapbug.sdk.Snapbug
+import io.snapbug.sdk.SnapbugConnectionState
 import io.snapbug.sdk.debugfeedback.internal.Strings
+import io.snapbug.sdk.debugfeedback.internal.askai.AskAiActivity
 import io.snapbug.sdk.debugfeedback.issues.IssuesActivity
 import io.snapbug.sdk.debugfeedback.sheet.ShakeChoice
 import io.snapbug.sdk.debugfeedback.sheet.ShakeChooserSheet
+import io.snapbug.sdk.debugfeedback.sheet.connectLinkLabel
 import io.snapbug.sdk.debugfeedback.sheet.keepsShakeScreenshot
+import io.snapbug.sdk.debugfeedback.sheet.returnsToShakeChooser
 import io.snapbug.sdk.debugfeedback.sheet.rememberSdkSheetTheme
 import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkTheme
+import io.snapbug.sdk.pairing.LobbyPresence
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
 /**
  * What a shake opens: the screenshot is already taken (by [FloatingBubbleService]), and this
  * transparent screen asks what to do with it. Screenshot → the usual report sheet
  * ([AnnotationActivity]) with that frame; Video → screen recording, the same start as the sheet's
- * «Record video»; Issues → [IssuesActivity]. Dismissing it drops the screenshot.
+ * «Record video»; Issues → [IssuesActivity]; Connect (only while not connected) → [RoomCodeActivity],
+ * the same screen as the sheet's Connect link, over the chooser, which stays for the next choice;
+ * Ask AI (only while connected) → [AskAiActivity]. Dismissing it drops the screenshot.
  */
 internal class ShakeChooserActivity : ComponentActivity(), SnapbugOwnUi {
 
@@ -40,10 +53,22 @@ internal class ShakeChooserActivity : ComponentActivity(), SnapbugOwnUi {
         screenshotPath = intent.getStringExtra(EXTRA_SCREENSHOT_PATH) ?: run { finish(); return }
         if (!File(screenshotPath).exists()) { finish(); return }
         setContent {
+            // Same live state as the report sheet's link row (rememberSdkSheetExtras).
+            val connectionFlow: StateFlow<SnapbugConnectionState?> = remember {
+                runCatching { Snapbug.instance?.connectionState }.getOrNull() ?: MutableStateFlow(null)
+            }
+            val connection by connectionFlow.collectAsState()
+            val lobbyFlow: StateFlow<LobbyPresence?> = remember {
+                runCatching { Snapbug.instance?.lobbyPresence }.getOrNull() ?: MutableStateFlow(null)
+            }
+            val lobby by lobbyFlow.collectAsState()
+            val manualPairing = runCatching { Snapbug.instance?.hasManualPairing }.getOrNull() == true
             SnapbugSdkTheme {
                 ShakeChooserSheet(
                     onChoice = ::onChoice,
                     onDismiss = { finish() },
+                    connected = connection is SnapbugConnectionState.Connected,
+                    connectLabel = connectLinkLabel(lobby, manualPairing),
                     theme = rememberSdkSheetTheme(),
                 )
             }
@@ -65,7 +90,12 @@ internal class ShakeChooserActivity : ComponentActivity(), SnapbugOwnUi {
                 FloatingBubbleService.startRecording(this)
             }
             ShakeChoice.ISSUES -> IssuesActivity.launch(this)
+            ShakeChoice.CONNECT -> RoomCodeActivity.launch(this)
+            ShakeChoice.ASK_AI -> AskAiActivity.launch(this)
         }
+        // Connect opens on top of the chooser in its task (startSdkScreen), and so does the QR
+        // scanner it hands over to: closing either lands back here, now connected.
+        if (returnsToShakeChooser(choice)) return
         chosen = choice
         finish()
     }

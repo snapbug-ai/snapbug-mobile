@@ -473,16 +473,30 @@ internal class OverlayWindowController(
                 ShakeChoice.SCREENSHOT -> showReportSheet(taskId, screenshotPath, config)
                 ShakeChoice.VIDEO -> startRecording()
                 ShakeChoice.ISSUES -> showIssues()
+                // The same screen as the report sheet's Connect link. Closing it (connected, scanned
+                // or cancelled) brings the chooser back with its screenshot, like Android.
+                ShakeChoice.CONNECT -> showRoomCodeEntry(onClosed = { showShakeChooser(taskId, screenshotPath, config) })
+                // The same chat as the report sheet's Ask AI link.
+                ShakeChoice.ASK_AI -> showAskAi(screenshotPath = null)
                 null -> Unit
             }
         }
 
         cancelShakeChooser = { choose(null) }
+        // Same live state as the report sheet's link row: Connect while not connected, Ask AI once connected.
+        val sdk = runCatching { Snapbug.instance }.getOrNull()
+        val connected = sdk?.connectionState?.value is SnapbugConnectionState.Connected
+        val lobby = sdk?.lobbyPresence?.value
+        val manualPairing = sdk?.hasManualPairing == true
+        // A system action sheet has no room for a custom view: the green or red dot rides in its subtitle.
         val chooser = UIAlertController.alertControllerWithTitle(
-            Strings.chooserTitle, message = null, preferredStyle = UIAlertControllerStyleActionSheet,
+            Strings.chooserTitle,
+            message = if (connected) "\uD83D\uDFE2 ${Strings.connected}" else "\uD83D\uDD34 ${Strings.notConnected}",
+            preferredStyle = UIAlertControllerStyleActionSheet,
         )
-        shakeChoices().forEach { choice ->
-            chooser.addAction(UIAlertAction.actionWithTitle(choice.label(), style = UIAlertActionStyleDefault) { _ -> choose(choice) })
+        shakeChoices(connected).forEach { choice ->
+            val title = choice.label(lobby, manualPairing)
+            chooser.addAction(UIAlertAction.actionWithTitle(title, style = UIAlertActionStyleDefault) { _ -> choose(choice) })
         }
         // Cancel also fires for a tap outside the sheet: either way the screenshot is dropped.
         chooser.addAction(UIAlertAction.actionWithTitle(Strings.cancel, style = UIAlertActionStyleCancel) { _ -> choose(null) })
@@ -718,8 +732,8 @@ internal class OverlayWindowController(
         applyBubbleVisibility()
     }
 
-    private fun showQrScanner() {
-        val windowScene = findWindowScene() ?: return
+    private fun showQrScanner(onClosed: (() -> Unit)? = null) {
+        val windowScene = findWindowScene() ?: run { onClosed?.invoke(); return }
 
         val scannerVC = QrScannerViewController(
             onResult = { qrString ->
@@ -744,9 +758,11 @@ internal class OverlayWindowController(
                     } catch (_: Exception) {
                     }
                 }
+                onClosed?.invoke()
             },
             onDismiss = {
                 dismissQrScanner()
+                onClosed?.invoke()
             },
         )
 
@@ -778,14 +794,18 @@ internal class OverlayWindowController(
      * 1-2-3 setup instructions, same six digit cells, the same "scan QR" shortcut and the
      * same automatic connect once the sixth digit lands.
      */
-    private fun showRoomCodeEntry() {
-        val windowScene = findWindowScene() ?: return
+    private fun showRoomCodeEntry(onClosed: (() -> Unit)? = null) {
+        val windowScene = findWindowScene() ?: run { onClosed?.invoke(); return }
         val sdk = runCatching { Snapbug.instance }.getOrNull()
         val manualPairing = sdk?.hasManualPairing == true
+        fun close() {
+            dismissRoomCodeEntry()
+            onClosed?.invoke()
+        }
         val vc = RoomCodeViewController(
             onScanQr = {
                 dismissRoomCodeEntry()
-                showQrScanner()
+                showQrScanner(onClosed)
             },
             onConnect = { code ->
                 // No relay host: a hand-typed code does not say which relay minted it, so the
@@ -793,16 +813,16 @@ internal class OverlayWindowController(
                 runCatching {
                     Snapbug.instance?.updateRelay(relayHost = null, roomCode = code)
                 }
-                dismissRoomCodeEntry()
+                close()
             },
-            onCancel = { dismissRoomCodeEntry() },
+            onCancel = { close() },
             lobbyStatus = sdk?.lobbyPresence?.value?.let { lobby ->
                 lobbyStatusText(lobby, sdk.connectionState.value is SnapbugConnectionState.Connected, manualPairing)
             },
             onForgetManual = if (manualPairing) {
                 {
                     runCatching { Snapbug.instance?.updateRelay(relayHost = null, roomCode = null) }
-                    dismissRoomCodeEntry()
+                    close()
                 }
             } else null,
         )

@@ -48,7 +48,7 @@ dependencies {
     // snapbug-no-op pulls in, and assembleRelease dies on "Duplicate class".
     // The example builds against the SDK under development (from mavenLocal), not the published
     // one. scripts/sync-versions.mjs sets the value from the root versions.json.
-    def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.17'
+    def snapbugSdk = project.findProperty('snapbugSdkVersion') ?: '1.0.20'
     debugImplementation("ai.snapbug:snapbug:$snapbugSdk")
     releaseImplementation("ai.snapbug:snapbug-no-op:$snapbugSdk")
 }

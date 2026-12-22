@@ -884,14 +884,7 @@ abstract class BaseBubbleService : Service() {
             ).build(),
         )
 
-        builder.addAction(
-            Notification.Action.Builder(
-                Icon.createWithResource(this, android.R.drawable.ic_menu_report_image),
-                Strings.menuIssues,
-                notificationActionIntent(ACTION_NOTIFICATION_BUG_REPORT),
-            ).build(),
-        )
-
+        // Collapsed notifications show only the first three actions: Connect/Disconnect must be one of them.
         val connectionState = try {
             Snapbug.instance?.connectionState?.value
         } catch (_: Throwable) { null }
@@ -906,6 +899,14 @@ abstract class BaseBubbleService : Service() {
                 Icon.createWithResource(this, android.R.drawable.ic_menu_share),
                 connectLabel,
                 notificationActionIntent(ACTION_NOTIFICATION_CONNECT),
+            ).build(),
+        )
+
+        builder.addAction(
+            Notification.Action.Builder(
+                Icon.createWithResource(this, android.R.drawable.ic_menu_report_image),
+                Strings.menuIssues,
+                notificationActionIntent(ACTION_NOTIFICATION_BUG_REPORT),
             ).build(),
         )
 

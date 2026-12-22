@@ -91,3 +91,18 @@ tasks.register<Exec>("n2nAndroidDebug") {
     workingDir = rootDir
     commandLine("bash", "$rootDir/scripts/run-n2n-android.sh")
 }
+
+// -Psnapbug.publish.androidOnly=true: a release for Android consumers alone, to fit Central's monthly file
+// limit (iOS klibs are about half of every release). The KMP root and the Android publication ship; the root's
+// metadata still lists the other targets, so KMP iOS/wasm/jvm consumers can't resolve this version from Maven.
+// iOS apps take the SDK from the SPM release, which doesn't go through Central.
+if (providers.gradleProperty("snapbug.publish.androidOnly").orNull == "true") {
+    val nonAndroidTarget = Regex("^(ios|macos|tvos|watchos|linux|mingw|wasm|js|jvm).*")
+    subprojects {
+        tasks.withType<org.gradle.api.publish.maven.tasks.AbstractPublishToMaven>().configureEach {
+            onlyIf("snapbug.publish.androidOnly skips non-Android KMP targets") {
+                !nonAndroidTarget.matches((it as org.gradle.api.publish.maven.tasks.AbstractPublishToMaven).publication.name)
+            }
+        }
+    }
+}

@@ -264,6 +264,74 @@ class FlowChatClientTest {
     }
 
     @Test
+    fun verifyAvailabilityIsRequestedAndParsed() = runTest {
+        val h = harness()
+        assertNull(h.client.verifyAvailability.value)
+        h.client.checkVerify("com.app", "android")
+        assertEquals(From.VerifyAvailability, h.sent.last().first)
+        assertEquals("com.app", h.body()["appId"]!!.jsonPrimitive.content)
+        assertEquals("android", h.body()["platform"]!!.jsonPrimitive.content)
+        h.client.onEvent(FlowEvent(To.VerifyAvailabilityResponse, """{"requestId":"${h.lastRequestId()}","available":false,"reason":"no_device"}"""))
+        assertEquals(VerifyAvailability(false, "no_device"), h.client.verifyAvailability.value)
+    }
+
+    @Test
+    fun aRefusedVerifyRequestIsNotARunErrorAndKeepsTheDefault() = runTest {
+        val h = harness()
+        val errors = mutableListOf<String>()
+        backgroundScope.launch { h.client.errors.collect { errors += it } }
+        runCurrent()
+        h.client.checkVerify("com.app", "ios")
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"${h.lastRequestId()}","ok":false,"error":"flow-down"}"""))
+        runCurrent()
+        assertTrue(errors.isEmpty())
+        assertNull(h.client.verifyAvailability.value)
+        h.client.onEvent(FlowEvent(To.VerifyAvailabilityResponse, """{"requestId":"${h.lastRequestId()}","available":false,"reason":"no_device"}"""))
+        assertNull(h.client.verifyAvailability.value)
+    }
+
+    @Test
+    fun aNewVerifyCheckClearsTheOldAnswerAndIgnoresAStaleReply() = runTest {
+        val h = harness()
+        h.client.checkVerify("com.a", "android")
+        val first = h.lastRequestId()
+        h.client.onEvent(FlowEvent(To.VerifyAvailabilityResponse, """{"requestId":"$first","available":false,"reason":"no_device"}"""))
+        h.client.checkVerify("com.b", "android")
+        assertNull(h.client.verifyAvailability.value)
+        h.client.onEvent(FlowEvent(To.VerifyAvailabilityResponse, """{"requestId":"$first","available":false,"reason":"no_device"}"""))
+        assertNull(h.client.verifyAvailability.value)
+    }
+
+    @Test
+    fun anUnansweredVerifyCheckCannotOverwriteANewerOne() = runTest {
+        val h = harness()
+        h.client.checkVerify("com.a", "android")
+        val first = h.lastRequestId()
+        h.client.checkVerify("com.b", "android")
+        val second = h.lastRequestId()
+        h.client.onEvent(FlowEvent(To.VerifyAvailabilityResponse, """{"requestId":"$first","available":false,"reason":"no_device"}"""))
+        assertNull(h.client.verifyAvailability.value)
+        h.client.onEvent(FlowEvent(To.VerifyAvailabilityResponse, """{"requestId":"$second","available":true}"""))
+        assertEquals(VerifyAvailability(true, null), h.client.verifyAvailability.value)
+    }
+
+    @Test
+    fun aRefusalForASupersededVerifyCheckIsNotARunError() = runTest {
+        val h = harness()
+        val errors = mutableListOf<String>()
+        backgroundScope.launch { h.client.errors.collect { errors += it } }
+        runCurrent()
+        h.client.checkVerify("com.a", "android")
+        val first = h.lastRequestId()
+        h.client.checkVerify("com.b", "android")
+        h.client.onEvent(FlowEvent(To.FlowResult, """{"requestId":"$first","ok":false,"error":"flow-down"}"""))
+        h.client.onEvent(FlowEvent(To.VerifyAvailabilityResponse, """{"requestId":"$first","available":false,"reason":"no_device"}"""))
+        runCurrent()
+        assertTrue(errors.isEmpty())
+        assertNull(h.client.verifyAvailability.value)
+    }
+
+    @Test
     fun aRefusedProjectListIsNotARunError() = runTest {
         val h = harness()
         val errors = mutableListOf<String>()

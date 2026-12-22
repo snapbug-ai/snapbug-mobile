@@ -50,3 +50,34 @@ class ReportSheetLink(
     val kind: ReportSheetLinkKind = ReportSheetLinkKind.OTHER,
     val onClick: () -> Unit,
 )
+
+/** One option of a "More options" picker row. */
+class ReportSheetChoice(val label: String, val selected: Boolean, val onSelect: () -> Unit)
+
+/** A part of the collapsed header ("With a plan · auto-approve · on a device"); [accent] = not the default. */
+class ReportSheetSummaryPart(val text: String, val accent: Boolean)
+
+/**
+ * The "More options" block of the full SDK's report sheet: how to fix, auto-approve plan, verification.
+ * Plain state + callbacks; the host owns the state and pushes a new instance on every change.
+ * `null` in `ReportSheetExtras.runOptions` hides the block (snapbug-lite).
+ */
+class ReportSheetRunOptions(
+    val title: String,
+    val summary: List<ReportSheetSummaryPart>,
+    val howLabel: String,
+    val howOptions: List<ReportSheetChoice>,
+    val autoApproveLabel: String,
+    val autoApproveHint: String,
+    val autoApprove: Boolean,
+    val onAutoApprove: (Boolean) -> Unit,
+    val verifyLabel: String,
+    val verifyOptions: List<ReportSheetChoice>,
+    /** Non-null: the verification row is grey and shows this text instead of [verifyOptions]. */
+    val verifyDisabledText: String?,
+) {
+    /** Text of the collapsed header line. */
+    fun summaryText(): String = summary.joinToString(" · ") { it.text }
+    fun selectedHowLabel(): String? = howOptions.firstOrNull { it.selected }?.label
+    fun selectedVerifyLabel(): String? = verifyOptions.firstOrNull { it.selected }?.label
+}

@@ -17,7 +17,6 @@ import io.snapbug.annotation.supportsLabel
 import io.snapbug.sdk.debugfeedback.annotation.DebugFeedbackAnnotationStrings
 import io.snapbug.sdk.debugfeedback.consent.ConsentSelectionMapper
 import io.snapbug.reportpackage.ReportType
-import io.snapbug.sdk.debugfeedback.reports.reportAutopilot
 import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
 import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
 import io.snapbug.tokens.SnapbugAnnotationColors
@@ -107,7 +106,6 @@ private const val CHIP_SIZE = 44.0
 private const val ICON_CHIP_HEIGHT = 36.0
 private const val ICON_CHIP_WIDTH = 44.0
 private const val CTA_HEIGHT = 44.0
-private const val AUTOPILOT_HEIGHT = 54.0
 private const val REPORT_TYPE_HEIGHT = 32.0
 private const val REPORT_TYPE_CONTROL_WIDTH = 200.0
 private const val CARD_RADIUS = 10.0
@@ -155,8 +153,8 @@ private fun symbol(name: String, pointSize: Double = 18.0): UIImage? =
  *   row, no palette, no comment popup dialog;
  * - under the screenshot "Marks (N)": cards "#N Arrow" with ✕ and an inline "Comment
  *   (optional)" field; touching an arrow selects its card, the selected arrow can be dragged;
- * - below: mic (per-mark voice) on the left, video on the right; "Autopilot"; Ask AI (tonal
- *   graphite pill) + "Done"/"Send" (accent fill).
+ * - below: mic (per-mark voice) on the left, video on the right; Bug/Idea ("More options" live in
+ *   the sheet); Ask AI (tonal graphite pill) + "Done"/"Send" (accent fill).
  */
 internal class AnnotationViewController(
     private val screenshotImage: UIImage,
@@ -228,9 +226,6 @@ internal class AnnotationViewController(
     private var descriptionField: UITextField? = null
     private lateinit var reportTypeTitle: UILabel
     private lateinit var reportTypeControl: UISegmentedControl
-    private lateinit var autopilotTitle: UILabel
-    private lateinit var autopilotHint: UILabel
-    private lateinit var autopilotSwitch: UISwitch
     private var askAiButton: UIButton? = null
     private lateinit var primaryButton: UIButton
 
@@ -307,7 +302,7 @@ internal class AnnotationViewController(
 
     /**
      * Top to bottom, like the shared screen's Column: panel (✕ · undo ⋮), screenshot, "Marks (N)"
-     * (screenshot 0.65 / list 0.35 when there are marks), mic-video row, "Autopilot", the
+     * (screenshot 0.65 / list 0.35 when there are marks), mic-video row, Bug/Idea, the
      * Ask AI + "Done" pair. Paddings are the same dp as on Android, in points.
      */
     private fun applyLayout() {
@@ -328,10 +323,9 @@ internal class AnnotationViewController(
         undoButton.setFrame(CGRectMake(right - CHIP_SIZE, barY, CHIP_SIZE, CHIP_SIZE))
         val contentTop = barY + CHIP_SIZE + 12.0
 
-        // Bottom-up: CTA row (padding bottom 12), Autopilot (bottom 8), report type (bottom 8), chip row (vertical 8).
+        // Bottom-up: CTA row (padding bottom 12), report type (bottom 8), chip row (vertical 8).
         val ctaY = vh - safeBottom - 12.0 - CTA_HEIGHT
-        val autopilotY = ctaY - 8.0 - AUTOPILOT_HEIGHT
-        val reportTypeY = autopilotY - 8.0 - REPORT_TYPE_HEIGHT
+        val reportTypeY = ctaY - 8.0 - REPORT_TYPE_HEIGHT
         val chipRowY = reportTypeY - 8.0 - ICON_CHIP_HEIGHT
         val contentBottom = if (hasChipRow) chipRowY - 8.0 else reportTypeY
 
@@ -374,13 +368,6 @@ internal class AnnotationViewController(
         // Report type: title on the left, segmented control on the right.
         reportTypeTitle.setFrame(CGRectMake(16.0, reportTypeY, vw - 32.0 - REPORT_TYPE_CONTROL_WIDTH - 12.0, REPORT_TYPE_HEIGHT))
         reportTypeControl.setFrame(CGRectMake(vw - 16.0 - REPORT_TYPE_CONTROL_WIDTH, reportTypeY, REPORT_TYPE_CONTROL_WIDTH, REPORT_TYPE_HEIGHT))
-
-        // Autopilot: title 14 + hint 12 (up to two lines), switch on the right.
-        val switchW = 51.0
-        val textW = vw - 32.0 - switchW - 12.0
-        autopilotTitle.setFrame(CGRectMake(16.0, autopilotY, textW, 20.0))
-        autopilotHint.setFrame(CGRectMake(16.0, autopilotY + 20.0, textW, AUTOPILOT_HEIGHT - 20.0))
-        autopilotSwitch.setFrame(CGRectMake(vw - 16.0 - switchW, autopilotY + (AUTOPILOT_HEIGHT - 31.0) / 2.0, switchW, 31.0))
 
         // CTA pair: equal weights, gap 12; without Ask AI the main button takes the whole row.
         val ask = askAiButton
@@ -1089,29 +1076,6 @@ internal class AnnotationViewController(
         view.addSubview(reportTypeTitle)
         view.addSubview(reportTypeControl)
 
-        // "Autopilot" (Android `AutopilotRow`): the choice is remembered and read when the report is built.
-        autopilotTitle = UILabel().apply {
-            text = Strings.autopilot
-            textColor = palette.onSurface
-            font = UIFont.systemFontOfSize(14.0)
-        }
-        autopilotHint = UILabel().apply {
-            text = Strings.autopilotHint
-            textColor = palette.onSurfaceVariant
-            font = UIFont.systemFontOfSize(12.0)
-            numberOfLines = 2
-            adjustsFontSizeToFitWidth = true
-            minimumScaleFactor = 0.85
-        }
-        autopilotSwitch = UISwitch().apply {
-            setOn(reportAutopilot.isEnabled())
-            onTintColor = palette.accent
-            addTarget(this@AnnotationViewController, NSSelectorFromString("autopilotChanged:"), UIControlEventValueChanged)
-        }
-        view.addSubview(autopilotTitle)
-        view.addSubview(autopilotHint)
-        view.addSubview(autopilotSwitch)
-
         val ask = onAskAi
         if (ask != null) {
             // Ask AI: a tonal graphite pill with the label in the accent (`AiPillButton`).
@@ -1187,11 +1151,6 @@ internal class AnnotationViewController(
     @ObjCAction
     fun reportTypeChanged(sender: UISegmentedControl) {
         reportTypeChoice.set(listOf(null, ReportType.BUG, ReportType.IDEA)[sender.selectedSegmentIndex.toInt()])
-    }
-
-    @ObjCAction
-    fun autopilotChanged(sender: UISwitch) {
-        reportAutopilot.setEnabled(sender.on)
     }
 
     private val switchCategories = mutableMapOf<Long, ReportDataCategory>()

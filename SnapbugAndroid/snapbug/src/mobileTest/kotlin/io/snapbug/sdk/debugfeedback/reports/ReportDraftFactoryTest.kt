@@ -6,8 +6,10 @@ import io.snapbug.reportpackage.AppInfo
 import io.snapbug.reportpackage.ManifestAnnotation
 import io.snapbug.reportpackage.ManifestGeometry
 import io.snapbug.reportpackage.PackagePaths
+import io.snapbug.reportpackage.ReportRunMode
 import io.snapbug.reportpackage.ReportSource
 import io.snapbug.reportpackage.ReportType
+import io.snapbug.reportpackage.ReportVerify
 import io.snapbug.sdk.debugfeedback.DebugFeedbackConfig
 import kotlinx.coroutines.test.runTest
 import io.snapbug.sdk.debugfeedback.flow.ProjectRef
@@ -275,5 +277,57 @@ class ReportDraftFactoryTest {
         choice.set(ReportType.BUG)
         choice.reset()
         assertNull(choice.get())
+    }
+
+    @Test
+    fun `run options reach the draft only from the SDK screens`() = runTest {
+        suspend fun draftFrom(source: ReportSource) = ReportDraftFactory.draft(
+            reportId = "r1", source = source, config = DebugFeedbackConfig(),
+            description = "", consentCategories = emptyList(),
+            runOptions = { ReportRunOptions(ReportRunMode.QUICK, ReportVerify.NONE) },
+        )
+        val sdk = draftFrom(ReportSource.ANDROID_SDK)
+        assertEquals(ReportRunMode.QUICK, sdk.runMode)
+        assertEquals(ReportVerify.NONE, sdk.verify)
+        assertEquals(ReportRunMode.QUICK, draftFrom(ReportSource.IOS_SDK).runMode)
+        assertNull(draftFrom(ReportSource.RECORDER_APP).runMode)
+        assertNull(draftFrom(ReportSource.RECORDER_APP).verify)
+    }
+
+    @Test
+    fun `an idea never carries run options and the stale choice is still taken`() = runTest {
+        val choice = ReportRunChoice()
+        choice.set(ReportRunOptions(ReportRunMode.QUICK, ReportVerify.NONE))
+        val idea = ReportDraftFactory.draft(
+            reportId = "r1", source = ReportSource.ANDROID_SDK, config = DebugFeedbackConfig(),
+            description = "", consentCategories = emptyList(),
+            reportType = { ReportType.IDEA },
+            runOptions = { choice.take() },
+        )
+        assertEquals(ReportType.IDEA, idea.reportType)
+        assertNull(idea.runMode)
+        assertNull(idea.verify)
+        assertEquals(ReportRunOptions(), choice.get())
+
+        val bug = ReportDraftFactory.draft(
+            reportId = "r2", source = ReportSource.IOS_SDK, config = DebugFeedbackConfig(),
+            description = "", consentCategories = emptyList(),
+            reportType = { ReportType.BUG },
+            runOptions = { ReportRunOptions(ReportRunMode.QUICK, ReportVerify.NONE) },
+        )
+        assertEquals(ReportRunMode.QUICK, bug.runMode)
+        assertEquals(ReportVerify.NONE, bug.verify)
+    }
+
+    @Test
+    fun `the run choice is taken once and every send screen opening clears it`() {
+        val choice = ReportRunChoice()
+        choice.set(ReportRunOptions(runMode = ReportRunMode.QUICK))
+        assertEquals(ReportRunMode.QUICK, choice.take().runMode)
+        assertEquals(ReportRunOptions(), choice.get())
+
+        reportRunChoice.set(ReportRunOptions(verify = ReportVerify.NONE))
+        resetReportChoices()
+        assertEquals(ReportRunOptions(), reportRunChoice.get())
     }
 }

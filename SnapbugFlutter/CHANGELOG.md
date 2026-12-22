@@ -1,3 +1,19 @@
+## 1.0.20
+
+- No plugin changes: version follows the shared Snapbug 1.0.20 (SDK: the shake menu comes back
+  after Connect and shows a red dot while offline, Disconnect is visible in the notification,
+  Ask AI no longer asks for a QA/PM/Owner role).
+
+## 1.0.19
+
+- No plugin changes: version follows the shared Snapbug 1.0.19 (desktop: onboarding shows that a
+  repository already keeps Snapbug settings in .snapbug/).
+
+## 1.0.18
+
+- No plugin changes: version follows the shared Snapbug 1.0.18 (SDK: Connect to the desktop right
+  from the shake menu while the phone is not connected).
+
 ## 1.0.17
 
 - No plugin changes: version follows the shared Snapbug 1.0.17 (SDK: hold the bubble to record the

@@ -139,47 +139,60 @@ internal object ReportDraftFactory {
         reportType: () -> ReportType? = { null },
         // Only screens with the project picker pass it (ReportProjectChoice.take); everything else lets the desktop decide.
         projectId: () -> String? = { null },
+        // Only screens with the "More options" block pass it (ReportRunChoice.take); everything else uses defaults.
+        runOptions: () -> ReportRunOptions = { ReportRunOptions() },
         // The app the report is about when it is not this one (the recorder captures other apps).
         appOverride: AppInfo? = null,
-    ): ReportDraft = ReportDraft(
-        reportId = reportId,
-        createdAtMs = Clock.System.now().toEpochMilliseconds(),
-        source = source,
-        app = appOverride ?: resolveAppInfo(currentAppInfo(), config.appVersion),
-        screen = config.screenNameProvider?.let { provider ->
-            runCatching { provider() }.onFailure { logError(TAG, "screenNameProvider failed", it) }.getOrNull()
-        },
-        description = description,
-        screenshots = screenshots,
-        annotations = annotations,
-        keyPositionsMs = keyPositionsMs,
-        consentCategories = consentCategories,
-        video = video,
-        audio = audio,
-        voiceClips = voiceClips,
-        timelineJson = runCatching { TimelineSnapshotJson.build(reportId) }
-            .onFailure { logError(TAG, "timeline snapshot failed", it) }
-            .getOrNull(),
-        deviceContextJson = runCatching { buildDeviceContext().toString() }
-            .onFailure { logError(TAG, "device context failed", it) }
-            .getOrNull(),
-        stacktrace = if (CrashConsentPolicy.isCrashConsented(consentCategories)) {
-            runCatching { threadDump() }
-                .onFailure { logError(TAG, "thread dump failed", it) }
-                .getOrNull()?.ifBlank { null }
-        } else {
-            null
-        },
-        extraFiles = extraFiles,
-        thumbnail = thumbnail,
-        temporaryFiles = temporaryFiles,
-        // Only the SDK screen has the checkbox; the recorder has no "Fix" from the phone.
-        autopilot = autopilot().takeIf { source == ReportSource.ANDROID_SDK || source == ReportSource.IOS_SDK },
-        reportType = reportType().takeIf {
+    ): ReportDraft {
+        // The "More options" block exists only on the SDK screens; the recorder gets it later.
+        val type = reportType().takeIf {
             source == ReportSource.ANDROID_SDK || source == ReportSource.IOS_SDK || source == ReportSource.RECORDER_APP
-        },
-        projectId = projectId().takeIf { !it.isNullOrBlank() },
-    )
+        }
+        // An idea has no fix run to tune: a stale choice never rides on it, even if the screen
+        // missed the type change. The choice is still taken, so it cannot leak into the next report.
+        val sdkScreen = source == ReportSource.ANDROID_SDK || source == ReportSource.IOS_SDK
+        val run = (if (sdkScreen) runOptions() else ReportRunOptions())
+            .takeIf { type != ReportType.IDEA } ?: ReportRunOptions()
+        return ReportDraft(
+            reportId = reportId,
+            createdAtMs = Clock.System.now().toEpochMilliseconds(),
+            source = source,
+            app = appOverride ?: resolveAppInfo(currentAppInfo(), config.appVersion),
+            screen = config.screenNameProvider?.let { provider ->
+                runCatching { provider() }.onFailure { logError(TAG, "screenNameProvider failed", it) }.getOrNull()
+            },
+            description = description,
+            screenshots = screenshots,
+            annotations = annotations,
+            keyPositionsMs = keyPositionsMs,
+            consentCategories = consentCategories,
+            video = video,
+            audio = audio,
+            voiceClips = voiceClips,
+            timelineJson = runCatching { TimelineSnapshotJson.build(reportId) }
+                .onFailure { logError(TAG, "timeline snapshot failed", it) }
+                .getOrNull(),
+            deviceContextJson = runCatching { buildDeviceContext().toString() }
+                .onFailure { logError(TAG, "device context failed", it) }
+                .getOrNull(),
+            stacktrace = if (CrashConsentPolicy.isCrashConsented(consentCategories)) {
+                runCatching { threadDump() }
+                    .onFailure { logError(TAG, "thread dump failed", it) }
+                    .getOrNull()?.ifBlank { null }
+            } else {
+                null
+            },
+            extraFiles = extraFiles,
+            thumbnail = thumbnail,
+            temporaryFiles = temporaryFiles,
+            // Only the SDK screen has the checkbox; the recorder has no "Fix" from the phone.
+            autopilot = autopilot().takeIf { source == ReportSource.ANDROID_SDK || source == ReportSource.IOS_SDK },
+            reportType = type,
+            projectId = projectId().takeIf { !it.isNullOrBlank() },
+            runMode = run.runMode,
+            verify = run.verify,
+        )
+    }
 
     /**
      * `appVersion` from the config, if set, overrides the platform `versionName`. Without platform

@@ -195,4 +195,30 @@ class ManifestJsonTest {
         assertTrue("\"projectId\":\"project_42\"" in ManifestJson.encode(chosen).decodeToString())
         assertEquals("project_42", ManifestJson.decode(ManifestJson.encode(chosen)).projectId)
     }
+
+    @Test
+    fun runOptionsAreOmittedByDefaultAndRoundTrip() {
+        val base = ReportManifest(reportId = "r", createdAtMs = 1, source = ReportSource.ANDROID_SDK)
+        val plain = ManifestJson.encode(base).decodeToString()
+        assertFalse("runMode" in plain, plain)
+        assertFalse("verify" in plain, plain)
+
+        val chosen = base.copy(runMode = ReportRunMode.QUICK.wire, verify = ReportVerify.NONE.wire)
+        val text = ManifestJson.encode(chosen).decodeToString()
+        assertTrue("\"runMode\":\"quick\"" in text, text)
+        assertTrue("\"verify\":\"none\"" in text, text)
+        val decoded = ManifestJson.decode(ManifestJson.encode(chosen))
+        assertEquals("quick", decoded.runMode)
+        assertEquals("none", decoded.verify)
+    }
+
+    @Test
+    fun runOptionsFromWireIgnoreUnknownValues() {
+        assertEquals(ReportRunMode.QUICK, ReportRunMode.fromWire(" Quick "))
+        assertNull(ReportRunMode.fromWire("epic"))
+        assertNull(ReportRunMode.fromWire(null))
+        assertEquals(ReportVerify.NONE, ReportVerify.fromWire("NONE"))
+        assertNull(ReportVerify.fromWire("emulator"))
+        assertNull(ReportVerify.fromWire(null))
+    }
 }

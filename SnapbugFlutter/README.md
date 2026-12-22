@@ -98,8 +98,8 @@ Info.plist `SnapbugSheetTheme` / `SnapbugAccent`. Обёртка пока соб
 
 ```kotlin
 dependencies {
-    debugImplementation("ai.snapbug:snapbug:1.0.17")
-    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.17")
+    debugImplementation("ai.snapbug:snapbug:1.0.20")
+    releaseImplementation("ai.snapbug:snapbug-no-op:1.0.20")
 }
 ```
 

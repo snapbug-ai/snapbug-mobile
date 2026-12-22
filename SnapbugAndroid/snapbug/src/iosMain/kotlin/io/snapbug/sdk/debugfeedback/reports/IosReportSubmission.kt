@@ -13,6 +13,7 @@ import io.snapbug.sdk.debugfeedback.consent.IosConsent
 import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.sdk.debugfeedback.internal.logError
 import io.snapbug.sdk.debugfeedback.overlay.isConnectedToDesktop
+import io.snapbug.sdk.debugfeedback.runoptions.RunOptionsUi
 import io.snapbug.sdk.debugfeedback.internal.toByteArray
 import io.snapbug.sdk.debugfeedback.internal.toNSData
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -138,6 +139,8 @@ internal object IosReportSubmission {
         reportType: ReportType? = null,
         // Only from screens with the project picker: reportProjectChoice.take()?.id.
         projectId: String? = null,
+        // Only from screens with the "More options" block: reportRunChoice.take().
+        runOptions: ReportRunOptions = ReportRunOptions(),
     ): ReportDraft {
         audioPath?.let { temporary.add(it) }
         voiceClipPaths.forEach { temporary.add(it) }
@@ -175,6 +178,7 @@ internal object IosReportSubmission {
             thumbnail = annotated.thumbnail,
             reportType = { reportType },
             projectId = { projectId },
+            runOptions = { runOptions },
         )
     }
 
@@ -262,10 +266,14 @@ internal object IosReportSubmission {
     /**
      * Result message: built — "saved, sending" or "saved, no connection"
      * (the queue sends it when connected); not built — a localized string, the cause goes to the log,
-     * the raw exception text is never shown to the user.
+     * the raw exception text is never shown to the user. A [run] from the "More options" block adds
+     * how the report will be fixed and whether it is verified on a device.
      */
-    fun messageFor(result: BuildResult): String = when (result) {
-        is BuildResult.Built -> if (isConnectedToDesktop()) Strings.issueSavedSending else Strings.issueSavedNotConnected
+    fun messageFor(result: BuildResult, run: ReportRunOptions? = null, verifyOff: Boolean = false): String = when (result) {
+        is BuildResult.Built -> {
+            val base = if (isConnectedToDesktop()) Strings.issueSavedSending else Strings.issueSavedNotConnected
+            if (run == null) base else "$base · ${RunOptionsUi.confirmation(run, verifyOff)}"
+        }
         is BuildResult.Failed -> {
             logError(TAG, "report build failed: ${result.reason}", result.cause)
             Strings.reportSaveFailed

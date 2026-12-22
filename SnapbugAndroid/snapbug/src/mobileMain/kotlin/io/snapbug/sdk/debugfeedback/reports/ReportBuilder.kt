@@ -91,6 +91,8 @@ internal class ReportBuilder(
         autopilot = draft.autopilot,
         reportType = draft.reportType?.wire,
         projectId = draft.projectId,
+        runMode = draft.runMode?.wire,
+        verify = draft.verify?.wire,
     )
 
     private fun entriesOf(draft: ReportDraft): List<PackageEntry> = buildList {

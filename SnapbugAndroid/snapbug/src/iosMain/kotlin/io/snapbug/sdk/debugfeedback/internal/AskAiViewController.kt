@@ -3,7 +3,6 @@
 package io.snapbug.sdk.debugfeedback.internal
 
 import io.snapbug.sdk.Snapbug
-import io.snapbug.sdk.debugfeedback.askai.ASK_PERSONAS
 import io.snapbug.sdk.debugfeedback.flow.FlowChatClient
 import io.snapbug.sdk.debugfeedback.flow.FlowChatMessage
 import io.snapbug.sdk.debugfeedback.flow.FlowChatState
@@ -32,7 +31,7 @@ import platform.UIKit.*
 /**
  * iOS Ask AI, the counterpart of Android's `AskAiScreen`: the Flow chat on the computer
  * (the same one as "Chats" in Snapbug Fix), proxied by the daemon through [FlowChatClient].
- * QA/PM/Owner persona and the screen go into the first message; the screenshot from the
+ * The screen goes into the first message; the screenshot from the
  * annotation screen rides along with it once and then lives in the chat history.
  */
 internal class AskAiViewController(
@@ -48,7 +47,6 @@ internal class AskAiViewController(
     private var notice: String? = null
 
     private lateinit var scrollView: UIScrollView
-    private lateinit var personaControl: UISegmentedControl
     private lateinit var chatsButton: UIButton
     private lateinit var stopButton: UIButton
     private lateinit var noticeLabel: UILabel
@@ -61,11 +59,21 @@ internal class AskAiViewController(
     private val keyboard by lazy { KeyboardInsetTracker(view) }
 
     private var attachedImageBase64: String? = null
+
+    /** Voice input of the question; the text comes from the desktop. */
+    private val dictation by lazy {
+        IosFieldDictation(
+            scope = scope,
+            read = { inputField.text.orEmpty() },
+            write = { text -> inputField.text = text },
+            onMessage = { message ->
+                notice = message
+                render()
+            },
+        )
+    }
     /** Answer options for the agent's question: button tag → text. */
     private val optionTexts = mutableMapOf<Long, String>()
-
-    private val persona: String
-        get() = ASK_PERSONAS.getOrElse(personaControl.selectedSegmentIndex.toInt()) { ASK_PERSONAS.first() }.first
 
     override fun viewDidLoad() {
         super.viewDidLoad()
@@ -127,17 +135,13 @@ internal class AskAiViewController(
         scrollView = UIScrollView().apply { showsVerticalScrollIndicator = true }
         view.addSubview(scrollView)
 
-        personaControl = UISegmentedControl(items = ASK_PERSONAS.map { it.second }).apply {
-            selectedSegmentIndex = 0
-        }
-        view.addSubview(personaControl)
-
         inputField = UITextField().apply {
             placeholder = Strings.askAiPlaceholder
             borderStyle = UITextBorderStyle.UITextBorderStyleRoundedRect
             font = UIFont.systemFontOfSize(16.0)
         }
         view.addSubview(inputField)
+        dictation.attach(inputField)
 
         sendButton = button("↑", "sendTapped", 22.0).apply {
             setTitleColor(UIColor.whiteColor, forState = UIControlStateNormal)
@@ -186,15 +190,13 @@ internal class AskAiViewController(
         titleLabel?.setFrame(CGRectMake(pad + 52.0, safeTop + 8.0, w - pad * 2 - 52.0 - 170.0, 44.0))
         noticeLabel.setFrame(CGRectMake(pad, safeTop + 56.0, w - pad * 2, 36.0))
 
-        val bottomBarHeight = 44.0 + 56.0 + pad * 2
+        val bottomBarHeight = 56.0 + pad * 2
         val listTop = safeTop + 96.0
         val listHeight = h - listTop - bottomBarHeight - safeBottom
         scrollView.setFrame(CGRectMake(0.0, listTop, w, listHeight))
         emptyLabel.setFrame(CGRectMake(pad, listTop + listHeight / 2 - 40.0, w - pad * 2, 80.0))
 
-        var y = h - safeBottom - bottomBarHeight
-        personaControl.setFrame(CGRectMake(pad, y, w - pad * 2, 36.0))
-        y += 44.0
+        val y = h - safeBottom - bottomBarHeight
         inputField.setFrame(CGRectMake(pad, y, w - pad * 2 - 60.0, 48.0))
         sendButton.setFrame(CGRectMake(w - pad - 48.0, y, 48.0, 48.0))
 
@@ -282,6 +284,7 @@ internal class AskAiViewController(
 
     private fun send(text: String) {
         if (text.isEmpty()) return
+        view.endEditing(true)
         if (!isConnectedToDesktop()) {
             presentAlert(Strings.notConnected)
             return
@@ -292,13 +295,15 @@ internal class AskAiViewController(
         }
         notice = null
         val first = chat?.messages.isNullOrEmpty()
-        c.send(if (first) firstMessageText(text, persona, screenNameProvider()) else text, attachedImageBase64)
+        c.send(if (first) firstMessageText(text, screenNameProvider()) else text, attachedImageBase64)
         attachedImageBase64 = null
         render()
     }
 
     @ObjCAction
     fun sendTapped() {
+        // Text dictated live so far is sent as shown.
+        dictation.stopKeepingShownText()
         val question = (inputField.text ?: "").trim()
         inputField.text = ""
         send(question)
@@ -348,6 +353,7 @@ internal class AskAiViewController(
      */
     fun dispose() {
         keyboard.stop()
+        if (::inputField.isInitialized) dictation.discard()
         scope.cancel()
         client = null
         attachedImageBase64 = null

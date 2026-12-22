@@ -2,8 +2,10 @@ package io.snapbug.sdk.debugfeedback.reports
 
 import io.snapbug.reportpackage.AppInfo
 import io.snapbug.reportpackage.ManifestAnnotation
+import io.snapbug.reportpackage.ReportRunMode
 import io.snapbug.reportpackage.ReportSource
 import io.snapbug.reportpackage.ReportType
+import io.snapbug.reportpackage.ReportVerify
 import io.snapbug.sdk.debugfeedback.consent.CollectedFile
 import kotlinx.io.files.Path
 
@@ -42,4 +44,8 @@ internal class ReportDraft(
     val reportType: ReportType? = null,
     /** Desktop project picked on the send screen ([ReportProjectChoice]); `null` = the desktop decides. Goes into the manifest. */
     val projectId: String? = null,
+    /** "How to fix" picked on the send screen ([ReportRunChoice]); `null` = full run. Goes into the manifest. */
+    val runMode: ReportRunMode? = null,
+    /** "Verification" picked on the send screen ([ReportRunChoice]); `null` = the desktop decides. Goes into the manifest. */
+    val verify: ReportVerify? = null,
 )

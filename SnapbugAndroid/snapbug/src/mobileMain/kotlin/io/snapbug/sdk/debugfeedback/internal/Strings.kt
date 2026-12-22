@@ -46,7 +46,28 @@ internal object Strings {
     val downloadFailed get() = localized("Download failed", "Ошибка скачивания")
 
     val send get() = localized("Send", "Отправить")
-    val autopilot get() = localized("Autopilot", "Автопилот")
+    val autopilot get() = localized("Auto-approve plan", "Принимать план сам")
+    val runOptions get() = localized("More options", "Доп. настройки")
+    val runHow get() = localized("How to fix", "Как чинить")
+    val runQuick get() = localized("Quick fix", "Быстро поправить")
+    val runVerify get() = localized("Verification", "Проверка")
+    val runVerifyDevice get() = localized("On a device", "На устройстве")
+    val runVerifyNone get() = localized("Don't verify", "Не проверять")
+    fun runVerifyUnavailable(reason: String): String = localized("unavailable · $reason", "недоступно · $reason")
+    val runSummaryPlan get() = localized("With a plan", "С планом")
+    val runSummaryQuick get() = localized("Quick", "Быстро")
+    val runSummaryAutoOn get() = localized("auto-approve", "принимаю сам")
+    val runSummaryAutoOff get() = localized("plan for approval", "план на одобрение")
+    val runSummaryDevice get() = localized("on a device", "на устройстве")
+    val runSummaryNoVerify get() = localized("no verification", "без проверки")
+    val runSentDevice get() = localized("verified on a device", "проверка на устройстве")
+    val verifyReasonNoDevice get() = localized("no device connected", "нет подключённого устройства")
+    val verifyReasonNoBuild get() = localized("no build in project settings", "нет сборки в настройках проекта")
+    val verifyReasonNoProject get() = localized("project not found", "проект не определён")
+    val verifyReasonIosMac get() = localized("iOS needs a Mac", "iOS — только на Mac")
+    val verifyReasonQuick get() = localized("quick fix has no verification", "в быстром режиме проверки нет")
+    val verifyReasonIdea get() = localized("ideas aren't verified on a device", "идею не проверяют на устройстве")
+    val verifyReasonOther get() = localized("unavailable", "недоступно")
     val reportType get() = localized("Report type", "Тип отчёта")
     val reportTypeAuto get() = localized("Auto", "Авто")
     val reportTypeBug get() = localized("Bug", "Баг")
@@ -62,8 +83,8 @@ internal object Strings {
         else -> localized("The run is waiting for you", "Прогон ждёт вашего ответа")
     }
     val autopilotHint get() = localized(
-        "Fix without asking: questions and the plan are accepted automatically",
-        "Чинить без вопросов: вопросы и план принимаются сами",
+        "The agent decides the plan, questions and an extra attempt without you",
+        "План, вопросы и доп. попытку агент решит без вас",
     )
 
     val cameraPermissionRequired get() = localized(

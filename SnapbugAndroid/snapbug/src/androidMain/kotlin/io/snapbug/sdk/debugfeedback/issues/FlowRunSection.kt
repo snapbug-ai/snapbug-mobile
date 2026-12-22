@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +40,11 @@ import androidx.compose.ui.unit.dp
 import io.snapbug.sdk.debugfeedback.flow.FlowManagerMessage
 import io.snapbug.sdk.debugfeedback.flow.FlowRunState
 import io.snapbug.sdk.debugfeedback.flow.FlowWaiting
+import io.snapbug.sdk.debugfeedback.internal.FieldDictation
 import io.snapbug.sdk.debugfeedback.internal.Strings
+import io.snapbug.sdk.debugfeedback.internal.dictationTrailingIcon
+import io.snapbug.sdk.debugfeedback.internal.rememberFieldDictation
+import io.snapbug.sdk.debugfeedback.internal.rememberHideKeyboard
 import io.snapbug.sdk.debugfeedback.theme.SnapbugPrimaryButton
 import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkRadii
 import io.snapbug.tokens.SnapbugColors
@@ -152,6 +157,8 @@ private fun WaitingCard(waiting: FlowWaiting, actions: FlowRunActions) {
 @Composable
 private fun QuestionsForm(waiting: FlowWaiting, actions: FlowRunActions) {
     val answers = remember(waiting) { mutableStateListOf(*Array(waiting.questions.size) { "" }) }
+    val dictations = mutableListOf<FieldDictation>()
+    val hideKeyboard = rememberHideKeyboard()
     waiting.questions.forEachIndexed { i, q ->
         Text(q.q, style = MaterialTheme.typography.bodyMedium)
         if (q.options.isNotEmpty()) {
@@ -167,48 +174,71 @@ private fun QuestionsForm(waiting: FlowWaiting, actions: FlowRunActions) {
                 }
             }
         }
+        // Keyed by the question set: a new set gets fresh mics, never one still recording into the old answers.
+        val dictation = key(waiting, i) { rememberFieldDictation(answers[i], { answers[i] = it }) }
+        dictations += dictation
         OutlinedTextField(
             value = answers[i],
             onValueChange = { answers[i] = it },
             placeholder = { Text(Strings.runAnswerHint) },
             modifier = Modifier.fillMaxWidth(),
+            readOnly = dictation.locked,
+            trailingIcon = dictationTrailingIcon(dictation),
             shape = RoundedCornerShape(SnapbugSdkRadii.panel),
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SnapbugPrimaryButton(onClick = { actions.answer(waiting.questions.mapIndexed { i, q -> q.q to answers[i] }) }) {
+        SnapbugPrimaryButton(onClick = {
+            dictations.forEach { it.stopKeepingShownText() }
+            hideKeyboard()
+            actions.answer(waiting.questions.mapIndexed { i, q -> q.q to answers[i] })
+        }) {
             Text(Strings.runSendAnswers)
         }
-        TextButton(onClick = { actions.answer(emptyList()) }) { Text(Strings.runSkip) }
+        TextButton(onClick = {
+            dictations.forEach { it.controller.discard() }
+            hideKeyboard()
+            actions.answer(emptyList())
+        }) { Text(Strings.runSkip) }
     }
 }
 
 @Composable
 private fun GateForm(gate: String, actions: FlowRunActions) {
     var comment by remember(gate) { mutableStateOf("") }
+    val dictation = rememberFieldDictation(comment, { comment = it })
+    val hideKeyboard = rememberHideKeyboard()
     OutlinedTextField(
         value = comment,
         onValueChange = { comment = it },
         placeholder = { Text(Strings.runCommentHint) },
         modifier = Modifier.fillMaxWidth(),
         maxLines = 4,
+        readOnly = dictation.locked,
+        trailingIcon = dictationTrailingIcon(dictation),
         shape = RoundedCornerShape(SnapbugSdkRadii.panel),
     )
     val hasComment = comment.isNotBlank()
+    // Text dictated live so far goes out as shown.
+    fun settled(): String {
+        dictation.stopKeepingShownText()
+        hideKeyboard()
+        return comment
+    }
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (gate == "limit") {
-            SnapbugPrimaryButton(onClick = { actions.gate("accept", null) }) { Text(Strings.runAcceptAsIs) }
+            SnapbugPrimaryButton(onClick = { hideKeyboard(); actions.gate("accept", null) }) { Text(Strings.runAcceptAsIs) }
         } else {
-            SnapbugPrimaryButton(onClick = { actions.gate("approve", comment.ifBlank { null }) }) { Text(Strings.runApprove) }
+            SnapbugPrimaryButton(onClick = { actions.gate("approve", settled().ifBlank { null }) }) { Text(Strings.runApprove) }
         }
         if (gate == "gate2") {
-            TextButton(onClick = { actions.gate("fix", comment) }, enabled = hasComment) { Text(Strings.runFix) }
+            TextButton(onClick = { actions.gate("fix", settled()) }, enabled = hasComment) { Text(Strings.runFix) }
         }
-        TextButton(onClick = { actions.gate("reject", comment) }, enabled = hasComment) { Text(Strings.runReject) }
+        TextButton(onClick = { actions.gate("reject", settled()) }, enabled = hasComment) { Text(Strings.runReject) }
     }
 }
 
@@ -228,6 +258,8 @@ internal fun ManagerMessages(run: FlowRunState, actions: FlowRunActions) {
 @Composable
 internal fun ManagerComposer(run: FlowRunState, actions: FlowRunActions, modifier: Modifier = Modifier) {
     var text by rememberSaveable { mutableStateOf("") }
+    val dictation = rememberFieldDictation(text, { text = it })
+    val hideKeyboard = rememberHideKeyboard()
     val canSend = text.isNotBlank() && !run.managerThinking
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -241,10 +273,15 @@ internal fun ManagerComposer(run: FlowRunState, actions: FlowRunActions, modifie
             modifier = Modifier.weight(1f),
             maxLines = 3,
             enabled = !run.managerThinking,
+            readOnly = dictation.locked,
+            trailingIcon = dictationTrailingIcon(dictation),
             shape = RoundedCornerShape(SnapbugSdkRadii.panel),
         )
         IconButton(
             onClick = {
+                // Text dictated live so far is sent as shown.
+                dictation.stopKeepingShownText()
+                hideKeyboard()
                 actions.askManager(text.trim())
                 text = ""
             },

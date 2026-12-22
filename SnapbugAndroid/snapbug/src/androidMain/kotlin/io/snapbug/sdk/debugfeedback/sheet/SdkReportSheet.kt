@@ -13,6 +13,7 @@ import io.snapbug.annotation.ReportSheetIcons
 import io.snapbug.annotation.ReportSheetLink
 import io.snapbug.annotation.ReportSheetMic
 import io.snapbug.annotation.ReportSheetRecordVideo
+import io.snapbug.annotation.ReportSheetRunOptions
 import io.snapbug.annotation.ReportSheetShake
 import io.snapbug.annotation.ReportSheetTheme
 import io.snapbug.sdk.R
@@ -45,6 +46,7 @@ internal fun rememberSdkSheetExtras(
     recordVideo: ReportSheetRecordVideo? = null,
     mic: ReportSheetMic? = null,
     videoAttached: String? = null,
+    runOptions: ReportSheetRunOptions? = null,
 ): ReportSheetExtras {
     val context = LocalContext.current
     val connectionFlow: StateFlow<SnapbugConnectionState?> = remember {
@@ -95,6 +97,7 @@ internal fun rememberSdkSheetExtras(
             null
         },
         links = links,
+        runOptions = runOptions,
     )
 }
 

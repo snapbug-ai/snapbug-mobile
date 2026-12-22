@@ -50,6 +50,7 @@ class FlowChatClient(
     private val _runs = MutableStateFlow<Map<String, FlowRunState>>(emptyMap())
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private val _projects = MutableStateFlow<List<ProjectRef>?>(null)
+    private val _verify = MutableStateFlow<VerifyAvailability?>(null)
     private val _projectMoves = MutableSharedFlow<ProjectMoveResult>(extraBufferCapacity = 8)
 
     val chats: StateFlow<List<FlowChatSummary>?> = _chats.asStateFlow()
@@ -57,6 +58,12 @@ class FlowChatClient(
     val runs: StateFlow<Map<String, FlowRunState>> = _runs.asStateFlow()
     /** Desktop projects (id + name only) from the last [listProjects]; `null` until the first reply. */
     val projects: StateFlow<List<ProjectRef>?> = _projects.asStateFlow()
+    /**
+     * The desktop's answer to the last [checkVerify]. `null` until a reply arrives, and again after
+     * each new [checkVerify]; callers treat `null` (no connection, old desktop, slow reply) as
+     * "available" so the report sheet never waits on it.
+     */
+    val verifyAvailability: StateFlow<VerifyAvailability?> = _verify.asStateFlow()
     /**
      * Outcome of every [setProject] request, success or refusal. A refused move is reported here
      * only, not on [errors], so a screen can revert exactly the change it made.
@@ -79,6 +86,9 @@ class FlowChatClient(
     private val pendingMoves = mutableMapOf<String, Pair<String, String>>()
     private val expiredMoves = LinkedHashMap<String, Pair<String, String>>()
     private val pendingLists = LinkedHashSet<String>()
+    private val pendingVerify = LinkedHashSet<String>()
+    /** The newest [checkVerify] request: only its reply is applied; older ones are still swallowed. */
+    private var latestVerify: String? = null
 
     internal val pendingListCount: Int get() = synchronized(lock) { pendingLists.size }
 
@@ -94,6 +104,15 @@ class FlowChatClient(
      */
     fun listProjects(): String =
         request(From.ProjectList, register = { id -> synchronized(lock) { pendingLists.addBounded(id, MAX_PENDING_LISTS) } })
+
+    /** Asks the desktop whether a run for [appId] can be verified on a device; the answer lands in [verifyAvailability]. */
+    fun checkVerify(appId: String, platform: String): String {
+        _verify.value = null
+        return request(From.VerifyAvailability, register = { id -> synchronized(lock) { pendingVerify.addBounded(id, MAX_PENDING_LISTS); latestVerify = id } }) {
+            put("appId", appId)
+            put("platform", platform)
+        }
+    }
 
     /**
      * Moves the report to another project on the desktop. The desktop refuses (`not-found`,
@@ -211,7 +230,7 @@ class FlowChatClient(
                     Triple(
                         requestId?.let { pendingMoves.remove(it) },
                         requestId?.let { expiredMoves.remove(it) },
-                        requestId != null && pendingLists.remove(requestId),
+                        requestId != null && (pendingLists.remove(requestId) || pendingVerify.remove(requestId)),
                     )
                 }
                 if (list) return
@@ -233,6 +252,12 @@ class FlowChatClient(
             To.ProjectListResponse -> {
                 body.str("requestId")?.let { id -> synchronized(lock) { pendingLists.remove(id) } }
                 _projects.value = body.objects("projects").mapNotNull(FlowParse::project)
+            }
+            To.VerifyAvailabilityResponse -> {
+                val id = body.str("requestId") ?: return
+                if (synchronized(lock) { pendingVerify.remove(id) && id == latestVerify }) {
+                    _verify.value = VerifyAvailability(body.bool("available"), body.str("reason"))
+                }
             }
             To.ChatListResponse -> _chats.value = body.objects("chats").mapNotNull(FlowParse::chatSummary)
             To.ChatSnapshot -> {

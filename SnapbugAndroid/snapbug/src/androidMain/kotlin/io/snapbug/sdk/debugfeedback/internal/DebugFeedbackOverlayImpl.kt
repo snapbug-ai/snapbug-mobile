@@ -17,6 +17,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -45,7 +47,11 @@ import io.snapbug.sdk.debugfeedback.overlay.OverlayPermissionHelper
 import io.snapbug.sdk.debugfeedback.reports.AndroidReportSubmission
 import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
 import io.snapbug.sdk.debugfeedback.reports.resetReportChoices
+import io.snapbug.sdk.debugfeedback.reports.reportRunChoice
 import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
+import io.snapbug.sdk.debugfeedback.runoptions.RunOptionsPresenter
+import io.snapbug.sdk.debugfeedback.runoptions.rememberRunOptions
+import io.snapbug.sdk.plugins.debugfeedback.LiveDictationSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,7 +85,17 @@ internal fun DebugFeedbackOverlayImpl() {
     // not silently freeze the category set as a local override — see saveOverrideIfChanged.
     val seedChecks = remember { mutableStateMapOf<ReportDataCategory, Boolean>() }
 
-    val audioRecorder = remember { AudioRecorderHelper() }
+    val audioRecorder = remember { LiveNoteRecorder() }
+    // Live dictation of the note (connected only): the field is read-only while it is set.
+    var live by remember { mutableStateOf<LiveDictationSession?>(null) }
+    var liveText by remember { mutableStateOf("") }
+    // Bumped when the draft is sent or dropped, so a late transcript never lands in the next report.
+    var noteGeneration by remember { mutableIntStateOf(0) }
+    LaunchedEffect(live) {
+        liveText = ""
+        live?.text?.collect { liveText = it }
+    }
+    val shownDescription = if (live != null && liveText.isNotBlank()) appendTranscript(description, liveText) else description
     var audioFile by remember { mutableStateOf<File?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     var isTranscribing by remember { mutableStateOf(false) }
@@ -112,6 +128,9 @@ internal fun DebugFeedbackOverlayImpl() {
             audioRecorder.cancel()
             isRecording = false
         }
+        live?.discard()
+        live = null
+        noteGeneration++
         audioFile?.takeIf { it.exists() }?.delete()
         audioFile = null
     }
@@ -119,6 +138,7 @@ internal fun DebugFeedbackOverlayImpl() {
     DisposableEffect(Unit) {
         onDispose {
             if (isRecording) audioRecorder.cancel()
+            live?.discard()
         }
     }
 
@@ -196,6 +216,8 @@ internal fun DebugFeedbackOverlayImpl() {
             }
 
             if (bitmap != null) {
+                // Inside the open screen: a fresh presenter per report, built after resetReportChoices().
+                val (runPresenter, runModel) = rememberRunOptions()
                 val audioLabel = when {
                     isRecording -> Strings.recordingShort
                     audioFile != null -> Strings.audioSize(audioFile!!.length() / 1024)
@@ -204,8 +226,8 @@ internal fun DebugFeedbackOverlayImpl() {
 
                 AnnotationScreen(
                     screenshotBitmap = bitmap,
-                    description = description,
-                    onDescriptionChange = { description = it },
+                    description = shownDescription,
+                    onDescriptionChange = { if (live == null) description = it },
                     isRecording = isRecording,
                     audioLabel = audioLabel,
                     isTranscribing = isTranscribing,
@@ -217,22 +239,31 @@ internal fun DebugFeedbackOverlayImpl() {
                             // Recognition happens on the inspector.
                             // The recording stays attached to the report; we also drop the
                             // transcribed text into the description field.
+                            val session = live
+                            if (file == null) {
+                                session?.discard()
+                                live = null
+                            }
                             if (file != null) {
                                 isTranscribing = true
+                                val generation = noteGeneration
                                 scope.launch {
                                     // The inspector sends the refusal reason (e.g. the model is still downloading, N%):
                                     // show it instead of a generic "failed" toast so the user knows what to do next.
                                     var failure: String? = null
                                     val text = try {
-                                        withContext(Dispatchers.IO) {
-                                            VoiceTranscriber.transcribe(file.absolutePath)
-                                        }
+                                        // Live final if it came; otherwise the field unlocks and the whole file goes as before.
+                                        VoiceTranscriber.finish(session, file.absolutePath, onFallback = {
+                                            scope.launch { if (generation == noteGeneration) live = null }
+                                        })
                                     } catch (t: Throwable) {
                                         failure = t.message?.takeIf { it.isNotBlank() }
                                         null
                                     } finally {
                                         isTranscribing = false
                                     }
+                                    if (generation != noteGeneration) return@launch
+                                    live = null
                                     if (!text.isNullOrBlank()) {
                                         description = appendTranscript(description, text)
                                     } else {
@@ -249,11 +280,14 @@ internal fun DebugFeedbackOverlayImpl() {
                                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 return@AnnotationScreen
                             }
-                            val file = audioRecorder.start(context, snapshot.taskId)
+                            val session = VoiceTranscriber.startLive()
+                            val file = audioRecorder.start(context, snapshot.taskId, session?.let { it::feed })
                             if (file != null) {
                                 isRecording = true
                                 audioFile = null
+                                live = session
                             } else {
+                                session?.discard()
                                 Toast.makeText(
                                     context,
                                     Strings.recordingStartFailed,
@@ -270,14 +304,22 @@ internal fun DebugFeedbackOverlayImpl() {
                     onCategoryToggle = { category, checked -> categoryChecks[category] = checked },
                     onSend = { annotations ->
                         // Full description: user text, then «#N: comment» per numbered mark.
-                        val text = io.snapbug.sdk.debugfeedback.annotation.reportDescriptionWithMarkComments(description, annotations)
+                        // Text dictated live so far is sent even if its final is not in yet.
+                        val text = io.snapbug.sdk.debugfeedback.annotation.reportDescriptionWithMarkComments(shownDescription, annotations)
                         val captured = snapshot
                         val checksSnapshot = categoryChecks.toMap()
+                        val type = reportTypeChoice.take()
+                        val run = reportRunChoice.take()
+                        val projectId = reportProjectChoice.take()?.id
+                        val verifyAvailability = runPresenter.availability
                         val finalAudio = if (isRecording) {
                             val f = audioRecorder.stop()
                             isRecording = false
                             f
                         } else audioFile
+                        live?.discard()
+                        live = null
+                        noteGeneration++
                         showAnnotation = false
                         description = ""
                         prepared = null
@@ -303,11 +345,14 @@ internal fun DebugFeedbackOverlayImpl() {
                                     bitmap = bitmap,
                                     annotations = annotations,
                                     audio = finalAudio,
-                                    reportType = reportTypeChoice.take(),
-                                    projectId = reportProjectChoice.take()?.id,
+                                    reportType = type,
+                                    projectId = projectId,
+                                    runOptions = run,
                                 )
                             }
-                            AndroidReportSubmission.showResult(context, result)
+                            AndroidReportSubmission.showResult(
+                                context, result, run, RunOptionsPresenter.verifyOff(run, type, verifyAvailability),
+                            )
                         }
                     },
                     onAskAi = { annotations ->
@@ -329,6 +374,8 @@ internal fun DebugFeedbackOverlayImpl() {
                         }
                     },
                     onDismiss = { dismiss() },
+                    runOptions = runModel,
+                    onReportTypeChanged = runPresenter::onTypeChanged,
                 )
             } else {
                 dismiss()

@@ -71,6 +71,7 @@ import io.snapbug.sdk.Snapbug
 import io.snapbug.sdk.SnapbugConnectionState
 import io.snapbug.sdk.R
 import io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk
+import io.snapbug.sdk.debugfeedback.internal.rememberHideKeyboard
 import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkButtonShape
 import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkRadii
 import io.snapbug.sdk.plugins.debugfeedback.SnapbugDebugFeedbackPlugin
@@ -80,7 +81,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.snapbug.sdk.debugfeedback.askai.ASK_PERSONAS
 import io.snapbug.sdk.debugfeedback.flow.FlowChatClient
 import io.snapbug.sdk.debugfeedback.flow.FlowChatMessage
 import io.snapbug.sdk.debugfeedback.flow.activity
@@ -90,6 +90,8 @@ import io.snapbug.sdk.debugfeedback.flow.questionOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.collectAsState
 import io.snapbug.sdk.debugfeedback.internal.Strings
+import io.snapbug.sdk.debugfeedback.internal.dictationTrailingIcon
+import io.snapbug.sdk.debugfeedback.internal.rememberFieldDictation
 import java.io.File
 
 /** Approximate height of the disconnected banner, used to inset the chat list. */
@@ -104,7 +106,6 @@ private val BANNER_HEIGHT = 44.dp
 @Composable
 internal fun AskAiScreen(onBack: () -> Unit, initialScreenshotPath: String? = null) {
     var question by remember { mutableStateOf("") }
-    var persona by remember { mutableStateOf("qa") }
     var notice by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -165,7 +166,7 @@ internal fun AskAiScreen(onBack: () -> Unit, initialScreenshotPath: String? = nu
         notice = null
         val first = chat?.messages.isNullOrEmpty()
         val screen = SnapbugDebugFeedbackSdk.currentConfig().screenNameProvider?.invoke()
-        c.send(if (first) firstMessageText(text, persona, screen) else text, attachedImageBase64)
+        c.send(if (first) firstMessageText(text, screen) else text, attachedImageBase64)
         attachedImageBase64 = null
     }
 
@@ -174,8 +175,6 @@ internal fun AskAiScreen(onBack: () -> Unit, initialScreenshotPath: String? = nu
         messages = messages,
         question = question,
         onQuestionChange = { question = it },
-        persona = persona,
-        onPersonaChange = { persona = it },
         branchOptions = emptyList(),
         selectedBranch = "",
         defaultBranch = "",
@@ -224,8 +223,6 @@ internal fun AskAiContent(
     messages: List<ChatMessage>,
     question: String,
     onQuestionChange: (String) -> Unit,
-    persona: String,
-    onPersonaChange: (String) -> Unit,
     branchOptions: List<String>,
     selectedBranch: String,
     defaultBranch: String,
@@ -309,8 +306,6 @@ internal fun AskAiContent(
                 InputBar(
                     question = question,
                     onQuestionChange = onQuestionChange,
-                    persona = persona,
-                    onPersonaChange = onPersonaChange,
                     branchOptions = branchOptions,
                     selectedBranch = selectedBranch,
                     defaultBranch = defaultBranch,
@@ -529,8 +524,6 @@ private fun ChatBubble(message: ChatMessage, onOption: (String) -> Unit = {}) {
 private fun InputBar(
     question: String,
     onQuestionChange: (String) -> Unit,
-    persona: String,
-    onPersonaChange: (String) -> Unit,
     branchOptions: List<String>,
     selectedBranch: String,
     defaultBranch: String,
@@ -545,32 +538,25 @@ private fun InputBar(
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        // Persona chips
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ASK_PERSONAS.forEach { (key, label) ->
-                FilterChip(
-                    selected = persona == key,
-                    onClick = { onPersonaChange(key) },
-                    label = { Text(label, style = MaterialTheme.typography.labelLarge) },
-                )
-            }
-        }
-
         if (branchOptions.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
             BranchDropdown(
                 options = branchOptions,
                 selected = selectedBranch,
                 defaultBranch = defaultBranch,
                 onSelected = onBranchChange,
             )
+            Spacer(Modifier.height(8.dp))
         }
 
-        Spacer(Modifier.height(8.dp))
-
-        // Input + send
+        // Input + mic + send
+        val dictation = rememberFieldDictation(question, onQuestionChange)
+        val hideKeyboard = rememberHideKeyboard()
+        val send = {
+            // Text dictated live so far is sent as shown.
+            dictation.stopKeepingShownText()
+            hideKeyboard()
+            onSend()
+        }
         Row(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -582,10 +568,12 @@ private fun InputBar(
                 modifier = Modifier.weight(1f),
                 maxLines = 4,
                 enabled = !sending,
+                readOnly = dictation.locked,
+                trailingIcon = dictationTrailingIcon(dictation),
                 shape = RoundedCornerShape(SnapbugSdkRadii.panel),
             )
             IconButton(
-                onClick = onSend,
+                onClick = send,
                 enabled = !sending && question.isNotBlank(),
                 modifier = Modifier
                     .size(48.dp)

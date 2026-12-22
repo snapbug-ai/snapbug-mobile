@@ -20,6 +20,7 @@ import io.snapbug.sdk.debugfeedback.consent.createConsentStore
 import io.snapbug.sdk.debugfeedback.consent.reportFileProducers
 import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.sdk.debugfeedback.internal.logError
+import io.snapbug.sdk.debugfeedback.runoptions.RunOptionsUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -131,6 +132,8 @@ internal object AndroidReportSubmission {
         reportType: ReportType? = null,
         // Only from screens with the project picker: reportProjectChoice.take()?.id.
         projectId: String? = null,
+        // Only from screens with the "More options" block: reportRunChoice.take().
+        runOptions: ReportRunOptions = ReportRunOptions(),
     ): ReportDraft {
         audio?.let { temporary.add(it) }
         voiceClips.forEach { temporary.add(it) }
@@ -177,6 +180,7 @@ internal object AndroidReportSubmission {
             thumbnail = thumbnail,
             reportType = { reportType },
             projectId = { projectId },
+            runOptions = { runOptions },
         )
     }
 
@@ -375,10 +379,14 @@ internal object AndroidReportSubmission {
     /**
      * Outcome message: built means "saved, sending" or "saved, no connection"
      * (the queue sends it on connect); not built means a localized string, the cause goes to the log,
-     * the raw exception text is never shown to the user.
+     * the raw exception text is never shown to the user. A [run] from the "More options" block adds
+     * how the report will be fixed and whether it is verified on a device.
      */
-    fun messageFor(result: BuildResult): String = when (result) {
-        is BuildResult.Built -> if (isConnected()) Strings.issueSavedSending else Strings.issueSavedNotConnected
+    fun messageFor(result: BuildResult, run: ReportRunOptions? = null, verifyOff: Boolean = false): String = when (result) {
+        is BuildResult.Built -> {
+            val base = if (isConnected()) Strings.issueSavedSending else Strings.issueSavedNotConnected
+            if (run == null) base else "$base · ${RunOptionsUi.confirmation(run, verifyOff)}"
+        }
         is BuildResult.Failed -> {
             logError(TAG, "report build failed: ${result.reason}", result.cause)
             Strings.reportSaveFailed
@@ -389,8 +397,8 @@ internal object AndroidReportSubmission {
      * Shows [messageFor] on the main thread via the application context: the screen may already
      * be closed and its scope cancelled. The outcome of an already built report is reported anyway.
      */
-    suspend fun showResult(context: Context, result: BuildResult) {
-        val message = messageFor(result)
+    suspend fun showResult(context: Context, result: BuildResult, run: ReportRunOptions? = null, verifyOff: Boolean = false) {
+        val message = messageFor(result, run, verifyOff)
         val appContext = context.applicationContext
         withContext(Dispatchers.Main + NonCancellable) {
             Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()

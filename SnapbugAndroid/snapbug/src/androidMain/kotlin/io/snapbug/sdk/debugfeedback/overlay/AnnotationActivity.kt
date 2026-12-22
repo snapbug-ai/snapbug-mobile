@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -31,6 +32,10 @@ import io.snapbug.annotation.ReportSheetMic
 import io.snapbug.annotation.ReportSheetRecordVideo
 import io.snapbug.annotation.drawAnnotations
 import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
+import io.snapbug.sdk.debugfeedback.reports.reportRunChoice
+import io.snapbug.sdk.debugfeedback.flow.VerifyAvailability
+import io.snapbug.sdk.debugfeedback.runoptions.RunOptionsPresenter
+import io.snapbug.sdk.debugfeedback.runoptions.rememberRunOptions
 import io.snapbug.sdk.debugfeedback.reports.resetReportChoices
 import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
 import io.snapbug.sdk.debugfeedback.sheet.rememberSdkSheetExtras
@@ -59,6 +64,8 @@ import io.snapbug.sdk.debugfeedback.internal.ANNOTATION_VOICE_MAX_SECONDS
 import io.snapbug.sdk.debugfeedback.internal.ANNOTATION_VOICE_MIN_MARKLESS_CLIP_MS
 import io.snapbug.sdk.debugfeedback.internal.AudioRecorderHelper
 import io.snapbug.sdk.debugfeedback.internal.formatRecordingTime
+import io.snapbug.sdk.debugfeedback.internal.AndroidDictationRecorder
+import io.snapbug.sdk.debugfeedback.internal.sdkDictationController
 import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.sdk.debugfeedback.internal.askai.AskAiActivity
 import io.snapbug.sdk.debugfeedback.reports.AndroidReportSubmission
@@ -66,10 +73,6 @@ import io.snapbug.sdk.debugfeedback.reports.reportSendScope
 import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import io.snapbug.sdk.Snapbug
-import io.snapbug.sdk.SnapbugConnectionState
-import io.snapbug.sdk.debugfeedback.internal.VoiceTranscriber
-import io.snapbug.sdk.debugfeedback.internal.appendTranscript
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -121,17 +124,14 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
     private var voiceBeforeEdit: VoiceCheckpoint? = null
     private var sending by mutableStateOf(false)
 
-    private val noteRecorder = AudioRecorderHelper()
-    private var noteRecording by mutableStateOf(false)
-    private var noteSeconds by mutableStateOf(0)
-    private var noteTicker: Job? = null
-    private val noteLevelHistory = VoiceLevelHistory()
-    private var noteLevels by mutableStateOf(noteLevelHistory.levels())
-    private var noteDurationSeconds by mutableStateOf(0)
-    private var noteFile: File? = null
-    private var noteTranscribing by mutableStateOf(false)
-    /** Bumped on every new/dropped recording so late text of an old recording is not inserted. */
-    private var noteGeneration = 0
+    /** Sheet mic: the recording goes into the report as audio, its text into the description. */
+    private val note = sdkDictationController(
+        scope = activityScope,
+        recorder = AndroidDictationRecorder(this) { "${taskId}_note" },
+        read = { description },
+        write = { description = it },
+        keepAudio = true,
+    )
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -225,95 +225,18 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
 
     /** Sheet mic: the recording goes into the report as audio. A new recording replaces the previous one. */
     private fun startNote() {
-        if (noteRecording || sending) return
+        if (note.isRecording || sending) return
         if (!micGranted) {
             pendingMic = MicRequest.NOTE
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        noteFile?.delete()
-        noteFile = null
-        noteGeneration++
-        noteTranscribing = false
-        if (noteRecorder.start(this, "${taskId}_note") == null) {
-            Toast.makeText(this, Strings.recordingStartFailed, Toast.LENGTH_SHORT).show()
-            return
-        }
-        noteRecording = true
-        noteSeconds = 0
-        noteDurationSeconds = 0
-        noteLevelHistory.clear()
-        noteLevels = noteLevelHistory.levels()
-        val startedAt = SystemClock.elapsedRealtime()
-        noteTicker = activityScope.launch {
-            while (isActive && noteRecording) {
-                noteSeconds = ((SystemClock.elapsedRealtime() - startedAt) / 1000).toInt()
-                noteLevelHistory.push(noteRecorder.level())
-                noteLevels = noteLevelHistory.levels()
-                // Cap: a forgotten recording must not record forever.
-                if (SystemClock.elapsedRealtime() - startedAt >= NOTE_MAX_MS) {
-                    endNote()
-                    break
-                }
-                delay(VOICE_METER_POLL_MS)
-            }
-        }
+        if (!note.start()) Toast.makeText(this, Strings.recordingStartFailed, Toast.LENGTH_SHORT).show()
     }
 
-    private fun endNote() {
-        if (!noteRecording) return
-        noteTicker?.cancel()
-        noteTicker = null
-        noteRecording = false
-        val file = noteRecorder.stop()
-        noteFile = file?.takeIf { it.exists() && it.length() > 0 }
-        if (noteFile == null) file?.delete()
-        noteDurationSeconds = if (noteFile != null) noteSeconds else 0
-        resetNoteMeter()
-        noteFile?.let(::transcribeNote)
-    }
+    private fun endNote() = note.stop()
 
-    /**
-     * Puts the recording's transcript into the description field. Transcription needs a
-     * connection; the recording still goes into the report as audio either way.
-     */
-    private fun transcribeNote(file: File) {
-        val connected = runCatching { Snapbug.instance?.connectionState?.value }.getOrNull() is SnapbugConnectionState.Connected
-        if (!connected) return
-        val generation = ++noteGeneration
-        noteTranscribing = true
-        activityScope.launch {
-            val text = try {
-                withContext(Dispatchers.IO) { VoiceTranscriber.transcribe(file.absolutePath) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            }
-            if (generation != noteGeneration) return@launch
-            noteTranscribing = false
-            if (!text.isNullOrBlank()) description = appendTranscript(description, text.trim())
-        }
-    }
-
-    private fun resetNoteMeter() {
-        noteSeconds = 0
-        noteLevelHistory.clear()
-        noteLevels = noteLevelHistory.levels()
-    }
-
-    private fun discardNote() {
-        noteTicker?.cancel()
-        noteTicker = null
-        if (noteRecording) noteRecorder.cancel()
-        noteRecording = false
-        noteGeneration++
-        noteTranscribing = false
-        noteFile?.delete()
-        noteFile = null
-        noteDurationSeconds = 0
-        resetNoteMeter()
-    }
+    private fun discardNote() = note.discard()
 
     private fun discardVoice() {
         ticker?.cancel()
@@ -360,8 +283,12 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         setContent {
             SnapbugSdkTheme {
                 var preview by remember { mutableStateOf(bitmap) }
+                val (runPresenter, runModel) = rememberRunOptions()
+                val noteState by note.state.collectAsState()
                 LaunchedEffect(editing) {
                     if (editing) return@LaunchedEffect
+                    // "Idea" may have been picked in the editor: drop a "Quick"/"Don't verify" it rules out.
+                    runPresenter.onTypeChanged()
                     val drawn = marks.toList()
                     preview = if (drawn.isEmpty()) bitmap else withContext(Dispatchers.Default) { thumbnailWith(bitmap, drawn) }
                 }
@@ -375,7 +302,7 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                             preview = preview,
                             markCount = marks.size,
                             description = description,
-                            onDescriptionChange = { description = it },
+                            onDescriptionChange = { if (!noteState.locked) description = it },
                             sending = sending,
                             strings = sdkSheetStrings(),
                             onMarkUp = {
@@ -386,7 +313,7 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                                     editing = true
                                 }
                             },
-                            onSend = { send(bitmap, screenshotFile, config, consentStore, seedChecks) },
+                            onSend = { send(bitmap, screenshotFile, config, consentStore, seedChecks, runPresenter.availability) },
                             onDismiss = {
                                 discardVoice()
                                 discardNote()
@@ -396,21 +323,22 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                             extras = rememberSdkSheetExtras(
                                 recordVideo = ReportSheetRecordVideo(Strings.sheetRecordVideo) { recordVideoInstead() },
                                 mic = ReportSheetMic(
-                                    recording = noteRecording,
-                                    attachedLabel = if (noteTranscribing) {
+                                    recording = noteState.recording,
+                                    attachedLabel = if (noteState.transcribing) {
                                         Strings.sheetTranscribing
-                                    } else if (noteFile != null) {
-                                        Strings.audioAttached(formatRecordingTime(noteDurationSeconds))
+                                    } else if (noteState.audioPath != null) {
+                                        Strings.audioAttached(formatRecordingTime(noteState.audioSeconds))
                                     } else {
                                         null
                                     },
                                     startDescription = Strings.a11yRecordVoice,
                                     stopDescription = Strings.a11yStopVoice,
-                                    onClick = { if (noteRecording) endNote() else startNote() },
+                                    onClick = { if (noteState.recording) endNote() else startNote() },
                                     recordingLabel = Strings.voiceRecording,
-                                    elapsedSeconds = noteSeconds,
-                                    levels = noteLevels,
+                                    elapsedSeconds = noteState.seconds,
+                                    levels = noteState.levels,
                                 ),
+                                runOptions = runModel,
                             ),
                         )
                     }
@@ -517,10 +445,12 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         config: io.snapbug.sdk.debugfeedback.DebugFeedbackConfig,
         consentStore: io.snapbug.sdk.debugfeedback.consent.ConsentStore,
         seedChecks: Map<ReportDataCategory, Boolean>,
+        verifyAvailability: VerifyAvailability?,
     ) {
         if (sending) return
         sending = true
-        endNote()
+        // Text dictated live so far goes into the report even though its final is not in yet.
+        note.stopKeepingShownText()
         val annotations = marks.toList()
         val consent = ConsentSelectionMapper.fromChecks(categoryChecks.toMap())
         ReportPolicyResolver.saveOverrideIfChanged(
@@ -530,10 +460,15 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
         )
         val packed = finishVoice(annotations)
         val clips = packed.clips.map { clipFiles.getValue(it) }
-        val audio = noteFile
+        val audio = note.takeAudio()?.let(::File)
         voiceSent = true
         val descriptionSnapshot = description
         val appContext = applicationContext
+        // Read at the tap: a new capture resets these holders, and the IO block may run after that.
+        val type = reportTypeChoice.take()
+        val run = reportRunChoice.take()
+        val projectId = reportProjectChoice.take()?.id
+        val verifyOff = RunOptionsPresenter.verifyOff(run, type, verifyAvailability)
 
         // Not activityScope: a new capture (CLEAR_TASK) destroys this sheet, and onDestroy
         // would cancel the assembly — a report the user already hit "Send" on would be lost. Sending
@@ -557,12 +492,13 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
                     annotations = packed.annotations,
                     audio = audio,
                     voiceClips = clips,
-                    reportType = reportTypeChoice.take(),
-                    projectId = reportProjectChoice.take()?.id,
+                    reportType = type,
+                    projectId = projectId,
+                    runOptions = run,
                 )
             }
             // Application context: the screen may have closed already.
-            AndroidReportSubmission.showResult(appContext, result)
+            AndroidReportSubmission.showResult(appContext, result, run, verifyOff)
             withContext(Dispatchers.Main) { if (!isDestroyed) finish() }
         }
     }
@@ -625,8 +561,6 @@ internal class AnnotationActivity : ComponentActivity(), SnapbugOwnUi {
 
         /** Sheet thumbnail width: ~92 dp up to xxxhdpi. */
         private const val THUMBNAIL_WIDTH_PX = 400
-
-        private const val NOTE_MAX_MS = 5 * 60_000L
 
         /**
          * The sheet lives in its own task (`taskAffinity=""`) and `CLEAR_TASK` closes the previous

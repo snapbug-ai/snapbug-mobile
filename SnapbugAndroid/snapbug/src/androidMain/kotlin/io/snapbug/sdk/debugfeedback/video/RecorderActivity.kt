@@ -18,10 +18,15 @@ import android.media.MediaMetadataRetriever
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.toArgb
 import io.snapbug.annotation.ReportSheet
+import io.snapbug.annotation.ReportSheetMic
 import io.snapbug.sdk.debugfeedback.overlay.FloatingBubbleService
 import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
 import io.snapbug.sdk.debugfeedback.reports.resetReportChoices
+import io.snapbug.sdk.debugfeedback.reports.reportRunChoice
 import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
+import io.snapbug.sdk.debugfeedback.flow.VerifyAvailability
+import io.snapbug.sdk.debugfeedback.runoptions.RunOptionsPresenter
+import io.snapbug.sdk.debugfeedback.runoptions.rememberRunOptions
 import io.snapbug.sdk.debugfeedback.sheet.rememberSdkSheetExtras
 import io.snapbug.sdk.debugfeedback.sheet.rememberSdkSheetTheme
 import io.snapbug.sdk.debugfeedback.sheet.sdkSheetStrings
@@ -49,6 +54,7 @@ import io.snapbug.sdk.debugfeedback.SnapbugDebugFeedbackSdk
 import io.snapbug.sdk.debugfeedback.consent.ReportFileCollector
 import io.snapbug.sdk.debugfeedback.consent.reportFileProducers
 import io.snapbug.sdk.debugfeedback.internal.Strings
+import io.snapbug.sdk.debugfeedback.internal.rememberFieldDictation
 import io.snapbug.sdk.debugfeedback.internal.generateTaskId
 import io.snapbug.sdk.debugfeedback.internal.logError
 import io.snapbug.sdk.debugfeedback.overlay.SnapbugOwnUi
@@ -222,18 +228,41 @@ internal class RecorderActivity : ComponentActivity(), SnapbugOwnUi {
         val frame by produceState<Bitmap?>(initialValue = null, file) {
             value = withContext(Dispatchers.IO) { firstFrame(file) }
         }
+        val (runPresenter, runModel) = rememberRunOptions()
+        // Description mic: only the text is kept, the video carries its own sound.
+        val dictation = rememberFieldDictation(description, { description = it }, separator = "\n")
         val preview = frame ?: return
+        val mic = dictation.state.let { note ->
+            if (!dictation.visible) {
+                null
+            } else {
+                ReportSheetMic(
+                    recording = note.recording,
+                    attachedLabel = if (note.transcribing && !note.recording) Strings.sheetTranscribing else null,
+                    startDescription = Strings.a11yRecordVoice,
+                    stopDescription = Strings.a11yStopVoice,
+                    onClick = dictation::toggle,
+                    recordingLabel = Strings.voiceRecording,
+                    elapsedSeconds = note.seconds,
+                    levels = note.levels,
+                )
+            }
+        }
         ReportSheet(
             preview = preview,
             markCount = 0,
             description = description,
-            onDescriptionChange = { description = it },
+            onDescriptionChange = { if (!dictation.locked) description = it },
             sending = sending,
             strings = sdkSheetStrings(video = true),
             onMarkUp = null,
-            onSend = ::sendVideo,
+            onSend = {
+                // Text dictated live so far goes out as shown.
+                dictation.stopKeepingShownText()
+                sendVideo(runPresenter.availability)
+            },
             onDismiss = ::finish,
-            extras = rememberSdkSheetExtras(videoAttached = Strings.sheetVideoAttached),
+            extras = rememberSdkSheetExtras(mic = mic, videoAttached = Strings.sheetVideoAttached, runOptions = runModel),
             previewIsVideo = true,
             theme = rememberSdkSheetTheme(),
         )
@@ -262,7 +291,7 @@ internal class RecorderActivity : ComponentActivity(), SnapbugOwnUi {
     }
 
     /** Sends the whole video with the sheet's description; a double tap sends once. */
-    private fun sendVideo() {
+    private fun sendVideo(verifyAvailability: VerifyAvailability?) {
         if (sending) return
         val video = videoFile
         if (video == null || !video.exists()) {
@@ -273,6 +302,11 @@ internal class RecorderActivity : ComponentActivity(), SnapbugOwnUi {
         sending = true
         val config = SnapbugDebugFeedbackSdk.currentConfig()
         val text = description
+        // Read at the tap: a new capture resets these holders, and the IO block may run after that.
+        val type = reportTypeChoice.take()
+        val run = reportRunChoice.take()
+        val projectId = reportProjectChoice.take()?.id
+        val verifyOff = RunOptionsPresenter.verifyOff(run, type, verifyAvailability)
         activityScope.launch(Dispatchers.IO) {
             val result = AndroidReportSubmission.buildAndSubmit { temporary ->
                 temporary.add(video)
@@ -293,11 +327,14 @@ internal class RecorderActivity : ComponentActivity(), SnapbugOwnUi {
                     video = Path(video.absolutePath),
                     extraFiles = extraFiles,
                     temporaryFiles = temporary.toList(),
-                    reportType = { reportTypeChoice.take() },
-                    projectId = { reportProjectChoice.take()?.id },
+                    reportType = { type },
+                    projectId = { projectId },
+                    runOptions = { run },
                 )
             }
-            AndroidReportSubmission.showResult(this@RecorderActivity, result)
+            AndroidReportSubmission.showResult(
+                this@RecorderActivity, result, run, verifyOff,
+            )
             withContext(Dispatchers.Main) {
                 sending = false
                 finish()

@@ -36,6 +36,16 @@ data class ReportManifest(
      * only ever comes from a list a newer desktop sent.
      */
     val projectId: String? = null,
+    /**
+     * [ReportRunMode.wire] chosen by the reporter for this report, `null` = full run with a plan.
+     * Omitted from JSON when null: older desktops reject unknown keys.
+     */
+    val runMode: String? = null,
+    /**
+     * [ReportVerify.wire] chosen by the reporter for this report, `null` = the desktop decides
+     * (on a device when it can). Omitted from JSON when null, like [runMode].
+     */
+    val verify: String? = null,
     /** Filled in by [ReportPackageWriter]; any value passed to the writer is ignored. */
     val files: List<ManifestFile> = emptyList(),
 ) {

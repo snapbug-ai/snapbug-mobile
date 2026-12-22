@@ -428,8 +428,6 @@ internal object SdkPreviews {
         messages = messages,
         question = question,
         onQuestionChange = {},
-        persona = "qa",
-        onPersonaChange = {},
         branchOptions = listOf("develop", "main", "feature/promo-codes"),
         selectedBranch = "develop",
         defaultBranch = "develop",
@@ -690,7 +688,15 @@ internal object SdkPreviews {
                     run = runWithQuestions,
                 )
             },
-            SdkFrame("shake_chooser", "default") { ShakeChooserSheet(onChoice = {}, onDismiss = {}) },
+            SdkFrame("shake_chooser", "default") {
+                ShakeChooserSheet(onChoice = {}, onDismiss = {}, connected = true, connectLabel = Strings.menuConnect)
+            },
+            SdkFrame("shake_chooser", "disconnected") {
+                ShakeChooserSheet(onChoice = {}, onDismiss = {}, connected = false, connectLabel = Strings.menuConnect)
+            },
+            SdkFrame("shake_chooser", "lobby_waiting") {
+                ShakeChooserSheet(onChoice = {}, onDismiss = {}, connected = false, connectLabel = Strings.lobbyWaitingShort)
+            },
             SdkFrame("task_detail", "requesting_status", heightDp = TASK_DETAIL_HEIGHT) { TaskDetailFrame(detail = null, awaiting = true) },
             SdkFrame("task_detail", "not_sent", heightDp = TASK_DETAIL_HEIGHT) { TaskDetailFrame(detail = null, report = issuesReports[3]) },
 

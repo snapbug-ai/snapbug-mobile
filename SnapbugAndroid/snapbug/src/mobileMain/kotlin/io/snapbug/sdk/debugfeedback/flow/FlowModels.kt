@@ -16,6 +16,9 @@ data class ProjectRef(val id: String, val name: String) {
     val label: String get() = name.ifBlank { id }
 }
 
+/** The desktop's answer to "can this report be verified on a device"; [reason] is a desktop reason code. */
+data class VerifyAvailability(val available: Boolean, val reason: String?)
+
 /** Outcome of one [FlowChatClient.setProject] request; [error] is the refusal text when [ok] is false. */
 data class ProjectMoveResult(val taskId: String, val projectId: String, val ok: Boolean, val error: String? = null)
 

@@ -1,6 +1,7 @@
 package io.snapbug.sdk.debugfeedback.reports
 
 import io.snapbug.reportpackage.PackagePaths
+import io.snapbug.reportpackage.ReportRunMode
 import io.snapbug.reportpackage.ReportSource
 import io.snapbug.sdk.debugfeedback.DebugFeedbackConfig
 import io.snapbug.sdk.debugfeedback.internal.Strings
@@ -23,6 +24,25 @@ class AndroidReportSubmissionTest {
     @AfterTest
     fun reset() {
         ReportsRuntime.installForTest(null)
+        Strings.forceRussianForTests = null
+    }
+
+    @Test
+    fun `the confirmation ends with how the report will be fixed and verified`() {
+        Strings.forceRussianForTests = true
+        val built = BuildResult.Built("fb-1-abcdef")
+
+        val message = AndroidReportSubmission.messageFor(built, ReportRunOptions(ReportRunMode.QUICK), verifyOff = true)
+
+        assertTrue(message.endsWith(" · Быстро · без проверки"), message)
+        assertEquals(AndroidReportSubmission.messageFor(built), message.substringBefore(" · "))
+    }
+
+    @Test
+    fun `without run options the confirmation is unchanged`() {
+        Strings.forceRussianForTests = true
+
+        assertEquals(Strings.issueSavedNotConnected, AndroidReportSubmission.messageFor(BuildResult.Built("fb-1-abcdef")))
     }
 
     @Test

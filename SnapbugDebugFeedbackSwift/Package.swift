@@ -27,8 +27,8 @@ import Foundation
 // reproducible, so it cannot be recovered by rebuilding — take it from the release
 // notes, or run `swift package compute-checksum` on the downloaded asset. The same pair is duplicated in the public snapbug-ai/snapbug-ios
 // package; bump both together.
-let releaseVersion = "1.0.17"
-let releaseChecksum = "fc0018a65d5135273d754b8b6417f1680eae36c7671f97340392664fcceb4c59"
+let releaseVersion = "1.0.20"
+let releaseChecksum = "34e74a69bea7a0180637244e415ac7a4888b42fb453b50031cb92ff10a483f26"
 
 let sdkSource = ProcessInfo.processInfo.environment["SNAPBUG_SDK_SOURCE"]
 let useLite = sdkSource == "lite"

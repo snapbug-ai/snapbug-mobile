@@ -271,6 +271,9 @@ internal class SnapbugDebugFeedbackPluginImpl(
 
     override val key: String = Protocol.FromDevice.DebugFeedback.Plugin
 
+    /** Live dictation of voice notes; internal, reached by casting to this class (no public API). */
+    internal val dictation = ProtocolDictationChannel(sender)
+
     private val json = Json { ignoreUnknownKeys = true }
     private val _transcriptResults = MutableSharedFlow<VoiceTranscript>(extraBufferCapacity = 8)
     // replay = 1 so a subscriber that attaches after the policy already arrived
@@ -328,6 +331,7 @@ internal class SnapbugDebugFeedbackPluginImpl(
                     SnapbugLogger.logError("DebugFeedback: failed to parse transcribeResult", t)
                 }
             }
+            Protocol.ToDevice.DebugFeedback.Method.DictationText -> dictation.onDictationText(body)
             Protocol.ToDevice.DebugFeedback.Method.BuildsResponse -> {
                 try {
                     val parsed = json.decodeFromString(BuildsResponseBody.serializer(), body)
@@ -580,5 +584,5 @@ internal class SnapbugDebugFeedbackPluginImpl(
 }
 
 private val FLOW_TO_DEVICE_METHODS: Set<String> = with(Protocol.ToDevice.DebugFeedback.Method) {
-    setOf(FlowResult, ChatListResponse, ChatSnapshot, ChatMessage, RunSnapshot, RunUpdate, ManagerUpdate, ProjectListResponse)
+    setOf(FlowResult, ChatListResponse, ChatSnapshot, ChatMessage, RunSnapshot, RunUpdate, ManagerUpdate, ProjectListResponse, VerifyAvailabilityResponse)
 }

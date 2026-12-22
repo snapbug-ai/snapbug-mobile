@@ -25,12 +25,14 @@ import io.snapbug.sdk.debugfeedback.consent.ConsentSelectionMapper
 import io.snapbug.sdk.debugfeedback.consent.ReportPolicyResolver
 import io.snapbug.sdk.debugfeedback.consent.createConsentStore
 import io.snapbug.sdk.debugfeedback.flow.FlowDecisions
-import io.snapbug.sdk.debugfeedback.platform.IosAudioRecorder
 import io.snapbug.sdk.debugfeedback.reports.IosReportSubmission
 import io.snapbug.sdk.debugfeedback.reports.reportSendScope
 import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
 import io.snapbug.sdk.debugfeedback.reports.resetReportChoices
+import io.snapbug.sdk.debugfeedback.reports.reportRunChoice
 import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
+import io.snapbug.sdk.debugfeedback.runoptions.RunOptionsPresenter
+import io.snapbug.sdk.debugfeedback.runoptions.watchRunOptions
 import io.snapbug.sdk.debugfeedback.sheet.SheetLink
 import io.snapbug.sdk.debugfeedback.sheet.sdkSheetStrings
 import io.snapbug.sdk.debugfeedback.sheet.sheetLinks
@@ -47,9 +49,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import platform.AVFAudio.AVAudioSession
-import platform.AVFAudio.AVAudioSessionRecordPermissionDenied
-import platform.AVFAudio.AVAudioSessionRecordPermissionGranted
 import platform.AVFoundation.AVAssetImageGenerator
 import platform.AVFoundation.AVURLAsset
 import platform.CoreGraphics.CGImageRelease
@@ -58,8 +57,6 @@ import platform.CoreGraphics.CGSizeMake
 import platform.CoreMedia.CMTimeMake
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSProcessInfo
-import platform.Foundation.NSTimer
 import platform.Foundation.NSURL
 import platform.Foundation.create
 import platform.UIKit.UIGraphicsImageRenderer
@@ -116,6 +113,49 @@ private fun CoroutineScope.watchSheetState(refresh: () -> Unit): Job = launch {
 }
 
 /**
+ * The sheet's live waveform follows the microphone level while [note] records; the mic slot
+ * ([refresh]) is rebuilt when what it shows changes.
+ */
+private fun CoroutineScope.watchSheetMic(
+    note: DictationController,
+    controller: ReportSheetController,
+    isClosed: () -> Boolean,
+    refresh: () -> Unit,
+): Job = launch {
+    var last: DictationUi? = null
+    note.state.collect { s ->
+        if (isClosed()) return@collect
+        if (s.recording) {
+            controller.pushVoiceLevel(Strings.voiceRecording, s.level, formatRecordingTime(s.seconds))
+        } else if (last?.recording == true) {
+            controller.hideVoiceMeter()
+        }
+        val prev = last
+        if (prev == null || prev.recording != s.recording || prev.transcribing != s.transcribing ||
+            prev.seconds != s.seconds || (prev.audioPath == null) != (s.audioPath == null)
+        ) {
+            refresh()
+        }
+        last = s
+    }
+}
+
+/** The sheet's mic slot for [s]; "Audio 0:12" only while a recording is attached. */
+private fun sheetMic(s: DictationUi, onClick: () -> Unit): ReportSheetMic = ReportSheetMic(
+    recording = s.recording,
+    attachedLabel = if (s.transcribing && !s.recording) {
+        Strings.sheetTranscribing
+    } else if (s.recording || s.audioPath != null) {
+        Strings.audioAttached(formatRecordingTime(if (s.recording) s.seconds else s.audioSeconds))
+    } else {
+        null
+    },
+    startDescription = Strings.a11yRecordVoice,
+    stopDescription = Strings.a11yStopVoice,
+    onClick = onClick,
+)
+
+/**
  * Full-SDK report sheet with a screenshot on iOS, the twin of Android `AnnotationActivity`:
  * the shared UIKit sheet from `:annotation` [ReportSheetController] + full-SDK slots. Tapping the thumbnail
  * opens the markup editor ([AnnotationViewController] in [SheetEditing] mode: "Done" returns
@@ -144,6 +184,8 @@ internal class ScreenshotReportSheet(
     }
 
     private val scope = CoroutineScope(Dispatchers.Main + Job())
+    /** "More options": built after [resetReportChoices], so it starts from this report's defaults. */
+    private val runOptions = RunOptionsPresenter()
     private val consentStore = createConsentStore()
     private val seedChecks: Map<ReportDataCategory, Boolean> =
         ConsentSelectionMapper.toChecks(ReportPolicyResolver.resolveSeed(consentStore))
@@ -154,16 +196,15 @@ internal class ScreenshotReportSheet(
     private var sending = false
     private var closed = false
 
-    private val noteRecorder = IosAudioRecorder()
-    private var noteRecording = false
-    private var noteStartedAt = 0.0
-    private var noteSeconds = 0
-    private var noteTimer: NSTimer? = null
-    private var notePath: String? = null
-    /** The desktop transcribes the sheet recording; the text goes into the description ([transcribeNote]). */
-    private var noteTranscribing = false
-    /** Bumped on every new/discarded recording: late text from an old recording is not inserted. */
-    private var noteGeneration = 0
+    /** Sheet mic: the recording goes out as the report audio, its text into the description. */
+    private val note = sdkDictationController(
+        scope = scope,
+        recorder = IosDictationRecorder(),
+        read = { controller.reportText },
+        write = { text -> if (!closed) controller.setReportText(text) },
+        keepAudio = true,
+        onStartFailed = { onResult(Strings.recordingStartFailed) },
+    )
 
     /**
      * Links open SDK screens on top of the sheet: the sheet's microphone recording is stopped
@@ -188,26 +229,17 @@ internal class ScreenshotReportSheet(
     init {
         voice.currentAnnotations = { marks }
         scope.watchSheetState { refreshExtras() }
+        scope.watchRunOptions(runOptions) { refreshExtras() }
+        scope.watchSheetMic(note, controller, isClosed = { closed }, refresh = ::refreshExtras)
     }
 
     private fun extras(): ReportSheetExtras = ReportSheetExtras(
         closeDescription = Strings.menuClose,
         recordVideo = ReportSheetRecordVideo(Strings.sheetRecordVideo) { recordVideoInstead() },
-        mic = ReportSheetMic(
-            recording = noteRecording,
-            attachedLabel = if (noteTranscribing && !noteRecording) {
-                Strings.sheetTranscribing
-            } else if (notePath != null || noteRecording) {
-                Strings.audioAttached(formatRecordingTime(noteSeconds))
-            } else {
-                null
-            },
-            startDescription = Strings.a11yRecordVoice,
-            stopDescription = Strings.a11yStopVoice,
-            onClick = { if (noteRecording) endNote() else startNote() },
-        ),
+        mic = sheetMic(note.state.value) { if (note.isRecording) endNote() else startNote() },
         shake = shakeSlot(::refreshExtras),
         links = sheetLinkList(linksStoppingNote, connectedNow(), FlowDecisions.pending.value.size),
+        runOptions = runOptions.model.value,
     )
 
     private fun refreshExtras() {
@@ -257,6 +289,8 @@ internal class ScreenshotReportSheet(
         // Voice counts the sheet's marks again, not the editor's.
         voice.currentAnnotations = { marks }
         voice.onRecordingChanged = null
+        // Done and ✕ both end here: "Idea" picked in the editor (written at once) rules out "Quick"/"Don't verify".
+        runOptions.onTypeChanged()
         val opened = editor ?: return
         editor = null
         opened.dismissViewControllerAnimated(true, completion = null)
@@ -277,113 +311,38 @@ internal class ScreenshotReportSheet(
 
     /** A new recording replaces the previous one. No permission: we ask; denied: a hint. */
     private fun startNote() {
-        if (noteRecording || sending) return
-        val session = AVAudioSession.sharedInstance()
-        when (session.recordPermission()) {
-            AVAudioSessionRecordPermissionGranted -> beginNote()
-            AVAudioSessionRecordPermissionDenied -> onResult(Strings.micPermissionDenied)
-            else -> session.requestRecordPermission { granted ->
-                platform.darwin.dispatch_async(platform.darwin.dispatch_get_main_queue()) {
-                    if (granted) beginNote() else onResult(Strings.micPermissionDenied)
-                }
-            }
-        }
+        if (note.isRecording || sending) return
+        withMicPermission(onGranted = ::beginNote, onDenied = { onResult(Strings.micPermissionDenied) })
     }
 
     private fun beginNote() {
-        if (noteRecording || closed) return
-        notePath?.let(::deleteFile)
-        notePath = null
-        noteGeneration++
-        noteTranscribing = false
-        if (!noteRecorder.start()) {
-            onResult(Strings.recordingStartFailed)
-            return
-        }
-        noteRecording = true
-        noteSeconds = 0
-        noteStartedAt = NSProcessInfo.processInfo.systemUptime
-        // ~16 Hz: the live waveform under the description field follows the microphone level.
-        noteTimer = NSTimer.scheduledTimerWithTimeInterval(NOTE_METER_INTERVAL, repeats = true) { _ ->
-            val elapsed = NSProcessInfo.processInfo.systemUptime - noteStartedAt
-            val seconds = elapsed.toInt()
-            // Cap: a forgotten recording does not record audio forever.
-            if (elapsed >= NOTE_MAX_SECONDS) {
-                endNote()
-                return@scheduledTimerWithTimeInterval
-            }
-            if (seconds != noteSeconds) {
-                noteSeconds = seconds
-                refreshExtras()
-            }
-            if (!closed) controller.pushVoiceLevel(Strings.voiceRecording, noteRecorder.level(), formatRecordingTime(seconds))
-        }
-        refreshExtras()
-        controller.pushVoiceLevel(Strings.voiceRecording, 0f, formatRecordingTime(0))
+        if (note.isRecording || closed) return
+        note.start()
     }
 
     /** Stops the sheet recording; an empty file (recording never started) is discarded. */
-    private fun endNote() {
-        if (!noteRecording) return
-        noteTimer?.invalidate()
-        noteTimer = null
-        noteRecording = false
-        if (!closed) controller.hideVoiceMeter()
-        val path = noteRecorder.stop()
-        notePath = path?.takeIf(::isNonEmptyFile)
-        if (notePath == null) path?.let(::deleteFile)
-        notePath?.let(::transcribeNote)
-        refreshExtras()
-    }
+    private fun endNote() = note.stop()
 
-    /**
-     * The recording's text goes into the description field. The desktop transcribes it, so this
-     * works only when connected; the recording is sent as audio anyway.
-     */
-    private fun transcribeNote(path: String) {
-        if (!connectedNow()) return
-        val generation = ++noteGeneration
-        noteTranscribing = true
-        scope.launch {
-            val text = try {
-                withContext(Dispatchers.IO) { VoiceTranscriber.transcribe(path) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            }
-            if (generation != noteGeneration || closed) return@launch
-            noteTranscribing = false
-            if (!text.isNullOrBlank()) controller.setReportText(appendTranscript(controller.reportText, text.trim()))
-            refreshExtras()
-        }
-    }
-
-    private fun discardNote() {
-        noteTimer?.invalidate()
-        noteTimer = null
-        if (noteRecording) noteRecorder.cancel()
-        if (noteRecording && !closed) controller.hideVoiceMeter()
-        noteRecording = false
-        noteGeneration++
-        noteTranscribing = false
-        notePath?.let(::deleteFile)
-        notePath = null
-    }
+    private fun discardNote() = note.discard()
 
     private fun send() {
         if (sending) return
         sending = true
         controller.setSending(true)
-        endNote()
+        // Text dictated live so far goes out even though its final is not in yet.
+        note.stopKeepingShownText()
         val annotations = marks
         val checksSnapshot = checks
         val consentCategories = ConsentSelectionMapper.fromChecks(checksSnapshot).consentCategories
         // Clips are closed by the sheet's marks and packed in sequence.
         val finished = voice.finish(annotations)
         val description = annotationReportDescription(controller.reportText, annotations)
-        val audio = notePath
-        notePath = null
+        val audio = note.takeAudio()
+        // One reading at the tap: the draft and the confirmation describe the same choice.
+        val type = reportTypeChoice.take()
+        val run = reportRunChoice.take()
+        val projectId = reportProjectChoice.take()?.id
+        val verifyOff = RunOptionsPresenter.verifyOff(run, type, runOptions.availability)
         // Not the sheet's [scope]: dispose() (hiding the overlay mid-send) would cancel the build, and
         // a report the user already pressed "Send" on would be lost. Sending runs to completion on its own.
         reportSendScope.launch(Dispatchers.IO) {
@@ -408,11 +367,12 @@ internal class ScreenshotReportSheet(
                         annotations = finished.annotations,
                         audioPath = audio,
                         voiceClipPaths = finished.clipPaths,
-                        reportType = reportTypeChoice.take(),
-                        projectId = reportProjectChoice.take()?.id,
+                        reportType = type,
+                        projectId = projectId,
+                        runOptions = run,
                     )
                 }
-                message = IosReportSubmission.messageFor(result)
+                message = IosReportSubmission.messageFor(result, run, verifyOff)
             } finally {
                 // The sheet closes in any outcome (if it was already closed from outside, only the outcome
                 // is shown).
@@ -469,8 +429,6 @@ internal class ScreenshotReportSheet(
         if (closed) return
         closed = true
         editor = null
-        noteTimer?.invalidate()
-        noteTimer = null
         scope.cancel()
         onClosed()
     }
@@ -493,8 +451,20 @@ internal class VideoReportSheet(
     }
 
     private val scope = CoroutineScope(Dispatchers.Main + Job())
+    /** "More options": built after [resetReportChoices], so it starts from this report's defaults. */
+    private val runOptions = RunOptionsPresenter()
     private var closed = false
     private var sending = false
+
+    /** Description mic: only the text is kept, the video carries its own sound. */
+    private val note = sdkDictationController(
+        scope = scope,
+        recorder = IosDictationRecorder(),
+        read = { controller.reportText },
+        write = { text -> if (!closed) controller.setReportText(text) },
+        onStartFailed = { onResult(Strings.recordingStartFailed) },
+        onNoText = { failure -> if (!closed) onResult(failure ?: Strings.transcriptionFailed) },
+    )
 
     val controller: ReportSheetController = ReportSheetController(
         preview = videoFrame(videoPath) ?: placeholderFrame(),
@@ -508,21 +478,49 @@ internal class VideoReportSheet(
     )
 
     init {
-        scope.watchSheetState { if (!closed) controller.setExtras(extras()) }
+        scope.watchSheetState { refreshExtras() }
+        scope.watchRunOptions(runOptions) { refreshExtras() }
+        scope.watchSheetMic(note, controller, isClosed = { closed }, refresh = ::refreshExtras)
+    }
+
+    private fun refreshExtras() {
+        if (!closed) controller.setExtras(extras())
     }
 
     private fun extras(): ReportSheetExtras = ReportSheetExtras(
         closeDescription = Strings.menuClose,
-        shake = shakeSlot { if (!closed) controller.setExtras(extras()) },
+        // The text comes from the desktop: no mic without a connection (unless a recording is under way).
+        mic = note.state.value.takeIf { connectedNow() || it.recording || it.transcribing }?.let { s ->
+            sheetMic(s, ::toggleNote)
+        },
+        shake = shakeSlot(::refreshExtras),
         links = sheetLinkList(links, connectedNow(), FlowDecisions.pending.value.size),
         videoAttached = Strings.sheetVideoAttached,
+        runOptions = runOptions.model.value,
     )
 
-    private fun send(description: String) {
+    private fun toggleNote() {
+        if (note.isRecording) {
+            note.stop()
+            return
+        }
+        if (sending) return
+        withMicPermission(onGranted = { if (!closed) note.start() }, onDenied = { onResult(Strings.micPermissionDenied) })
+    }
+
+    private fun send(@Suppress("UNUSED_PARAMETER") typed: String) {
         if (sending) return
         sending = true
         controller.setSending(true)
+        // Text dictated live so far goes out even though its final is not in yet.
+        note.stopKeepingShownText()
+        val description = controller.reportText
         val config = SnapbugDebugFeedbackIos.currentConfig()
+        // One reading at the tap: the draft and the confirmation describe the same choice.
+        val type = reportTypeChoice.take()
+        val run = reportRunChoice.take()
+        val projectId = reportProjectChoice.take()?.id
+        val verifyOff = RunOptionsPresenter.verifyOff(run, type, runOptions.availability)
         // Not the sheet's [scope]: hiding the overlay mid-send must not lose a report already sent.
         reportSendScope.launch(Dispatchers.IO) {
             var message: String? = null
@@ -542,11 +540,12 @@ internal class VideoReportSheet(
                         video = Path(videoPath),
                         extraFiles = extraFiles,
                         temporaryFiles = temporary.toList(),
-                        reportType = { reportTypeChoice.take() },
-                        projectId = { reportProjectChoice.take()?.id },
+                        reportType = { type },
+                        projectId = { projectId },
+                        runOptions = { run },
                     )
                 }
-                message = IosReportSubmission.messageFor(result)
+                message = IosReportSubmission.messageFor(result, run, verifyOff)
             } finally {
                 withContext(NonCancellable + Dispatchers.Main) {
                     dispose()
@@ -565,6 +564,7 @@ internal class VideoReportSheet(
 
     private fun finish() {
         if (closed) return
+        note.discard()
         closed = true
         scope.cancel()
         onClosed()
@@ -598,19 +598,6 @@ private fun placeholderFrame(): UIImage =
         SnapbugInk.colorWithAlphaComponent(0.2).setFill()
         context?.fillRect(CGRectMake(0.0, 0.0, 90.0, 160.0))
     }
-
-private fun deleteFile(path: String) {
-    NSFileManager.defaultManager.removeItemAtPath(path, null)
-}
-
-private fun isNonEmptyFile(path: String): Boolean {
-    val attrs = NSFileManager.defaultManager.attributesOfItemAtPath(path, null) ?: return false
-    return ((attrs[platform.Foundation.NSFileSize] as? platform.Foundation.NSNumber)?.longLongValue ?: 0L) > 0L
-}
-
-/** Cap on a sheet recording. */
-private const val NOTE_MAX_SECONDS = 5 * 60.0
-private const val NOTE_METER_INTERVAL = 0.06
 
 /**
  * Markup editor colors, exactly as on Android: graphite shared screen with the accent of the host

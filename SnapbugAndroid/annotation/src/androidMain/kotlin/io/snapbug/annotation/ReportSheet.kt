@@ -120,6 +120,8 @@ class ReportSheetExtras(
     val links: List<ReportSheetLink> = emptyList(),
     /** "Video added": the sheet carries a recorded video, shown as a plaque under the description. */
     val videoAttached: String? = null,
+    /** "More options" block above Send (full SDK only); `null` hides it, as in `snapbug-lite`. */
+    val runOptions: ReportSheetRunOptions? = null,
 )
 
 /**
@@ -262,7 +264,7 @@ fun ReportSheet(
                     ) {
                         SheetBody(
                             preview, markCount, description, onDescriptionChange, sending, strings,
-                            onMarkUp, onSend, ::close, extras, previewIsVideo, colors,
+                            onMarkUp, onSend, ::close, extras, previewIsVideo, colors, theme,
                         )
                     }
                 }
@@ -286,6 +288,7 @@ private fun SheetBody(
     extras: ReportSheetExtras?,
     previewIsVideo: Boolean,
     colors: SheetPalette,
+    theme: ReportSheetTheme,
 ) {
     Spacer(Modifier.height(12.dp))
     if (extras == null) {
@@ -369,6 +372,10 @@ private fun SheetBody(
     extras?.shake?.let { shake ->
         Spacer(Modifier.height(8.dp))
         ShakeRow(shake, colors)
+    }
+    extras?.runOptions?.let { runOptions ->
+        Spacer(Modifier.height(8.dp))
+        RunOptionsBlock(runOptions, theme, enabled = !sending)
     }
     Spacer(Modifier.height(12.dp))
     // Send row: a small round "record video" button left of Send. While a voice note records it

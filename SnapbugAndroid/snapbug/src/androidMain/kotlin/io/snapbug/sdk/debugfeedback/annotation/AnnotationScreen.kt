@@ -59,14 +59,16 @@ import io.snapbug.annotation.AnnotationScreen as SharedAnnotationScreen
 import io.snapbug.annotation.AnnotationColorScheme
 import io.snapbug.annotation.AnnotationTheme
 import io.snapbug.annotation.GradientPillButton
+import io.snapbug.annotation.ReportSheetRunOptions
+import io.snapbug.annotation.RunOptionsBlock
 import io.snapbug.annotation.report.ReportDataCategory
 import io.snapbug.annotation.VoiceClaim
 import io.snapbug.annotation.voiceTarget
 import io.snapbug.sdk.debugfeedback.internal.Strings
 import io.snapbug.reportpackage.ReportType
-import io.snapbug.sdk.debugfeedback.reports.reportAutopilot
 import io.snapbug.sdk.debugfeedback.reports.reportProjectChoice
 import io.snapbug.sdk.debugfeedback.reports.reportTypeChoice
+import io.snapbug.sdk.debugfeedback.sheet.rememberSdkSheetTheme
 import io.snapbug.sdk.debugfeedback.theme.SnapbugSdkRadii
 import io.snapbug.tokens.SnapbugColors
 
@@ -124,8 +126,15 @@ internal fun AnnotationScreen(
     bindAnnotations: (List<Annotation>) -> Unit = {},
     /** Screenshot fixtures: open the "Report data" sheet right away. */
     initialReportDataSheetOpen: Boolean = false,
-    /** "Autopilot" checkbox ([reportAutopilot]): full SDK only, lite has no "Fix" from the phone. */
-    showAutopilot: Boolean = true,
+    /** The "Auto · Bug · Idea" row ([reportTypeChoice]). */
+    showReportType: Boolean = true,
+    /**
+     * The "More options" block under the type row; `null` hides it (the editor opened from the
+     * report sheet: the sheet has the block).
+     */
+    runOptions: ReportSheetRunOptions? = null,
+    /** The type row changed: the block drops a "Quick"/"Don't verify" that an idea rules out. */
+    onReportTypeChanged: () -> Unit = {},
     /**
      * Screen marks when the owner holds them: the report sheet opens the editor
      * as a second step and closes it, and the marks must survive. `null` means they live with the screen.
@@ -239,8 +248,14 @@ internal fun AnnotationScreen(
                                 .padding(end = 16.dp, bottom = 4.dp),
                         )
                     }
-                    if (showAutopilot) ReportTypeRow()
-                    if (showAutopilot) AutopilotRow()
+                    if (showReportType) ReportTypeRow(onReportTypeChanged)
+                    runOptions?.let { options ->
+                        RunOptionsBlock(
+                            options = options,
+                            theme = rememberSdkSheetTheme(),
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -300,42 +315,11 @@ internal fun AnnotationScreen(
 }
 
 /**
- * "Autopilot": the "Fix" run for this report accepts questions and the plan on its own. The choice is remembered
- * ([reportAutopilot]) and read when the report is built, so the screen doesn't need to pass it to sending.
- */
-@Composable
-private fun AutopilotRow() {
-    val colors = AnnotationTheme.colors
-    var enabled by remember { mutableStateOf(reportAutopilot.isEnabled()) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = Strings.autopilot, color = colors.onSurface, fontSize = 14.sp)
-            Text(text = Strings.autopilotHint, color = colors.onSurfaceVariant, fontSize = 12.sp)
-        }
-        Switch(
-            checked = enabled,
-            onCheckedChange = {
-                enabled = it
-                reportAutopilot.setEnabled(it)
-            },
-            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent),
-        )
-    }
-}
-
-/**
  * "Auto · Bug · Idea" for this report only: every screen starts from "Auto" and the send takes the
  * choice ([reportTypeChoice]). "Auto" lets the desktop decide from the text and voice.
  */
 @Composable
-private fun ReportTypeRow() {
+private fun ReportTypeRow(onChanged: () -> Unit) {
     val colors = AnnotationTheme.colors
     var selected by remember {
         reportTypeChoice.reset()
@@ -364,6 +348,7 @@ private fun ReportTypeRow() {
                     onClick = {
                         selected = value
                         reportTypeChoice.set(value)
+                        onChanged()
                     },
                     shape = SegmentedButtonDefaults.itemShape(index, options.size),
                     colors = SegmentedButtonDefaults.colors(
